@@ -1,0 +1,276 @@
+# Методы и типы API, для которых создаются классы.
+#
+# В [types] после двоеточия — нужные конструкторы, «*» — все. Продолжение строки пишется с отступом.
+# Остальное, что присылает сервер, приложение умеет пропустить: такой объект придёт
+# как …Opaque или TLOpaque, и его можно показать заглушкой.
+# После правки запустите tools/generate.sh.
+
+[methods]
+invokeWithLayer invokeAfterMsg invokeWithoutUpdates initConnection
+help.getConfig
+
+# Вход
+auth.sendCode auth.resendCode auth.cancelCode auth.signIn auth.checkPassword auth.logOut
+auth.exportLoginToken auth.importLoginToken auth.exportAuthorization auth.importAuthorization
+account.getPassword account.sendVerifyEmailCode account.verifyEmail
+
+# Аккаунт, устройства, уведомления
+account.updateStatus account.updateProfile account.getAuthorizations account.resetAuthorization
+account.registerDevice account.unregisterDevice account.getNotifySettings account.updateNotifySettings
+
+# Обновления
+updates.getState updates.getDifference updates.getChannelDifference
+
+# Люди
+users.getUsers users.getFullUser photos.getUserPhotos
+contacts.getContacts contacts.importContacts contacts.addContact contacts.deleteContacts
+contacts.search contacts.resolveUsername contacts.block contacts.unblock contacts.getBlocked
+
+# Список чатов
+messages.getDialogs messages.getPinnedDialogs messages.getPeerDialogs messages.toggleDialogPin
+messages.markDialogUnread messages.saveDraft folders.editPeerFolders
+
+# Сообщения
+messages.getHistory messages.getMessages channels.getMessages messages.search messages.searchGlobal
+messages.getReplies messages.getDiscussionMessage messages.getMessagesViews
+messages.sendMessage messages.sendMedia messages.uploadMedia messages.sendMultiMedia messages.editMessage
+messages.forwardMessages messages.deleteMessages channels.deleteMessages messages.deleteHistory
+messages.updatePinnedMessage messages.setTyping messages.getWebPagePreview
+messages.readHistory channels.readHistory messages.readMessageContents channels.readMessageContents
+messages.sendReaction messages.getAvailableReactions messages.sendVote messages.getBotCallbackAnswer messages.startBot
+
+# Группы и каналы
+messages.getFullChat channels.getFullChannel channels.getParticipants channels.getParticipant
+channels.joinChannel channels.leaveChannel messages.checkChatInvite messages.importChatInvite
+messages.createChat messages.addChatUser messages.deleteChatUser
+
+# Стикеры
+messages.getAllStickers messages.getStickerSet messages.getRecentStickers
+
+# Спонсорские сообщения: обязательны по п. 3.3 условий API
+messages.getSponsoredMessages messages.viewSponsoredMessage messages.clickSponsoredMessage
+messages.reportSponsoredMessage
+
+# Файлы
+upload.saveFilePart upload.saveBigFilePart upload.getFile
+
+[types]
+
+# Соединение и вход
+Config: *
+DcOption: *
+InputClientProxy: *
+JSONValue: *
+JSONObjectValue: *
+CodeSettings: *
+auth.SentCode: *
+auth.SentCodeType: *
+auth.CodeType: *
+EmailVerification: emailVerificationCode
+EmailVerifyPurpose: emailVerifyPurposeLoginSetup
+account.SentEmailCode: *
+account.EmailVerified: *
+auth.Authorization: *
+auth.LoggedOut: *
+auth.LoginToken: *
+auth.ExportedAuthorization: *
+account.Password: *
+PasswordKdfAlgo: *
+InputCheckPasswordSRP: *
+account.Authorizations: *
+Authorization: *
+
+# Настройки уведомлений
+InputNotifyPeer: inputNotifyPeer inputNotifyUsers inputNotifyChats inputNotifyBroadcasts
+NotifyPeer: notifyPeer notifyUsers notifyChats notifyBroadcasts
+InputPeerNotifySettings: *
+PeerNotifySettings: *
+NotificationSound: *
+
+# Обновления. Все обновления с pts, которые приходят обычному пользователю, должны быть здесь:
+# пропуск неизвестного pts выглядит как потеря сообщений. Это проверяет SelectionTests.
+updates.State: *
+updates.Difference: *
+updates.ChannelDifference: *
+ChannelMessagesFilter: *
+MessageRange: *
+Updates: *
+Update:
+  updateNewMessage updateNewChannelMessage updateEditMessage updateEditChannelMessage
+  updateDeleteMessages updateDeleteChannelMessages updateMessageID
+  updateReadHistoryInbox updateReadHistoryOutbox updateReadChannelInbox updateReadChannelOutbox
+  updateReadMessagesContents updateChannelReadMessagesContents
+  updatePinnedMessages updatePinnedChannelMessages
+  updateWebPage updateChannelWebPage updateFolderPeers updateMessageWidgetData
+  updateNewEncryptedMessage updateChannelTooLong updatePtsChanged
+  updateUserTyping updateChatUserTyping updateChannelUserTyping updateUserStatus
+  updateUserName updateUserPhone updateUser updateChat updateChannel updateContactsReset
+  updateChatParticipants updateChatParticipantAdd updateChatParticipantDelete updateChatParticipantAdmin
+  updateChatDefaultBannedRights updateChannelAvailableMessages
+  updateDialogPinned updatePinnedDialogs updateDialogUnreadMark updateDraftMessage
+  updateNotifySettings updatePeerSettings updatePeerBlocked
+  updateChannelMessageViews updateChannelMessageForwards updateMessageReactions updateMessagePoll
+  updateDcOptions updateConfig updateLoginToken updateNewAuthorization updateServiceNotification
+  updateNewStickerSet updateStickerSets updateStickerSetsOrder updateRecentStickers
+
+# Люди и чаты
+Peer: *
+InputPeer: *
+InputUser: *
+InputChannel: *
+User: *
+UserProfilePhoto: *
+UserStatus: *
+Username: *
+RestrictionReason: *
+Chat: *
+ChatPhoto: *
+ChatAdminRights: *
+ChatBannedRights: *
+users.UserFull: *
+UserFull: *
+PeerSettings: *
+BotInfo: *
+BotCommand: *
+Birthday: *
+messages.ChatFull: *
+ChatFull: chatFull channelFull
+ChatParticipants: *
+ChatParticipant: *
+ChannelParticipant: *
+channels.ChannelParticipant: *
+channels.ChannelParticipants: *
+ChannelParticipantsFilter:
+  channelParticipantsRecent channelParticipantsAdmins channelParticipantsBots channelParticipantsSearch
+ExportedChatInvite: *
+ChatInvite: *
+messages.ChatInviteJoinResult: *
+messages.InvitedUsers: *
+MissingInvitee: *
+ChatReactions: *
+photos.Photos: *
+
+# Контакты
+Contact: *
+contacts.Contacts: *
+InputContact: *
+contacts.ImportedContacts: *
+ImportedContact: *
+PopularContact: *
+contacts.Found: *
+contacts.ResolvedPeer: *
+contacts.Blocked: *
+PeerBlocked: *
+
+# Список чатов
+messages.Dialogs: *
+messages.PeerDialogs: *
+Dialog: dialog dialogFolder
+Folder: *
+InputFolderPeer: *
+FolderPeer: *
+InputDialogPeer: inputDialogPeer inputDialogPeerFolder
+DialogPeer: dialogPeer dialogPeerFolder
+DraftMessage: *
+
+# Сообщения
+messages.Messages: *
+Message: *
+MessageFwdHeader: *
+MessageReplyHeader: *
+MessageReplies: *
+MessageViews: *
+messages.MessageViews: *
+messages.DiscussionMessage: *
+messages.AffectedMessages: *
+messages.AffectedHistory: *
+MessageEntity: *
+TextWithEntities: *
+InputMessage: inputMessageID inputMessageReplyTo inputMessagePinned
+InputReplyTo: inputReplyToMessage
+MessagesFilter:
+  inputMessagesFilterEmpty inputMessagesFilterPhotos inputMessagesFilterVideo inputMessagesFilterPhotoVideo
+  inputMessagesFilterDocument inputMessagesFilterUrl inputMessagesFilterGif inputMessagesFilterVoice
+  inputMessagesFilterMusic inputMessagesFilterRoundVoice inputMessagesFilterRoundVideo
+  inputMessagesFilterMyMentions inputMessagesFilterPinned
+MessageAction:
+  messageActionEmpty messageActionChatCreate messageActionChatEditTitle messageActionChatEditPhoto
+  messageActionChatDeletePhoto messageActionChatAddUser messageActionChatDeleteUser
+  messageActionChatJoinedByLink messageActionChatJoinedByRequest messageActionChannelCreate
+  messageActionChatMigrateTo messageActionChannelMigrateFrom messageActionPinMessage
+  messageActionHistoryClear messageActionPhoneCall messageActionScreenshotTaken messageActionCustomAction
+  messageActionContactSignUp messageActionGroupCall messageActionInviteToGroupCall
+  messageActionGroupCallScheduled messageActionSetMessagesTTL messageActionSetChatTheme
+  messageActionTopicCreate messageActionTopicEdit
+PhoneCallDiscardReason: *
+SendMessageAction:
+  sendMessageTypingAction sendMessageCancelAction sendMessageRecordVideoAction sendMessageUploadVideoAction
+  sendMessageRecordAudioAction sendMessageUploadAudioAction sendMessageUploadPhotoAction
+  sendMessageUploadDocumentAction sendMessageChooseStickerAction sendMessageRecordRoundAction
+  sendMessageUploadRoundAction
+Reaction: *
+ReactionCount: *
+MessageReactions: *
+MessagePeerReaction: *
+messages.AvailableReactions: *
+AvailableReaction: *
+
+# Кнопки ботов
+ReplyMarkup: *
+KeyboardButtonRow: *
+KeyboardButton: *
+KeyboardButtonStyle: *
+ButtonType: buttonTypeDefault buttonTypeRequestPhone
+KeyboardInlineButtonRow: *
+KeyboardInlineButton: *
+InlineButtonType:
+  inlineButtonTypeUrl inlineButtonTypeCallback inlineButtonTypeCopy inlineButtonTypeUserProfile
+  inlineButtonTypeDisabled
+messages.BotCallbackAnswer: *
+
+# Вложения
+MessageMedia:
+  messageMediaEmpty messageMediaPhoto messageMediaDocument messageMediaWebPage messageMediaContact
+  messageMediaGeo messageMediaGeoLive messageMediaVenue messageMediaPoll messageMediaDice
+  messageMediaUnsupported
+Photo: *
+PhotoSize: *
+VideoSize: videoSize
+Document: *
+DocumentAttribute: *
+GeoPoint: *
+WebPage: *
+messages.WebPagePreview: *
+Poll: *
+PollAnswer: pollAnswer
+PollResults: *
+PollAnswerVoters: *
+InputMedia:
+  inputMediaEmpty inputMediaUploadedPhoto inputMediaPhoto inputMediaUploadedDocument inputMediaDocument
+  inputMediaContact inputMediaGeoPoint inputMediaWebPage
+InputSingleMedia: *
+InputPhoto: *
+InputDocument: *
+InputGeoPoint: *
+InputFile: inputFile inputFileBig
+
+# Стикеры
+InputStickerSet: inputStickerSetEmpty inputStickerSetID inputStickerSetShortName
+StickerSet: *
+StickerPack: *
+messages.AllStickers: *
+messages.StickerSet: *
+messages.RecentStickers: *
+
+# Спонсорские сообщения
+messages.SponsoredMessages: *
+SponsoredMessage: *
+PeerColor: peerColor
+channels.SponsoredMessageReportResult: *
+SponsoredMessageReportOption: *
+
+# Файлы
+InputFileLocation: inputPhotoFileLocation inputDocumentFileLocation inputPeerPhotoFileLocation inputStickerSetThumb
+upload.File: *
+storage.FileType: *
+FileHash: *

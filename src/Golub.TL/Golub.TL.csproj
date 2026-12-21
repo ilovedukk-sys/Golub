@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Последний профиль, который поддерживает Windows Phone 8.1, и последний C# для Visual Studio 2015. -->
+    <TargetFramework>netstandard1.2</TargetFramework>
+    <LangVersion>6</LangVersion>
+    <RootNamespace>Golub.TL</RootNamespace>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- «netstandard ниже 2.0 не рекомендуется» — здесь это осознанный выбор. -->
+    <CheckNotRecommendedTargetFramework>false</CheckNotRecommendedTargetFramework>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Golub.Tests" />
+    <EmbeddedResource Include="Generated\Api.skip.bin" LogicalName="Golub.TL.Api.skip.bin" />
+  </ItemGroup>
+
+</Project>

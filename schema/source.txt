@@ -1,0 +1,3 @@
+repository=https://github.com/tdlib/td
+commit=efc8bd090f5e26358dab9019714202c79ce5723e
+layer=236
