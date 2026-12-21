@@ -8,9 +8,11 @@
 | Каталог | Содержимое |
 |---|---|
 | `src/Golub.TL` | Чтение и запись данных Telegram. `Runtime` написан вручную, `Generated` создаётся из схемы |
+| `src/Golub.MTProto` | Протокол MTProto 2.0: шифрование, создание ключа, соединение, доставка запросов |
 | `src/Golub.TLGen` | Генератор: схема → классы C# 6 и таблица пропуска |
+| `src/Golub.Console` | Проверка связи с настоящими серверами |
 | `schema` | Схема API из TDLib, служебная схема MTProto, список нужных методов и типов |
-| `tests/Golub.Tests` | Тесты |
+| `tests/Golub.Tests` | Тесты и имитация сервера Telegram |
 
 ## Сборка и тесты
 
@@ -19,6 +21,28 @@
 ```bash
 dotnet test --solution Golub.sln
 ```
+
+## Проверка на настоящих серверах
+
+Команда соединяется с каждым дата-центром, создаёт ключ и отправляет один зашифрованный запрос.
+Аккаунт и `api_id` не нужны.
+
+```bash
+dotnet run --project src/Golub.Console -- check --test
+```
+
+Без `--test` проверяются рабочие серверы.
+
+## Как вызвать метод API
+
+```csharp
+var client = new MtpClient(new ClientOptions { ApiId = …, Sockets = …, Crypto = …, Store = …, … });
+var config = await client.CallAsync(new HelpGetConfig());
+```
+
+`MtpClient` сам соединяется, переподключается, переходит в нужный дата-центр и пережидает короткий
+`FLOOD_WAIT`. Без сети запрос ждёт её появления. Платформа даёт только сокет, SHA, случайные числа
+и хранилище ключей; пример для компьютера — `src/Golub.Console/Platform.cs`.
 
 ## Как добавить метод или тип
 
@@ -35,7 +59,8 @@ tools/generate.sh
 tools/update-schema.sh && tools/generate.sh
 ```
 
-Затем запустите тесты. Эталоны `Fixtures/telethon.jsonl` обновляет `tools/telethon-fixtures.py`.
+Затем запустите тесты. Эталоны `Fixtures/telethon.jsonl` обновляет `tools/telethon-fixtures.py`,
+а `Fixtures/telethon-crypto.jsonl` — `tools/telethon-crypto.py`.
 
 ## Как устроены неподдерживаемые объекты
 

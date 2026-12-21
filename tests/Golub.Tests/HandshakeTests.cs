@@ -1,4 +1,6 @@
 using System.Numerics;
+using System.Security.Cryptography;
+using Golub.MTProto;
 using Golub.TL;
 using Golub.TL.Proto;
 using Golub.TL.Proto.Methods;
@@ -13,6 +15,48 @@ public class HandshakeTests
 
     static readonly byte[] Nonce = Convert.FromHexString("51A1143FC7A3666BE4BE54D6890A02DC");
     static readonly byte[] ServerNonce = Convert.FromHexString("63248F6748214EAB8A2F4CC876E11974");
+
+    internal static ServerDHInnerData ServerInner => ServerDHInnerData.Read(new TLReader(Messages[7]));
+
+    [Fact]
+    public async Task Key_is_created_as_in_the_sample()
+    {
+        // Случайные значения берутся из примера в том же порядке, в котором их запрашивает клиент.
+        var newNonce = Whole(Messages[6], PQInnerDataDc.Read).NewNonce;
+        byte[] b = Messages[9], padding = Messages[10], authKey = Messages[11];
+        var dataPadding = new byte[192 - Messages[6].Length];
+        // Верхний байт результата RSA_PAD случаен, поэтому часть временных ключей не подошла бы; этот подходит.
+        var crypto = new TestCrypto(Nonce, newNonce, dataPadding, TempKey(dataPadding), b, padding);
+
+        var requests = new List<byte[]>();
+        var creator = new AuthKeyCreator(request =>
+        {
+            requests.Add(request);
+            return Task.FromResult<byte[]>([.. Messages[requests.Count * 2 - 1]]);
+        }, RsaKey.ForServers(isTest: false, crypto), crypto);
+        await creator.CreateAsync(2);
+
+        Assert.Equal(3, requests.Count);
+        Assert.Equal(Messages[0], requests[0]);
+        // encrypted_data здесь не сравнить: временный ключ в примере не раскрыт.
+        Assert.Equal(Messages[2][..^256], requests[1][..^256]);
+        Assert.Equal(Messages[4], requests[2]);
+        Assert.Equal(authKey, creator.Key.Data);
+        Assert.Equal(ServerInner.ServerTime, creator.ServerTime);
+        Assert.Equal(Reference.Xor(newNonce.AsSpan(0, 8), ServerNonce.AsSpan(0, 8)), BitConverter.GetBytes(creator.Salt));
+
+        static byte[] TempKey(byte[] dataPadding)
+        {
+            byte[] data = [.. Messages[6], .. dataPadding];
+            for (var i = 0; ; i++)
+            {
+                var key = BitConverter.GetBytes(i).Concat(new byte[28]).ToArray();
+                byte[] plain = [.. data.Reverse(), .. SHA256.HashData([.. key, .. data])];
+                if (Reference.Xor(key, SHA256.HashData(Reference.Ige(plain, key, new byte[32], encrypt: true)))[0] < 0x80)
+                    return key;
+            }
+        }
+    }
 
     [Fact]
     public void Client_requests_are_written_byte_for_byte()

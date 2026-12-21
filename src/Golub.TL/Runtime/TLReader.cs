@@ -50,6 +50,14 @@ namespace Golub.TL
             return unchecked((uint)ReadInt32());
         }
 
+        /// <summary>Идентификатор следующего объекта; позиция не меняется.</summary>
+        public uint PeekUInt32()
+        {
+            var id = ReadUInt32();
+            _position -= 4;
+            return id;
+        }
+
         public long ReadInt64()
         {
             var low = ReadUInt32();

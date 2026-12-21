@@ -1,0 +1,263 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Golub.TL;
+using Golub.TL.Api;
+using Golub.TL.Api.Methods;
+
+namespace Golub.MTProto
+{
+    /// <summary>
+    /// Вход в библиотеку: вызывает методы API в нужном дата-центре, переезжает между ними по указанию сервера
+    /// и повторяет запросы, которые не удались временно.
+    /// </summary>
+    public sealed class MtpClient : IDisposable
+    {
+        private const int DefaultDc = 2;
+        private const int MaxMigrations = 3;
+        private const int MaxServerFailures = 3;
+
+        private readonly object _lock = new object();
+        private readonly ClientOptions _options;
+        private readonly RsaKey _rsa;
+        private readonly byte[] _initPrefix;
+        private readonly Dictionary<int, DataCenter> _addresses;
+        private readonly Dictionary<int, MtpSession> _sessions = new Dictionary<int, MtpSession>();
+        private int _mainDc;
+        private bool _isDisposed;
+
+        public MtpClient(ClientOptions options)
+        {
+            _options = options;
+            _rsa = options.ServerKey ?? RsaKey.ForServers(options.IsTest, options.Crypto);
+            _initPrefix = InitPrefix(options);
+            _addresses = DataCenter.Defaults(options.IsTest).ToDictionary(dc => dc.Id);
+            _mainDc = _addresses.ContainsKey(options.Store.MainDc) ? options.Store.MainDc : DefaultDc;
+        }
+
+        /// <summary>Обновления основного дата-центра. Вызывается из фонового потока, по порядку.</summary>
+        public event Action<UpdatesBase> Updates;
+
+        /// <summary>Часть обновлений могла потеряться: нужен updates.getDifference.</summary>
+        public event Action UpdatesLost;
+
+        /// <summary>true — связь с основным дата-центром есть, false — её нет, идёт переподключение.</summary>
+        public event Action<bool> ConnectionChanged;
+
+        /// <summary>Причина каждого обрыва, для журнала.</summary>
+        public event Action<Exception> Disconnected;
+
+        /// <summary>Сервер забыл ключ этого дата-центра. Для основного это означает выход из аккаунта.</summary>
+        public event Action<int> AuthKeyLost;
+
+        public int MainDc
+        {
+            get
+            {
+                lock (_lock)
+                    return _mainDc;
+            }
+        }
+
+        /// <summary>
+        /// Вызывает метод в основном дата-центре. Без сети запрос ждёт её появления; ожидание прерывает
+        /// <paramref name="cancellation"/>.
+        /// </summary>
+        /// <exception cref="RpcException">Сервер вернул ошибку.</exception>
+        /// <exception cref="AuthKeyLostException">Нужно войти в аккаунт заново.</exception>
+        public Task<T> CallAsync<T>(TLMethod<T> method, CancellationToken cancellation = default(CancellationToken))
+        {
+            return CallAsync(null, method, cancellation);
+        }
+
+        /// <summary>Вызывает метод в указанном дата-центре: так загружаются файлы.</summary>
+        public Task<T> CallAsync<T>(int dc, TLMethod<T> method, CancellationToken cancellation = default(CancellationToken))
+        {
+            return CallAsync((int?)dc, method, cancellation);
+        }
+
+        /// <summary>Запоминает адреса из ответа help.getConfig: встроенные в приложение могут устареть.</summary>
+        public void UpdateAddresses(Config config)
+        {
+            lock (_lock)
+            {
+                var updated = new HashSet<int>();
+                foreach (var option in config.DcOptions)
+                {
+                    // Адреса только для файлов, CDN и прокси требуют другого протокола; первый в списке — предпочтительный.
+                    if (option.Ipv6 || option.MediaOnly || option.Cdn || option.TcpoOnly || option.Secret != null || !updated.Add(option.Id))
+                        continue;
+                    _addresses[option.Id] = new DataCenter(option.Id, option.IpAddress, option.Port, _options.IsTest);
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            List<MtpSession> sessions;
+            lock (_lock)
+            {
+                _isDisposed = true;
+                sessions = _sessions.Values.ToList();
+                _sessions.Clear();
+            }
+            foreach (var session in sessions)
+                session.Dispose();
+        }
+
+        private async Task<T> CallAsync<T>(int? requestedDc, TLMethod<T> method, CancellationToken cancellation)
+        {
+            var migrations = 0;
+            var failures = 0;
+            var floodWait = TimeSpan.Zero;
+            while (true)
+            {
+                var dc = requestedDc ?? MainDc;
+                TimeSpan delay;
+                try
+                {
+                    return await SessionFor(dc).CallAsync(method, cancellation).ConfigureAwait(false);
+                }
+                catch (RpcException e)
+                {
+                    if (requestedDc == null && IsAccountElsewhere(e) && ++migrations <= MaxMigrations && MoveTo(e.Parameter))
+                        continue;
+
+                    if (e.Type == "FLOOD_WAIT" || e.Type == "FLOOD_PREMIUM_WAIT")
+                    {
+                        delay = TimeSpan.FromSeconds(Math.Max(1, e.Parameter));
+                        floodWait += delay;
+                        if (floodWait > _options.MaxFloodWait)
+                            throw;
+                    }
+                    else if ((e.Code == 500 || e.Code < 0) && ++failures <= MaxServerFailures)
+                    {
+                        delay = TimeSpan.FromTicks(_options.RetryDelay.Ticks * failures);
+                    }
+                    else
+                    {
+                        throw;
+                    }
+                }
+                await Task.Delay(delay, cancellation).ConfigureAwait(false);
+            }
+        }
+
+        // FILE_MIGRATE сюда не входит: файл лежит в другом месте, но аккаунт никуда не переехал.
+        private static bool IsAccountElsewhere(RpcException e)
+        {
+            return e.Type == "PHONE_MIGRATE" || e.Type == "NETWORK_MIGRATE" || e.Type == "USER_MIGRATE";
+        }
+
+        private bool MoveTo(int dc)
+        {
+            lock (_lock)
+            {
+                if (!_addresses.ContainsKey(dc))
+                    return false;
+                _mainDc = dc;
+            }
+            _options.Store.MainDc = dc;
+            return true;
+        }
+
+        private MtpSession SessionFor(int dc)
+        {
+            lock (_lock)
+            {
+                if (_isDisposed)
+                    throw new ObjectDisposedException(nameof(MtpClient));
+                MtpSession session;
+                if (_sessions.TryGetValue(dc, out session))
+                    return session;
+                if (!_addresses.ContainsKey(dc))
+                    throw new ArgumentException("Неизвестный дата-центр: " + dc);
+
+                session = new MtpSession(_options.Store.Load(dc) ?? new DcState { DcId = dc }, () => AddressOf(dc),
+                    _rsa, _initPrefix, _options.Sockets, _options.Crypto, _options.Timings, _options.UtcNow);
+                session.StateChanged += _options.Store.Save;
+                session.KeyLost += () => OnKeyLost(dc);
+                session.Updates += updates =>
+                {
+                    if (dc == MainDc)
+                        Updates?.Invoke(updates);
+                };
+                session.UpdatesLost += () =>
+                {
+                    if (dc == MainDc)
+                        UpdatesLost?.Invoke();
+                };
+                session.Connected += () =>
+                {
+                    if (dc == MainDc)
+                        ConnectionChanged?.Invoke(true);
+                };
+                session.Disconnected += error =>
+                {
+                    Disconnected?.Invoke(error);
+                    if (dc == MainDc)
+                        ConnectionChanged?.Invoke(false);
+                };
+                _sessions.Add(dc, session);
+                return session;
+            }
+        }
+
+        private DataCenter AddressOf(int dc)
+        {
+            lock (_lock)
+                return _addresses[dc];
+        }
+
+        private void OnKeyLost(int dc)
+        {
+            _options.Store.Save(new DcState { DcId = dc });
+            lock (_lock)
+                _sessions.Remove(dc);
+            AuthKeyLost?.Invoke(dc);
+        }
+
+        // Всё, что стоит перед самим запросом в invokeWithLayer(initConnection(запрос)).
+        private static byte[] InitPrefix(ClientOptions options)
+        {
+            return new InvokeWithLayer<TLObject>
+            {
+                Layer = ApiSchema.Layer,
+                Query = new InitConnection<TLObject>
+                {
+                    ApiId = options.ApiId,
+                    DeviceModel = options.DeviceModel,
+                    SystemVersion = options.SystemVersion,
+                    AppVersion = options.AppVersion,
+                    SystemLangCode = options.SystemLanguage,
+                    LangPack = "", // свои переводы: приложение не берёт их с сервера
+                    LangCode = options.Language,
+                    Query = new Nothing(),
+                },
+            }.ToBytes();
+        }
+
+        private sealed class Nothing : TLMethod<TLObject>
+        {
+            public override uint Constructor
+            {
+                get { return 0; }
+            }
+
+            public override void Write(TLWriter w)
+            {
+            }
+
+            public override void WriteBody(TLWriter w)
+            {
+            }
+
+            public override TLObject ReadResult(TLReader r)
+            {
+                throw new NotSupportedException();
+            }
+        }
+    }
+}
