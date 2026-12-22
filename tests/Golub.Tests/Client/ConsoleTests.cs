@@ -108,6 +108,10 @@ public class ConsoleTests : TelegramFixture
         Assert.Contains("Анна: первое", text);
         Assert.True(text.IndexOf("Группа (1)") < text.IndexOf("Анна (1)"));
 
+        text = await Succeed("unread");
+        Assert.Contains("Непрочитанных: 2", text);
+        Assert.Contains("  Группа: Анна: привет всем", text);
+
         Assert.Contains("Отправлено: Анна", await Succeed("send анн привет из консоли"));
         Assert.Contains("Вы: привет из консоли", await Succeed("read 101 5"));
         Assert.Contains("первое", await Succeed("read Анна"));
@@ -120,6 +124,7 @@ public class ConsoleTests : TelegramFixture
 
         Assert.Contains("данные аккаунта стёрты", await Succeed("logout"));
         Assert.Contains("Сначала войдите", await Fail("chats"));
+        Assert.Contains("Сначала войдите", await Fail("unread"));
         Assert.DoesNotContain("первое", File.ReadAllText(Path.Combine(_folder, Database.FileName)));
     }
 

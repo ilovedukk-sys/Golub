@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using Golub.Client;
@@ -21,6 +22,7 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
           file <чат> <путь> [подпись]    отправить файл без сжатия
           save <чат> <номер> [папка]     скачать фото или файл; номер — из списка сообщений
           live [чат]               показывать новое; с чатом — ещё и писать в него
+          unread                   что показала бы плитка на телефоне
           logout                   выйти и стереть данные
           check                    проверить связь; аккаунт и api_id не нужны
 
@@ -50,6 +52,8 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
                     var options = NewOptions(isTest);
                     Configure(options);
                     return await ConnectionCheck.RunAsync(_output, options.Connection);
+                case ["unread"]:
+                    return await CheckUnreadAsync(home, isTest, cancellation);
                 case ["login"] or ["login", "--qr"]:
                     return await WithClientAsync(home, isTest, client => LogInAsync(client, home, args.Length > 1, cancellation), cancellation);
                 default:
@@ -196,6 +200,28 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
             IsTest = isTest,
         },
     };
+
+    /// <summary>То же, что делает фоновая задача телефона: заодно видно, сколько на это уходит памяти и времени.</summary>
+    async Task<int> CheckUnreadAsync(string home, bool isTest, CancellationToken cancellation)
+    {
+        using var guard = Lock(home);
+        var options = NewOptions(isTest);
+        (options.Connection.ApiId, _) = await ApiKeyAsync(cancellation);
+        Configure(options);
+        var memory = GC.GetTotalAllocatedBytes(true);
+        var watch = Stopwatch.StartNew();
+        var unread = await UnreadCheck.RunAsync(options.Connection, new FileStorage(home), cancellation) ?? throw new UserException("Сначала войдите: login");
+        var alerts = new Alerts(unread, 1);
+        memory = GC.GetTotalAllocatedBytes(true) - memory;
+        _output.WriteLine($"Непрочитанных: {alerts.Count}");
+        foreach (var line in alerts.Lines)
+            _output.WriteLine("  " + line);
+        _output.WriteLine("Уведомления, от старых к новым:");
+        foreach (var alert in alerts.News)
+            _output.WriteLine($"  {alert.Title}: {alert.Text}{(alert.IsSilent ? " [без звука]" : "")}");
+        _output.WriteLine($"Проверка заняла {watch.Elapsed.TotalSeconds:0.0} с и {Texts.FileSize(memory)} памяти.");
+        return 0;
+    }
 
     async Task<int> WithClientAsync(string home, bool isTest, Func<TelegramClient, Task<int>> run, CancellationToken cancellation)
     {

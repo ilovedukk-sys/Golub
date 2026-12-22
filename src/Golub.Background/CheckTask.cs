@@ -18,23 +18,32 @@ namespace Golub.Background
         // Дольше ждать незачем: при плохой связи получится в следующий раз.
         private const int Seconds = 25;
 
-        public async void Run(IBackgroundTaskInstance instance)
+        public async void Run(IBackgroundTaskInstance taskInstance)
         {
-            var deferral = instance.GetDeferral();
+            var deferral = taskInstance.GetDeferral();
             var watch = Stopwatch.StartNew();
+            var isStopped = false;
             try
             {
                 if (AppPresence.IsOnScreen)
                     return;
                 CheckReport.Start();
                 var stop = new CancellationTokenSource(Seconds * 1000);
-                instance.Canceled += (sender, reason) => stop.Cancel();
+                taskInstance.Canceled += (sender, reason) =>
+                {
+                    isStopped = true;
+                    stop.Cancel();
+                };
                 await CheckAsync(stop.Token);
                 CheckReport.Finish(watch, null);
             }
+            catch (OperationCanceledException)
+            {
+                CheckReport.Finish(watch, isStopped ? "" : Texts.NoConnection);
+            }
             catch (Exception e)
             {
-                CheckReport.Finish(watch, e is OperationCanceledException ? Texts.NoConnection : e.Message);
+                CheckReport.Finish(watch, e.Message);
             }
             finally
             {
