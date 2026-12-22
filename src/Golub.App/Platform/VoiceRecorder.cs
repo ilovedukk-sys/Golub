@@ -14,22 +14,26 @@ namespace Golub.App
 
         private readonly MediaCapture _capture = new MediaCapture();
         private readonly InMemoryRandomAccessStream _stream = new InMemoryRandomAccessStream();
-        private bool _isRecording;
+        private Task _starting;
 
         /// <exception cref="Exception">Микрофон занят, выключен или запрещён.</exception>
-        public async Task StartAsync()
+        public Task StartAsync()
+        {
+            return _starting = OpenAsync();
+        }
+
+        private async Task OpenAsync()
         {
             await _capture.InitializeAsync(new MediaCaptureInitializationSettings { StreamingCaptureMode = StreamingCaptureMode.Audio });
             var profile = MediaEncodingProfile.CreateWav(AudioEncodingQuality.Low);
             profile.Audio = AudioEncodingProperties.CreatePcm(Rate, 1, 16);
             await _capture.StartRecordToStreamAsync(profile, _stream);
-            _isRecording = true;
         }
 
         /// <returns>Файл WAV.</returns>
         public async Task<byte[]> StopAsync()
         {
-            _isRecording = false;
+            await _starting; // микрофон включается не мгновенно, и кнопку могли нажать раньше
             await _capture.StopRecordAsync();
             var content = new byte[_stream.Size];
             await _stream.GetInputStreamAt(0).ReadAsync(content.AsBuffer(), (uint)content.Length, InputStreamOptions.None);
@@ -42,19 +46,18 @@ namespace Golub.App
         {
             try
             {
-                if (_isRecording)
-                    await _capture.StopRecordAsync();
+                await _starting;
+                await _capture.StopRecordAsync();
             }
             catch (Exception)
             {
-                // Телефон уже остановил запись сам, например из-за звонка.
+                // Запись не началась, или телефон уже остановил её сам, например из-за звонка.
             }
             Close();
         }
 
         private void Close()
         {
-            _isRecording = false;
             _capture.Dispose();
             _stream.Dispose();
         }

@@ -367,11 +367,15 @@ namespace Golub.App
             try
             {
                 await recorder.StartAsync();
+                if (recorder != _recorder)
+                    return; // пока микрофон включался, запись отменили или уже отправляют
                 _recordingSince = DateTime.UtcNow;
                 _recordTimer.Start();
             }
             catch (Exception)
             {
+                if (recorder != _recorder)
+                    return;
                 CancelRecording();
                 await new MessageDialog(Texts.NoMicrophone).ShowAsync();
             }
@@ -553,8 +557,10 @@ namespace Golub.App
 
         private async void OnVoice(MessageRow row, double? share)
         {
-            _screen.Listened(row);
-            await _player.ToggleAsync(row, share, () => _screen.OpenFileAsync(row));
+            var screen = _screen;
+            await _player.ToggleAsync(row, share, () => screen.OpenFileAsync(row));
+            if (row.IsPlaying)
+                screen.Listened(row);
         }
 
         private async void OnReplyShown(MessageView view, MessageRow row)

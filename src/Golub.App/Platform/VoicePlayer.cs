@@ -40,10 +40,16 @@ namespace Golub.App
         /// <param name="share">С какого места, от 0 до 1; null — с прежнего.</param>
         public async Task ToggleAsync(MessageRow row, double? share, Func<Task<Stream>> open)
         {
-            if (row == _row && _reader != null)
+            if (row == _row)
             {
+                if (_reader == null)
+                    return; // ещё качается
                 if (share != null)
-                    _element.Position = TimeSpan.FromSeconds(_length.TotalSeconds * Math.Max(0, Math.Min(1, share.Value)));
+                {
+                    var place = Math.Max(0, Math.Min(1, share.Value));
+                    _element.Position = TimeSpan.FromSeconds(_length.TotalSeconds * place);
+                    row.Played = place; // на паузе положение никто не обновляет
+                }
                 else if (row.IsPlaying)
                     Pause();
                 else
@@ -54,10 +60,15 @@ namespace Golub.App
             Stop();
             _row = row;
             var file = await open();
-            if (file == null || row != _row)
+            if (row != _row)
             {
                 file?.Dispose();
-                return; // не скачалось, или пока качалось, включили другое
+                return; // пока качалось, включили другое или вышли из чата
+            }
+            if (file == null)
+            {
+                Stop();
+                return;
             }
             var content = new MemoryStream();
             using (file)

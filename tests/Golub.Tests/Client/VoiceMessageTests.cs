@@ -87,6 +87,22 @@ public sealed class VoiceMessageTests : TelegramFixture
         Assert.Empty(_ui.Errors);
     }
 
+    [Fact]
+    public async Task Voice_is_sent_even_if_the_chat_was_closed_while_it_was_prepared()
+    {
+        Telegram.Receive(_anna, "привет");
+        var client = await LogInAsync();
+        var screen = Open(client, _anna);
+        await Until(() => _ui.Run(() => !screen.IsLoading));
+        _ui.Run(screen.Dispose); // запись ещё кодируется, а пользователь уже вышел из чата
+        Assert.True(await _ui.Run(() => screen.SendVoiceAsync(new VoiceRecording([9, 8, 7], 12, Waveform.Pack([1, 2, 3])))));
+        Assert.True(await _ui.Run(() => screen.SendFileAsync(new MemoryStream([5]), "заметка.txt", "text/plain", false, "")));
+        await Until(() => client.GetOutgoing(_anna).Count == 0);
+        Assert.Equal([5], Telegram.ContentOf(_anna, Telegram[_anna].Top.Id()));
+        Assert.Equal([9, 8, 7], Telegram.ContentOf(_anna, Telegram[_anna].Top.Id() - 1));
+        Assert.Empty(_ui.Errors);
+    }
+
     public override void Dispose()
     {
         base.Dispose();

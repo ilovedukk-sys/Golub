@@ -347,12 +347,13 @@ namespace Golub.Screens
             _client.SendSticker(Chat, sticker, target?.Id);
         }
 
+        /// <summary>Отправляет голосовое, даже если из чата уже вышли: запись готовится не сразу, и пропасть она не должна.</summary>
         public Task<bool> SendVoiceAsync(VoiceRecording recording)
         {
             var target = IsEditing ? null : Target;
             StopTargeting();
             ForgetUnread();
-            return TryAsync(() => _client.SendVoiceAsync(Chat, new MemoryStream(recording.Content), new VoiceInfo(recording.Seconds, recording.Waveform), target?.Id, _closing.Token));
+            return TryAsync(() => _client.SendVoiceAsync(Chat, new MemoryStream(recording.Content), new VoiceInfo(recording.Seconds, recording.Waveform), target?.Id));
         }
 
         /// <summary>Голосовое начали слушать.</summary>
@@ -364,13 +365,13 @@ namespace Golub.Screens
             _client.MarkListened(Chat, row.Id);
         }
 
-        /// <summary>Отправляет фото или файл. Содержимое копируется сразу.</summary>
+        /// <summary>Отправляет фото или файл. Содержимое копируется сразу. Выход из чата отправку не отменяет.</summary>
         public Task<bool> SendFileAsync(Stream content, string name, string mimeType, bool isPhoto, string caption)
         {
             var target = IsEditing ? null : Target;
             StopTargeting();
             ForgetUnread();
-            return TryAsync(() => _client.SendFileAsync(Chat, content, name, mimeType, isPhoto, caption.Trim(), target?.Id, _closing.Token));
+            return TryAsync(() => _client.SendFileAsync(Chat, content, name, mimeType, isPhoto, caption.Trim(), target?.Id));
         }
 
         /// <summary>Экран закрывается: недописанное не пропадёт.</summary>
