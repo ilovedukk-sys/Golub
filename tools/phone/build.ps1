@@ -15,6 +15,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Ядро не собралось' }
 
 # Журнал нужен и в файле: на GitHub из него берётся текст ошибок.
 New-Item -ItemType Directory -Force "$root\out\phone" | Out-Null
+function Fail($message) {
+    Add-Content "$root\out\phone\build.log" "error GOLUB1: $message" -Encoding UTF8
+    throw $message
+}
 
 # Имён цветов и стилей темы компилятор не проверяет: с неизвестным именем приложение упало бы уже на телефоне.
 $design = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Phone Kits\8.1" -Recurse -Include themeresources.xaml, generic.xaml
@@ -24,16 +28,14 @@ $used = Get-ChildItem "$root\src\Golub.App" -Recurse -Include *.xaml, *.cs | Sel
     ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value + $_.Groups[2].Value } | Sort-Object -Unique
 $unknown = $used | Where-Object { $_ -cnotin $known }
 if ($unknown) {
-    $message = "error THEME1: в теме нет имён: $($unknown -join ', '). Есть: $(($known | Where-Object { $_ -match '^Phone.*Brush$' }) -join ', ')"
-    Set-Content "$root\out\phone\build.log" $message -Encoding UTF8
-    throw $message
+    Fail "в теме нет имён: $($unknown -join ', '). Есть: $(($known | Where-Object { $_ -match '^Phone.*Brush$' }) -join ', ')"
 }
 $(if ($env:GITHUB_ACTIONS) { '::notice title=Тема::' }) + "использовано имён: $(@($used).Count), в теме их $(@($known).Count)"
 
 # Фоновой задаче нужен winmdexp. MSBuild 14 ищет его в SDK, который вместе с этими инструментами не ставится.
 $winmdexp = Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows" -Recurse -Filter winmdexp.exe -ErrorAction SilentlyContinue |
     Where-Object { $_.Directory.Name -notmatch '64' } | Sort-Object FullName | Select-Object -Last 1
-if (-not $winmdexp) { throw 'Нет winmdexp.exe: поставьте .NET Framework 4.8 Developer Pack' }
+if (-not $winmdexp) { Fail 'нет winmdexp.exe: поставьте .NET Framework 4.8 Developer Pack' }
 & $msbuild "$root\src\Golub.App\Golub.App.csproj" /nologo /v:m "/flp:LogFile=$root\out\phone\build.log;Verbosity=normal;Encoding=UTF-8" `
     /p:Configuration=$Configuration /p:Platform=ARM /p:VisualStudioVersion=14.0 /p:BuildNumber=$BuildNumber `
     "/p:AppxPackageDir=$root\out\phone\package\\" /p:GenerateAppxPackageOnBuild=true "/p:WinMdExpToolPath=$($winmdexp.DirectoryName)" 2>&1 | Tee-Object "$root\out\phone\console.log"
@@ -42,6 +44,22 @@ if ($LASTEXITCODE -ne 0) { throw 'Приложение не собралось' 
 $package = Get-ChildItem "$root\out\phone\package" -Recurse -Include *.appx | Where-Object { $_.Directory.Name -ne 'ARM' -and $_.Name -notmatch 'VCLibs' } | Select-Object -First 1
 $result = "$root\out\phone\Golub.appx"
 Copy-Item $package.FullName $result
+
+# Если фоновой задачи в пакете нет или она не описана в манифесте, телефон просто не станет её запускать и ничего не скажет.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [IO.Compression.ZipFile]::OpenRead($result)
+try {
+    $files = $zip.Entries | ForEach-Object FullName
+    $reader = New-Object IO.StreamReader(($zip.Entries | Where-Object FullName -eq 'AppxManifest.xml').Open())
+    $manifest = $reader.ReadToEnd()
+}
+finally { $zip.Dispose() }
+foreach ($needed in 'EntryPoint="Golub.Background.CheckTask"', 'ActivatableClassId="Golub.Background.CheckTask"', 'ToastCapable="true"') {
+    if (-not $manifest.Contains($needed)) { Fail "в манифесте пакета нет $needed" }
+}
+foreach ($needed in 'Golub.Background.winmd', 'Golub.Client.dll', 'Golub.Screens.dll') {
+    if ($needed -notin $files) { Fail "в пакете нет $needed" }
+}
 
 # Без подписи телефон пакет не поставит, а самодельного сертификата для установки с компьютера хватает.
 # Он создаётся на одну сборку; имя в нём должно совпадать с Publisher в манифесте.
