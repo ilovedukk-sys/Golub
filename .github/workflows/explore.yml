@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  noxbf:
+  trace:
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
@@ -23,42 +23,40 @@ jobs:
           path: D:/wp81.tar
           key: wp81-none
           restore-keys: wp81-
-      - name: Сборка без xbf
+      - name: След исключения
         continue-on-error: true
-        shell: pwsh
-        env:
-          DisableXbfGeneration: 'true'
-          TELEGRAM_API_ID: '12345'
-          TELEGRAM_API_HASH: 0123456789abcdef0123456789abcdef
+        shell: powershell
         run: |
+          $OutputEncoding = [Console]::OutputEncoding = [Text.Encoding]::UTF8
           function Report($title, $text) { Write-Output ("::notice title=$title::" + (($text | Out-String).Trim() -replace '%','%25' -replace "`r",'' -replace "`n",'%0A')) }
           $pf = 'C:\Program Files (x86)'
-          try { tools/phone/cache.ps1 restore D:/wp81.tar } catch { Report 'Распаковка' $_ }
-          $dataflow = Get-ChildItem D:\dataflow -Recurse -Filter System.Threading.Tasks.Dataflow.dll | Select-Object -First 1
-          Copy-Item $dataflow.FullName "$pf\MSBuild\14.0\Bin\"
+          $bin = "$pf\MSBuild\14.0\Bin"
+          try { .\tools\phone\cache.ps1 restore D:/wp81.tar } catch { "$_" }
+          Copy-Item (Get-ChildItem D:\dataflow -Recurse -Filter System.Threading.Tasks.Dataflow.dll | Select-Object -First 1).FullName "$bin\"
           Get-ChildItem "$pf\MSBuild\Microsoft\GolubRegistry\*.reg" | ForEach-Object { reg.exe import $_.FullName 2>&1 | Out-Null }
-          Report 'Упоминания' (Select-String -Path "$pf\MSBuild\Microsoft\WindowsXaml\v14.0\8.1\*.targets", "$pf\MSBuild\Microsoft\WindowsXaml\v14.0\*.targets" -Pattern 'VCInstallDir|Xbf' | ForEach-Object { "$($_.Filename):$($_.LineNumber) $($_.Line.Trim())" } | Select-Object -First 25)
-          $result = try { tools/phone/build.ps1 -BuildNumber 7 2>&1 | Select-Object -Last 15 } catch { "$_" }
-          Report 'Сборка' $result
-          Report 'Ошибки' (Get-Content out/phone/build.log | Where-Object { $_ -match '(error|warning) [A-Z]+\d+' } | ForEach-Object { $_.Trim() } | Select-Object -Unique -First 30)
-          if (Test-Path out/phone/Golub.appx) {
-            Copy-Item out/phone/Golub.appx D:\golub.zip; Expand-Archive D:\golub.zip D:\golub -Force
-            Report 'Состав пакета' (Get-ChildItem D:\golub -Recurse -File | ForEach-Object { "$($_.FullName.Substring(9)) $($_.Length)" })
-            Report 'Манифест' (Get-Content D:\golub\AppxManifest.xml)
+          dotnet build src\Golub.Screens -c Release -nologo -v q | Out-Null
+
+          Set-Content D:\Tracer.cs @'
+          using System; using System.IO;
+          public class Tracer : AppDomainManager {
+            [ThreadStatic] static bool busy;
+            public override void InitializeNewDomain(AppDomainSetup s) {
+              AppDomain.CurrentDomain.FirstChanceException += (o, e) => {
+                if (busy || !(e.Exception is System.Collections.Generic.KeyNotFoundException)) return;
+                busy = true;
+                try { File.AppendAllText(@"D:\trace.txt", e.Exception.Message + "\r\n" + new System.Diagnostics.StackTrace(false) + "\r\n=====\r\n"); } finally { busy = false; }
+              };
+            }
           }
-  withvc:
-    runs-on: windows-2022
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-      - name: Установка вместе с Visual C++
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          function Report($title, $text) { Write-Output ("::notice title=$title::" + (($text | Out-String).Trim() -replace '%','%25' -replace "`r",'' -replace "`n",'%0A')) }
-          $script = (Get-Content tools/phone/install.ps1 -Raw).Replace("'ToolsForWin81_WP80_WP81V1'", "'ToolsForWin81_WP80_WP81V1;NativeLanguageSupport_VCV1'")
-          Set-Content D:\install.ps1 $script -Encoding utf8BOM
-          $t = Get-Date
-          try { D:\install.ps1 D:/ } catch { Report 'Установка' $_ }
-          Report 'Время' "$([int]((Get-Date) - $t).TotalMinutes) минут"
-          Report 'genxbf' (Get-ChildItem 'C:\Program Files (x86)\Microsoft Visual Studio 1*', 'C:\Program Files (x86)\Windows Kits\8.1' -Recurse -Filter genxbf.dll -ErrorAction SilentlyContinue | ForEach-Object FullName)
+          '@
+          $rsa = New-Object Security.Cryptography.RSACryptoServiceProvider 2048
+          [IO.File]::WriteAllBytes('D:\key.snk', $rsa.ExportCspBlob($true))
+          Report 'Компиляция' (& C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe /nologo /target:library /keyfile:D:\key.snk /out:D:\Tracer.dll D:\Tracer.cs 2>&1)
+          Add-Type -AssemblyName System.EnterpriseServices
+          (New-Object System.EnterpriseServices.Internal.Publish).GacInstall('D:\Tracer.dll')
+          $env:APPDOMAIN_MANAGER_ASM = [Reflection.AssemblyName]::GetAssemblyName('D:\Tracer.dll').FullName
+          $env:APPDOMAIN_MANAGER_TYPE = 'Tracer'
+          $out = & "$bin\MSBuild.exe" src\Golub.App\Golub.App.csproj /nologo /v:m /nr:false /p:Configuration=Release /p:Platform=ARM /p:VisualStudioVersion=14.0 2>&1
+          $env:APPDOMAIN_MANAGER_ASM = $env:APPDOMAIN_MANAGER_TYPE = $null
+          Report 'Вывод' ($out | ForEach-Object { "$_" } | Select-Object -Last 8)
+          Report 'След' (Get-Content D:\trace.txt -ErrorAction SilentlyContinue | Select-Object -Last 40)
