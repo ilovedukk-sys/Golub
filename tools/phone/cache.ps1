@@ -21,12 +21,18 @@ if ($Action -eq 'save') {
     if ($LASTEXITCODE -ne 0) { throw 'Архив не создан' }
 }
 else {
+    # Эту библиотеку установщик кладёт не к MSBuild, а в папку Windows, и в архив она не попадает.
+    $package = Join-Path (Split-Path $File) 'dataflow'
+    curl.exe -fsSL --retry 5 -o "$package.zip" 'https://api.nuget.org/v3-flatcontainer/microsoft.tpl.dataflow/4.5.24/microsoft.tpl.dataflow.4.5.24.nupkg'
+    Expand-Archive "$package.zip" $package -Force
+
     # Часть файлов на новой машине уже есть, и заменить их система не даёт. Поэтому важен не код tar, а то, что получилось.
     $errors = & "$env:SystemRoot\System32\tar.exe" -xkf $File -C $root 2>&1 | Select-Object -Last 5 | Out-String
     foreach ($needed in 'MSBuild\14.0\Bin\MSBuild.exe', 'MSBuild\Microsoft\WindowsXaml\v14.0\Microsoft.Windows.UI.Xaml.CSharp.targets',
         'Reference Assemblies\Microsoft\Framework\WindowsPhoneApp\v8.1\System.Runtime.dll', 'Windows Phone Kits\8.1\References') {
         if (-not (Test-Path "$root\$needed")) { throw "В архиве не хватает $needed. $errors" }
     }
+    Copy-Item "$package\lib\portable-net45+win8+wpa81\System.Threading.Tasks.Dataflow.dll" "$root\MSBuild\14.0\Bin\"
     Get-ChildItem "$root\MSBuild\Microsoft\GolubRegistry\*.reg" | ForEach-Object { reg.exe import $_.FullName 2>&1 | Out-Null }
 }
 $global:LASTEXITCODE = 0
