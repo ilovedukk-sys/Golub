@@ -2,6 +2,9 @@ using System.Text;
 using Golub.ConsoleApp;
 
 Console.OutputEncoding = Encoding.UTF8;
+// Иначе Windows отдаёт ввод в старой кодировке консоли, и буквы, которых в ней нет, превращаются в «?».
+if (OperatingSystem.IsWindows() && !Console.IsInputRedirected)
+    Console.InputEncoding = Encoding.Unicode;
 using var cancellation = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) =>
 {

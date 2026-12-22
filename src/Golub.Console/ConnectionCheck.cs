@@ -27,6 +27,10 @@ static class ConnectionCheck
                 var config = await client.CallAsync(dc.Id, new HelpGetConfig(), timeout.Token);
                 result = $"help.getConfig: дата-центр {config.ThisDc}, адресов {config.DcOptions.Length}";
             }
+            catch (RpcException e) when (e.Type == "CONNECTION_API_ID_INVALID")
+            {
+                result = "сервер попросил api_id, для проверки связи он не нужен";
+            }
             catch (RpcException e)
             {
                 // Без api_id сервер может отказать. Но и отказ пришёл зашифрованным, а это и проверялось.

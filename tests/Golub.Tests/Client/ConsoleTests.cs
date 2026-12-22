@@ -189,6 +189,10 @@ public class ConsoleTests : TelegramFixture
         Assert.Contains("Сначала войдите", await Fail("--test chats"));
         var text = await Succeed("check --test");
         Assert.Equal(3, text.Split("ДА: ключ создан").Length - 1);
+
+        Telegram.Override = call => call.Method == HelpGetConfig.TLId ? new RpcErrorObject(400, "CONNECTION_API_ID_INVALID") : null;
+        text = await Succeed("check --test"); // так отвечают настоящие серверы
+        Assert.Equal(3, text.Split("сервер попросил api_id").Length - 1);
     }
 
     [Fact]
