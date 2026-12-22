@@ -9,17 +9,31 @@ namespace Golub.Screens
         internal static string You { get { return T("Вы", "You"); } }
 
         /// <summary>Содержимое сообщения одной строкой: вложение и текст. Для списка чатов и ответов.</summary>
-        public static string Describe(TelegramClient client, MessageBase message)
+        public static string Describe(IPeerNames names, MessageBase message)
         {
             var service = message as MessageService;
             if (service != null)
-                return Describe(client, service);
+                return Describe(names, service);
             var ordinary = message as Message;
             if (ordinary == null)
                 return "";
             var media = Describe(ordinary.Media);
             var text = ordinary.MessageValue.Replace('\n', ' ');
             return media == null ? text : text == "" ? media : media + ", " + text;
+        }
+
+        /// <summary>Последнее сообщение чата: для списка чатов, плитки и уведомлений.</summary>
+        internal static string Preview(IPeerNames names, ChatItem chat)
+        {
+            var message = chat.LastMessage;
+            if (message == null)
+                return "";
+            var text = Describe(names, message);
+            if (message.IsOutgoing())
+                return You + ": " + text;
+            // В личном чате и так ясно, кто пишет, а в канале пишет сам канал.
+            var author = message.Author(names.SelfId);
+            return chat.Id.IsUser || author == chat.Id ? text : Title(names.GetTitle(author)) + ": " + text;
         }
 
         /// <returns>null, если вложения нет или это просто ссылка в тексте.</returns>
@@ -68,10 +82,10 @@ namespace Golub.Screens
         }
 
         // Пол человека неизвестен, поэтому события описаны в настоящем времени.
-        private static string Describe(TelegramClient client, MessageService message)
+        private static string Describe(IPeerNames names, MessageService message)
         {
-            var author = message.Author(client.Self?.Id ?? 0);
-            var who = message.IsOutgoing() ? You : Title(client.GetTitle(author));
+            var author = message.Author(names.SelfId);
+            var who = message.IsOutgoing() ? You : Title(names.GetTitle(author));
             switch (message.Action.Constructor)
             {
                 case MessageActionChatCreate.TLId:
@@ -88,12 +102,12 @@ namespace Golub.Screens
                     var added = ((MessageActionChatAddUser)message.Action).Users.Select(PeerId.User).ToArray();
                     if (added.Length == 1 && added[0] == author)
                         return T("В группе: ", "Joined the group: ") + who;
-                    return who + T(" — приглашение: ", " added ") + string.Join(", ", added.Select(id => Title(client.GetTitle(id))));
+                    return who + T(" — приглашение: ", " added ") + string.Join(", ", added.Select(id => Title(names.GetTitle(id))));
                 case MessageActionChatDeleteUser.TLId:
                     var removed = PeerId.User(((MessageActionChatDeleteUser)message.Action).UserId);
                     return removed == author
                         ? T("Выход из группы: ", "Left the group: ") + who
-                        : who + T(" — исключение: ", " removed ") + Title(client.GetTitle(removed));
+                        : who + T(" — исключение: ", " removed ") + Title(names.GetTitle(removed));
                 case MessageActionChatJoinedByLink.TLId:
                 case MessageActionChatJoinedByRequest.TLId:
                     return T("В группе по ссылке: ", "Joined by link: ") + who;
@@ -126,6 +140,8 @@ namespace Golub.Screens
             }
         }
 
+        /// <summary>Вместо текста, если показывать его пользователь не разрешил.</summary>
+        internal static string NewMessage { get { return T("новое сообщение", "new message"); } }
         internal static string Edited { get { return T("изм. ", "edited "); } }
         public static string NewMessages { get { return T("новые сообщения", "new messages"); } }
         internal static string Reply { get { return T("ответ: ", "reply to "); } }

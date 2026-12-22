@@ -192,6 +192,9 @@ namespace Golub.Client
                     var notifyPeer = settings.Peer as NotifyPeer;
                     if (notifyPeer != null)
                         Change(PeerId.From(notifyPeer.Peer), dialog => dialog.NotifySettings = settings.NotifySettings);
+                    else if (NotifyDefaults.IndexOf(settings.Peer) >= 0)
+                        foreach (var chat in _dialogs.SetNotifyDefaults(settings.Peer, settings.NotifySettings))
+                            _events.RaiseChat(chat);
                     else
                         _events.RaiseOther(update);
                     break;

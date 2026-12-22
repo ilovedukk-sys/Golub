@@ -55,12 +55,16 @@ namespace Golub.Client
         /// <returns>Имя, название или null, если о собеседнике ничего не известно.</returns>
         public string Title(PeerId id)
         {
-            if (id.IsUser)
-            {
-                var user = User(id.Id);
-                return user == null ? null : ((user.FirstName ?? "") + " " + (user.LastName ?? "")).Trim();
-            }
-            var group = Group(id);
+            return id.IsUser ? TitleOf(User(id.Id)) : TitleOf(Group(id));
+        }
+
+        public static string TitleOf(User user)
+        {
+            return user == null ? null : ((user.FirstName ?? "") + " " + (user.LastName ?? "")).Trim();
+        }
+
+        public static string TitleOf(ChatBase group)
+        {
             return (group as Chat)?.Title ?? (group as Channel)?.Title ?? (group as ChatForbidden)?.Title ?? (group as ChannelForbidden)?.Title;
         }
 
@@ -332,7 +336,7 @@ namespace Golub.Client
             known.LinkedMonoforumId = update.LinkedMonoforumId;
         }
 
-        private static PeerId IdOf(ChatBase group)
+        public static PeerId IdOf(ChatBase group)
         {
             var chat = group as Chat;
             if (chat != null)

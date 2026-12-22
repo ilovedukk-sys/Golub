@@ -18,6 +18,7 @@ namespace Golub.Client
         DialogNeeded = 11,
         PendingRead = 12,
         File = 13,
+        NotifyDefaults = 14,
     }
 
     internal struct DbKey : IEquatable<DbKey>

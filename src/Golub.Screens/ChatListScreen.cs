@@ -144,22 +144,9 @@ namespace Golub.Screens
         private void Fill(ChatRow row, ChatItem chat)
         {
             row.Show(_client);
-            row.Preview = Preview(chat);
+            row.Preview = Texts.Preview(_client, chat);
             row.Time = (PeerRow.IsMuted(chat) ? "🔇 " : "") + (chat.IsPinned ? "📌 " : "") + Texts.Moment(chat.Date, DateTime.Now);
             row.Unread = chat.UnreadCount > 0 ? chat.UnreadCount.ToString() : chat.IsMarkedUnread ? "•" : "";
-        }
-
-        private string Preview(ChatItem chat)
-        {
-            var message = chat.LastMessage;
-            if (message == null)
-                return "";
-            var text = Texts.Describe(_client, message);
-            if (message.IsOutgoing())
-                return Texts.You + ": " + text;
-            // В личном чате и так ясно, кто пишет, а в канале пишет сам канал.
-            var author = message.Author(_client.Self.Id);
-            return chat.Id.IsUser || author == chat.Id ? text : Texts.Title(_client.GetTitle(author)) + ": " + text;
         }
     }
 }

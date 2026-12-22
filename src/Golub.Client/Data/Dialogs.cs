@@ -20,6 +20,7 @@ namespace Golub.Client
         private readonly Peers _peers;
         private readonly Dictionary<PeerId, Entry> _entries = new Dictionary<PeerId, Entry>();
         private readonly Dictionary<int, Folder> _folders = new Dictionary<int, Folder>();
+        private readonly NotifyDefaults _defaults = new NotifyDefaults();
 
         public Dialogs(Database database, History history, Peers peers)
         {
@@ -30,6 +31,18 @@ namespace Golub.Client
                 _entries.Add(new PeerId(pair.Key.Id), new Entry { Dialog = (Dialog)DialogBase.Read(new TLReader(pair.Value)) });
             foreach (var pair in database.All(Table.Folder))
                 _folders.Add((int)pair.Key.Id, Folder.Read(new TLReader(pair.Value)));
+            foreach (var pair in database.All(Table.NotifyDefaults))
+                _defaults.Set(NotifyDefaults.Scopes[pair.Key.Id], PeerNotifySettings.Read(new TLReader(pair.Value)));
+        }
+
+        /// <summary>Запоминает общую настройку уведомлений.</summary>
+        /// <returns>Чаты, на которые она действует; пусто, если она не изменилась.</returns>
+        public List<PeerId> SetNotifyDefaults(NotifyPeerBase scope, PeerNotifySettings settings)
+        {
+            if (!_defaults.Set(scope, settings))
+                return new List<PeerId>();
+            _database.Put(new DbKey(Table.NotifyDefaults, NotifyDefaults.IndexOf(scope)), settings);
+            return _entries.Keys.Where(chat => _defaults.For(chat, _peers.Group(chat)) == settings).ToList();
         }
 
         public Dialog Find(PeerId chat)
@@ -226,7 +239,7 @@ namespace Golub.Client
                 entry.Top = _history.Get(chat, entry.Dialog.TopMessage);
             entry.TopDate = entry.Top?.Date() ?? entry.TopDate;
             var date = Math.Max(entry.TopDate, (entry.Dialog.Draft as DraftMessage)?.Date ?? 0);
-            return new ChatItem(chat, _peers.Title(chat), entry.Dialog, entry.Top, date);
+            return new ChatItem(chat, _peers.Title(chat), entry.Dialog, entry.Top, date, _defaults.For(chat, _peers.Group(chat)));
         }
 
         private sealed class Entry

@@ -123,6 +123,7 @@ namespace Golub.Client
             foreach (var pair in _database.All(Table.DialogNeeded))
                 NeedDialog(new PeerId(pair.Key.Id));
             _api.Run(LoadConfigAsync);
+            _api.Run(LoadNotifyDefaultsAsync);
             _api.Run(WatchIdleAsync);
         }
 
@@ -904,6 +905,17 @@ namespace Golub.Client
         private async Task LoadConfigAsync()
         {
             _client.UpdateAddresses(await _api.CallAsync(new HelpGetConfig()).ConfigureAwait(false));
+        }
+
+        private async Task LoadNotifyDefaultsAsync()
+        {
+            var settings = await NotifyDefaults.LoadAsync(method => _api.CallAsync(method)).ConfigureAwait(false);
+            lock (_sync)
+            {
+                _api.Closed.ThrowIfCancellationRequested();
+                for (var i = 0; i < settings.Length; i++)
+                    _handler.Apply(new UpdateNotifySettings { Peer = NotifyDefaults.Scopes[i], NotifySettings = settings[i] });
+            }
         }
 
         private async Task WatchIdleAsync()

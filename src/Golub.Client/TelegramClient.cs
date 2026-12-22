@@ -15,7 +15,7 @@ namespace Golub.Client
     /// Клиент Telegram: вход, чаты и сообщения. Методы можно вызывать из любого потока. Те, что возвращают данные
     /// сразу, читают кэш и не ждут сети; объекты API из него менять нельзя.
     /// </summary>
-    public sealed class TelegramClient
+    public sealed class TelegramClient : IPeerNames
     {
         private static readonly DbKey OwnerKey = new DbKey(Table.Common, 1);
 
@@ -87,6 +87,11 @@ namespace Golub.Client
             get { return Read(account => account.Peers.User(account.Peers.SelfId)); }
         }
 
+        long IPeerNames.SelfId
+        {
+            get { return Read(account => account.Peers.SelfId); }
+        }
+
         /// <summary>Время по часам сервера, UTC.</summary>
         public DateTime ServerTime
         {
@@ -130,6 +135,12 @@ namespace Golub.Client
         public ChatItem GetChat(PeerId chat)
         {
             return Read(account => account.Dialogs.Item(chat));
+        }
+
+        /// <summary>Непрочитанное в загруженной части списка: для плитки.</summary>
+        public Unread GetUnread()
+        {
+            return new Unread(GetChats(), this, ServerTime);
         }
 
         /// <summary>Загружает следующую часть списка чатов.</summary>
