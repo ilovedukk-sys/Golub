@@ -258,6 +258,12 @@ namespace Golub.Client
             return Current().ForwardAsync(from, messageIds, to, cancellation);
         }
 
+        /// <summary>Отключает или включает звук чата. Состояние — в <see cref="ChatItem.MuteUntil"/>.</summary>
+        public Task SetMutedAsync(PeerId chat, bool isMuted, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().SetMutedAsync(chat, isMuted, cancellation);
+        }
+
         /// <summary>Запоминает недописанное сообщение. Прочитать его можно в <see cref="ChatItem.Draft"/>.</summary>
         /// <param name="text">Пустая строка стирает черновик.</param>
         public void SaveDraft(PeerId chat, string text)

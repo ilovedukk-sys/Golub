@@ -39,6 +39,13 @@ sealed partial class FakeTelegram
             case MessagesSetTyping.TLId:
                 ChatOf(MessagesSetTyping.ReadBody(call.Body).Peer);
                 return Bool(true);
+            case AccountUpdateNotifySettings.TLId:
+                var notify = AccountUpdateNotifySettings.ReadBody(call.Body);
+                ChatOf(((InputNotifyPeer)notify.Peer).Peer).Notifications = new() { MuteUntil = notify.Settings.MuteUntil };
+                return Bool(true);
+            case MessagesSaveDraft.TLId:
+                ChatOf(MessagesSaveDraft.ReadBody(call.Body).Peer);
+                return Bool(true);
             case ContactsSearch.TLId:
                 var q = ContactsSearch.ReadBody(call.Body).Q;
                 var people = Users.Values.Where(u => u.Id != SelfId && (u.FirstName ?? "").Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();

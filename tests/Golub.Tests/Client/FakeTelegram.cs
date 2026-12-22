@@ -181,6 +181,14 @@ sealed partial class FakeTelegram
         Send(new UpdateDialogPinned { Pinned = isPinned, Peer = new DialogPeer { Peer = id.ToPeer() } }, ordered: true);
     });
 
+    /// <summary>Чат убрали в архив с другого устройства.</summary>
+    public void Archive(PeerId id) => _server.Locked(() =>
+    {
+        _chats[id].FolderId = 1;
+        // Счётчик у этого события общий, даже если в архив убрали канал.
+        Publish(_chats.Values.First(c => !c.Id.IsChannel), new UpdateFolderPeers { FolderPeers = [new FolderPeer { Peer = id.ToPeer(), FolderId = 1 }] });
+    });
+
     public void Leave(PeerId id) => _server.Locked(() =>
     {
         var channel = Copy((Channel)Groups[id]);
@@ -255,6 +263,9 @@ sealed partial class FakeTelegram
                 (u.Pts, u.PtsCount) = (pts, count);
                 return u;
             case UpdateReadMessagesContents u:
+                (u.Pts, u.PtsCount) = (pts, count);
+                return u;
+            case UpdateFolderPeers u:
                 (u.Pts, u.PtsCount) = (pts, count);
                 return u;
             default:
@@ -503,7 +514,7 @@ sealed partial class FakeTelegram
     Dialog Dialog(FakeChat chat) => new()
     {
         Peer = chat.Id.ToPeer(), TopMessage = chat.Top?.Id() ?? 0, UnreadCount = chat.Unread, UnreadMentionsCount = chat.UnreadMentions,
-        ReadInboxMaxId = chat.ReadInboxMaxId, ReadOutboxMaxId = chat.ReadOutboxMaxId, NotifySettings = new PeerNotifySettings(),
+        ReadInboxMaxId = chat.ReadInboxMaxId, ReadOutboxMaxId = chat.ReadOutboxMaxId, NotifySettings = chat.Notifications, FolderId = chat.FolderId == 0 ? null : chat.FolderId,
         Pts = chat.Id.IsChannel ? chat.Box.Pts : null, Pinned = chat.PinOrder > 0,
     };
 
@@ -516,7 +527,7 @@ sealed partial class FakeTelegram
     TLObject Dialogs(MessagesGetDialogs request)
     {
         Assert.True(request.ExcludePinned);
-        var all = _chats.Values.Where(c => c.Top != null && c.PinOrder == 0 && !c.IsLeft && (request.FolderId ?? 0) == 0)
+        var all = _chats.Values.Where(c => c.Top != null && c.PinOrder == 0 && !c.IsLeft && c.FolderId == (request.FolderId ?? 0))
             .OrderByDescending(c => c.Top.Date()).ThenByDescending(c => c.Top.Id()).ToList();
         var offset = request.OffsetDate == 0 ? 0 : all.TakeWhile(c => c.Top.Date() >= request.OffsetDate && (c.Top.Date() > request.OffsetDate || c.Top.Id() >= request.OffsetId)).Count();
         var page = all.Skip(offset).Take(request.Limit).ToList();
@@ -699,6 +710,8 @@ sealed partial class FakeTelegram
         public SortedDictionary<int, MessageBase> Messages { get; } = [];
         public int LastId, ReadInboxMaxId, ReadOutboxMaxId, PinOrder;
         public bool IsLeft;
+        public int FolderId;
+        public PeerNotifySettings Notifications = new();
 
         public MessageBase Top => Messages.Count == 0 ? null : Messages.Values.Last();
         public int Unread => Messages.Values.Count(m => m.Id() > ReadInboxMaxId && !m.IsOutgoing());

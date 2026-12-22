@@ -19,6 +19,7 @@ namespace Golub.Screens
         private const int FirstPage = 40;
         private const int NextPage = 60;
         private const int MaxPage = 100;
+        private const int MaxPagesToFind = 20;
 
         private static readonly TimeSpan TypingShown = TimeSpan.FromSeconds(6);
         private static readonly TimeSpan TypingSent = TimeSpan.FromSeconds(5);
@@ -156,6 +157,22 @@ namespace Golub.Screens
         public Task LoadOlderAsync()
         {
             return HasMore ? LoadAsync(false, NextPage) : Task.FromResult(true);
+        }
+
+        /// <summary>Находит сообщение, при необходимости долистывая до него.</summary>
+        /// <returns>null, если его удалили или оно слишком далеко.</returns>
+        public async Task<MessageRow> FindAsync(int id)
+        {
+            for (var i = 0; i < MaxPagesToFind && HasMore && !_closing.IsCancellationRequested; i++)
+            {
+                var first = Rows.FirstOrDefault(row => row.Id != 0);
+                if (first != null && first.Id <= id)
+                    break;
+                await LoadOlderAsync();
+                if (Error != null)
+                    break;
+            }
+            return Find(id);
         }
 
         private Task LoadAsync(bool isNewest, int limit)

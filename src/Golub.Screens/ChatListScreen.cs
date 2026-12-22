@@ -10,24 +10,16 @@ using Golub.TL.Api;
 namespace Golub.Screens
 {
     /// <summary>Строка списка чатов.</summary>
-    public sealed class ChatRow : Observable
+    public sealed class ChatRow : PeerRow
     {
-        private string _title;
         private string _preview;
         private string _time;
         private string _unread;
+        private bool _isMuted;
+        private bool _isPinned;
 
-        internal ChatRow(PeerId id)
+        internal ChatRow(PeerId id) : base(id)
         {
-            Id = id;
-        }
-
-        public PeerId Id { get; }
-
-        public string Title
-        {
-            get { return _title; }
-            internal set { Set(ref _title, value); }
         }
 
         public string Preview
@@ -48,6 +40,18 @@ namespace Golub.Screens
             get { return _unread; }
             internal set { Set(ref _unread, value); }
         }
+
+        public bool IsMuted
+        {
+            get { return _isMuted; }
+            internal set { Set(ref _isMuted, value); }
+        }
+
+        public bool IsPinned
+        {
+            get { return _isPinned; }
+            internal set { Set(ref _isPinned, value); }
+        }
     }
 
     /// <summary>Список чатов.</summary>
@@ -55,17 +59,20 @@ namespace Golub.Screens
     {
         private readonly TelegramClient _client;
         private readonly TimeSpan _delay;
+        private readonly int _folder;
         private int _isRefreshing;
+        private string _note;
         private string _error;
 
-        public ChatListScreen(TelegramClient client) : this(client, TimeSpan.FromMilliseconds(200))
+        public ChatListScreen(TelegramClient client, bool isArchive) : this(client, isArchive, TimeSpan.FromMilliseconds(200))
         {
         }
 
         /// <param name="delay">Сколько копить изменения: после долгого отсутствия их приходят сотни подряд.</param>
-        internal ChatListScreen(TelegramClient client, TimeSpan delay)
+        internal ChatListScreen(TelegramClient client, bool isArchive, TimeSpan delay)
         {
             _client = client;
+            _folder = isArchive ? 1 : 0;
             _delay = delay;
             Rows = new ObservableCollection<ChatRow>();
             _client.Events.ChatChanged += OnChatChanged;
@@ -79,6 +86,13 @@ namespace Golub.Screens
 
         public ObservableCollection<ChatRow> Rows { get; }
 
+        /// <summary>«Чатов пока нет»; null — список говорит сам за себя.</summary>
+        public string Note
+        {
+            get { return _note; }
+            private set { Set(ref _note, value); }
+        }
+
         public string Error
         {
             get { return _error; }
@@ -90,8 +104,10 @@ namespace Golub.Screens
         {
             try
             {
-                await _client.LoadMoreChatsAsync(0, CancellationToken.None);
+                var hasMore = await _client.LoadMoreChatsAsync(_folder, CancellationToken.None);
                 Error = null;
+                Refresh();
+                Note = Rows.Count == 0 && !hasMore ? Texts.NoChats : null;
             }
             catch (RpcException e)
             {
@@ -100,19 +116,6 @@ namespace Golub.Screens
             catch (OperationCanceledException)
             {
                 // Вышли из аккаунта.
-            }
-        }
-
-        /// <summary>Выходит из аккаунта. Без связи ждёт её.</summary>
-        public async Task LogOutAsync()
-        {
-            try
-            {
-                await _client.LogOutAsync();
-            }
-            catch (RpcException e)
-            {
-                Error = Texts.Explain(e);
             }
         }
 
@@ -140,7 +143,7 @@ namespace Golub.Screens
         // Строки переставляются, а не создаются заново: список не мигает и не теряет место прокрутки.
         private void Refresh()
         {
-            var chats = _client.GetChats();
+            var chats = _client.GetChats(_folder);
             var known = Rows.ToDictionary(row => row.Id);
             var wanted = chats.ToDictionary(chat => chat.Id);
             foreach (var row in Rows.Where(row => !wanted.ContainsKey(row.Id)).ToList())
@@ -163,10 +166,12 @@ namespace Golub.Screens
 
         private void Fill(ChatRow row, ChatItem chat)
         {
-            row.Title = Texts.Title(chat.Title);
+            row.Show(_client);
             row.Preview = Preview(chat);
             row.Time = Texts.Moment(chat.Date, DateTime.Now);
             row.Unread = chat.UnreadCount > 0 ? chat.UnreadCount.ToString() : chat.IsMarkedUnread ? "•" : "";
+            row.IsPinned = chat.IsPinned;
+            row.IsMuted = chat.MuteUntil > (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
         }
 
         private string Preview(ChatItem chat)

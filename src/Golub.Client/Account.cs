@@ -677,6 +677,27 @@ namespace Golub.Client
             Accept(await _api.CallAsync(request, cancellation).ConfigureAwait(false));
         }
 
+        /// <param name="isMuted">true — без звука и уведомлений, пока не включат обратно.</param>
+        public async Task SetMutedAsync(PeerId chat, bool isMuted, CancellationToken cancellation)
+        {
+            InputPeerBase peer;
+            lock (_sync)
+                peer = InputPeer(chat);
+            var until = isMuted ? int.MaxValue : 0;
+            await _api.CallAsync(new AccountUpdateNotifySettings
+            {
+                Peer = new InputNotifyPeer { Peer = peer },
+                Settings = new InputPeerNotifySettings { MuteUntil = until },
+            }, cancellation).ConfigureAwait(false);
+            lock (_sync)
+            {
+                _api.Closed.ThrowIfCancellationRequested();
+                var settings = _dialogs.Find(chat)?.NotifySettings ?? new PeerNotifySettings();
+                settings.MuteUntil = until;
+                _handler.Apply(new UpdateNotifySettings { Peer = new NotifyPeer { Peer = chat.ToPeer() }, NotifySettings = settings });
+            }
+        }
+
         /// <summary>Запоминает недописанное сообщение; оно появится и на других устройствах.</summary>
         public void SaveDraft(PeerId chat, string text)
         {

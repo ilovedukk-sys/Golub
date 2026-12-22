@@ -60,6 +60,12 @@ namespace Golub.Client
         public int Width { get; private set; }
         public int Height { get; private set; }
 
+        /// <summary>Одинаково у одного и того же файла, в каком бы сообщении он ни встретился.</summary>
+        public string Identity
+        {
+            get { return Key.Name; }
+        }
+
         internal FileKey Key
         {
             get { return new FileKey(Id, (int)Kind << 16 | (Type == "" ? 0 : Type[0])); }

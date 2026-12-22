@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Golub.Client;
 using Golub.ConsoleApp;
+using Golub.Screens;
 using Golub.TL.Api;
 using Golub.TL.Api.Methods;
 
@@ -290,7 +291,7 @@ public class ConsoleTests : TelegramFixture
     {
         var document = new Document { MimeType = "text/plain", FileReference = [], Attributes = [new DocumentAttributeFilename { FileName = name }] };
         var message = new Message { Id = 7, PeerId = _anna.ToPeer(), Media = new MessageMediaDocument { Document = document } };
-        Assert.Equal(expected, ConsoleClient.SafeName(RemoteFile.Of(message), 7));
+        Assert.Equal(expected, FileNames.Safe(RemoteFile.Of(message), 7));
     }
 
     [Fact]

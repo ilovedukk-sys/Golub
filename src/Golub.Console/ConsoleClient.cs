@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Golub.Client;
 using Golub.MTProto;
 using Golub.Screens;
@@ -482,7 +481,7 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
         try
         {
             await using var content = File.OpenRead(path);
-            sent = await client.SendFileAsync(chat, content, Path.GetFileName(path), MimeType(path), isPhoto, caption, cancellation: cancellation);
+            sent = await client.SendFileAsync(chat, content, Path.GetFileName(path), FileNames.MimeTypeOf(path), isPhoto, caption, cancellation: cancellation);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -504,7 +503,7 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
         {
             await using var content = await client.OpenFileAsync(file, new Progress(loaded => percent.Show(loaded, file.Size)), cancellation);
             Directory.CreateDirectory(folder);
-            var path = FreePath(folder, SafeName(file, id));
+            var path = FreePath(folder, FileNames.Safe(file, id));
             await using (var copy = new FileStream(path, FileMode.CreateNew))
                 await content.CopyToAsync(copy, cancellation);
             _output.WriteLine("Сохранено: " + Path.GetFullPath(path));
@@ -516,18 +515,6 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
         return 0;
     }
 
-    // Имя придумал отправитель: в нём могут быть «..\», двоеточия и другие опасные знаки.
-    internal static string SafeName(RemoteFile file, int messageId)
-    {
-        var name = file.Name?.Split('/', '\\')[^1] ?? "";
-        name = string.Concat(name.Select(c => char.IsControl(c) || "<>:\"|?*".Contains(c) ? '_' : c)).Trim().TrimEnd('.');
-        if (name.Trim('.') == "")
-            return $"{messageId}{(file.MimeType == "image/jpeg" ? ".jpg" : "")}";
-        // В Windows эти имена означают устройства, даже с расширением.
-        var isDevice = Regex.IsMatch(name, @"^(CON|PRN|AUX|NUL|COM\d|LPT\d)\s*(\.|$)", RegexOptions.IgnoreCase);
-        return isDevice ? "_" + name : name;
-    }
-
     static string FreePath(string folder, string name)
     {
         var path = Path.Combine(folder, name);
@@ -535,19 +522,6 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
             path = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(name)} ({i}){Path.GetExtension(name)}");
         return path;
     }
-
-    static string MimeType(string path) => Path.GetExtension(path).ToLowerInvariant() switch
-    {
-        ".jpg" or ".jpeg" => "image/jpeg",
-        ".png" => "image/png",
-        ".gif" => "image/gif",
-        ".mp4" => "video/mp4",
-        ".mp3" => "audio/mpeg",
-        ".pdf" => "application/pdf",
-        ".txt" => "text/plain",
-        ".zip" => "application/zip",
-        _ => "application/octet-stream",
-    };
 
     /// <summary>В отличие от System.Progress сообщает сразу, а не через очередь.</summary>
     sealed class Progress(Action<long> report) : IProgress<long>

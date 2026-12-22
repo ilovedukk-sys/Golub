@@ -178,7 +178,7 @@ public class ScreenTests : TelegramFixture
         Telegram.Receive(group, "всем привет", from: 101);
         Telegram.Receive(channel, "своё", from: FakeTelegram.SelfId);
         var client = await LogInAsync();
-        var screen = _ui.Run(() => new ChatListScreen(client, TimeSpan.FromMilliseconds(10)));
+        var screen = _ui.Run(() => new ChatListScreen(client, false, TimeSpan.FromMilliseconds(10)));
         string[] Rows() => _ui.Run(() => screen.Rows.Select(r => $"{r.Title}|{r.Preview}|{r.Unread}").ToArray());
         Assert.Equal(["Супергруппа|Вы: своё|", "Группа|Анна: всем привет|1", "Анна|привет как дела?|1"], Rows());
         Assert.Equal(DateTime.Now.ToString("HH:mm"), _ui.Run(() => Texts.Moment((int)DateTimeOffset.UtcNow.ToUnixTimeSeconds(), DateTime.Now)));
@@ -194,11 +194,134 @@ public class ScreenTests : TelegramFixture
         await _ui.Run(screen.LoadMoreAsync);
         Assert.Null(screen.Error);
 
+        Assert.Equal(("А", 3), (screen.Rows[1].Initials, screen.Rows[1].Color));
         var isOut = false;
         _ui.Run(() => screen.LoggedOut += () => isOut = true);
-        await _ui.Run(screen.LogOutAsync);
+        await client.LogOutAsync(Token);
         await Until(() => _ui.Run(() => isOut));
         _ui.Run(screen.Dispose);
+        Assert.Empty(_ui.Errors);
+    }
+
+    [Fact]
+    public async Task Archive_is_a_separate_list()
+    {
+        var anna = Telegram.AddUser(101, "Анна Петрова");
+        Telegram.AddUser(102, "Борис");
+        Telegram.Receive(anna, "старое");
+        Telegram.Receive(PeerId.User(102), "новое");
+        var client = await LogInAsync();
+        var screen = _ui.Run(() => new ChatListScreen(client, false, TimeSpan.FromMilliseconds(10)));
+        var archive = _ui.Run(() => new ChatListScreen(client, true, TimeSpan.FromMilliseconds(10)));
+        await _ui.Run(archive.LoadMoreAsync);
+        Assert.Equal("Чатов пока нет.", archive.Note);
+        Assert.Equal("АП", screen.Rows[1].Initials);
+        Telegram.Archive(anna);
+        await Until(() => _ui.Run(() => archive.Rows.Count == 1 && screen.Rows.Count == 1));
+        Assert.Equal(("Анна Петрова", "Борис"), (archive.Rows[0].Title, screen.Rows[0].Title));
+
+        client = await ReopenAsync(client);
+        archive = _ui.Run(() => new ChatListScreen(client, true, TimeSpan.FromMilliseconds(10)));
+        await _ui.Run(archive.LoadMoreAsync);
+        Assert.Equal(("Анна Петрова", null), (archive.Rows.Single().Title, archive.Note));
+    }
+
+    [Fact]
+    public async Task Profile_shows_the_details_and_mutes()
+    {
+        var anna = Telegram.AddUser(101, "Анна");
+        Telegram.Users[101].Phone = "79991112233";
+        Telegram.Users[101].Username = "anna";
+        Telegram.SetPhoto(anna, [1], [1, 2]);
+        var channel = Telegram.AddChannel(301, "Супергруппа");
+        Telegram.Receive(anna, "привет");
+        Telegram.Receive(channel, "привет");
+        var client = await LogInAsync();
+        var profile = _ui.Run(() => new ProfileScreen(client, anna));
+        await Until(() => profile.About == "о себе");
+        Assert.Equal(("Анна", "+79991112233", "@anna", false), (profile.Header.Title, profile.Phone, profile.Username, profile.IsMuted));
+        Assert.NotNull(profile.Photo);
+        await _ui.Run(() => profile.SetMutedAsync(true));
+        Assert.True(profile.IsMuted);
+        await Until(() => client.GetChat(anna).MuteUntil == int.MaxValue);
+        await _ui.Run(() => profile.SetMutedAsync(false));
+        Assert.Equal(0, client.GetChat(anna).MuteUntil);
+        Telegram.Override = call => call.Method == AccountUpdateNotifySettings.TLId ? new RpcErrorObject(400, "PEER_ID_INVALID") : null;
+        await _ui.Run(() => profile.SetMutedAsync(true));
+        Assert.Equal((false, "Ошибка сервера: PEER_ID_INVALID"), (profile.IsMuted, profile.Error));
+        Telegram.Override = _ => null;
+
+        var group = _ui.Run(() => new ProfileScreen(client, channel));
+        await Until(() => group.Status?.EndsWith("участников") == true);
+        Assert.Equal(("о канале", null, null), (group.About, group.Phone, group.Username));
+        _ui.Run(group.Dispose);
+        _ui.Run(profile.Dispose);
+        Assert.Empty(_ui.Errors);
+    }
+
+    [Fact]
+    public async Task Search_waits_for_the_end_of_typing()
+    {
+        var anna = Telegram.AddUser(101, "Анна");
+        Telegram.AddUser(105, "Аннет");
+        for (var i = 0; i < 5; i++)
+            Telegram.Receive(anna, $"анналы {i}");
+        var client = await LogInAsync();
+        var screen = _ui.Run(() => new SearchScreen(client, default, TimeSpan.FromMilliseconds(50)));
+        await _ui.Run(() => screen.TypedAsync("а")); // слишком коротко
+        var typing = new[] { "ан", "анн", "анна" }.Select(q => _ui.Run(() => screen.TypedAsync(q))).ToArray();
+        await Task.WhenAll(typing);
+        Assert.Equal(1, Server.Locked(() => Telegram.Methods.Count(m => m == ContactsSearch.TLId)));
+        Assert.Equal(["Анна"], screen.Peers.Select(p => p.Title));
+        Assert.Equal(["анналы 4", "анналы 3", "анналы 2"], screen.Messages.Select(m => m.Text));
+        await _ui.Run(screen.LoadMoreAsync);
+        await _ui.Run(screen.LoadMoreAsync);
+        await _ui.Run(screen.LoadMoreAsync); // дальше ничего нет
+        Assert.Equal(5, screen.Messages.Count);
+        Assert.Equal((anna, "Анна"), (screen.Messages[0].Id, screen.Messages[0].Title));
+
+        await _ui.Run(() => screen.TypedAsync("такого нет"));
+        Assert.Equal("Ничего не найдено.", screen.Note);
+        Telegram.Override = call => call.Method == MessagesSearch.TLId ? new RpcErrorObject(400, "SEARCH_QUERY_EMPTY") : null;
+        var inside = _ui.Run(() => new SearchScreen(client, anna, TimeSpan.Zero));
+        await _ui.Run(() => inside.TypedAsync("анналы"));
+        Assert.Equal(("Ошибка сервера: SEARCH_QUERY_EMPTY", false), (inside.Note, inside.IsLoading));
+        Telegram.Override = _ => null;
+        await _ui.Run(() => inside.TypedAsync("анналы 1"));
+        Assert.Equal((1, 0, null), (inside.Messages.Count, inside.Peers.Count, inside.Note));
+
+        // Найденное сообщение показывается на своём месте в переписке.
+        var chat = _ui.Run(() => new ChatScreen(client, anna));
+        var row = await _ui.Run(() => chat.FindAsync(inside.Messages[0].MessageId));
+        Assert.Equal("анналы 1", row.PlainText);
+        Assert.Null(await _ui.Run(() => chat.FindAsync(100500)));
+        Assert.Empty(_ui.Errors);
+    }
+
+    [Fact]
+    public async Task Contacts_and_settings_are_shown()
+    {
+        Telegram.AddUser(101, "Яна");
+        Telegram.AddUser(102, "Борис");
+        var message = Telegram.ReceiveDocument(PeerId.User(101), new byte[2048], "файл");
+        var client = await LogInAsync();
+        var contacts = _ui.Run(() => new ContactsScreen(client));
+        await _ui.Run(contacts.LoadAsync);
+        Assert.Equal("Контактов пока нет.", contacts.Note);
+        Telegram.Contacts.AddRange([101, 102]);
+        await _ui.Run(contacts.LoadAsync);
+        Assert.Equal((null, "Борис", "был(а) давно"), (contacts.Note, contacts.Rows[0].Title, contacts.Rows[0].Subtitle));
+
+        (await client.OpenFileAsync(RemoteFile.Of(message), null, Token)).Dispose();
+        var settings = _ui.Run(() => new SettingsScreen(client));
+        Assert.Equal("2 КБ", settings.FilesSize);
+        await _ui.Run(settings.ClearFilesAsync);
+        Assert.Equal("0 Б", settings.FilesSize);
+        var isOut = false;
+        _ui.Run(() => settings.LoggedOut += () => isOut = true);
+        await _ui.Run(settings.LogOutAsync);
+        await Until(() => _ui.Run(() => isOut));
+        Assert.False(client.IsLoggedIn);
         Assert.Empty(_ui.Errors);
     }
 
