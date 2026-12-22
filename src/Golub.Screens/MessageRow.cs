@@ -46,6 +46,7 @@ namespace Golub.Screens
         private string _fileName;
         private string _fileInfo;
         private double _progress;
+        private byte[] _voice;
         private bool _isUnheard;
         private bool _isPlaying;
         private double _played;
@@ -172,7 +173,11 @@ namespace Golub.Screens
         }
 
         /// <summary>Громкость голосового по времени, от 0 до 31; null — это не голосовое.</summary>
-        public byte[] Voice { get; private set; }
+        public byte[] Voice
+        {
+            get { return _voice; }
+            private set { Set(ref _voice, value); }
+        }
 
         public int VoiceSeconds { get; private set; }
 
@@ -307,10 +312,10 @@ namespace Golub.Screens
             var voice = File == null ? null : ((Document)((message.Media as MessageMediaDocument)?.Document))?.Attributes.OfType<DocumentAttributeAudio>().FirstOrDefault(audio => audio.Voice);
             if (voice != null)
             {
-                Voice = Waveform.Unpack(voice.Waveform);
                 VoiceSeconds = voice.Duration;
                 VoiceLength = Texts.Length(voice.Duration);
                 IsUnheard = message.MediaUnread;
+                Voice = Waveform.Unpack(voice.Waveform);
             }
             var hasName = File != null && voice == null && !(message.Media is MessageMediaPhoto);
             FileName = hasName ? Texts.Describe(message.Media) : null;

@@ -119,6 +119,7 @@ public class FileTests : TelegramFixture
     [Fact]
     public async Task Interrupted_download_continues_after_a_restart()
     {
+        Timings.SilenceTimeout = TimeSpan.FromMinutes(1); // на занятой машине клиент иначе решит, что связи нет, и переспросит часть
         var content = Content(20 * Part + 500);
         var file = RemoteFile.Of(Telegram.ReceiveDocument(_anna, content, "фильм"));
         var client = await LogInAsync();

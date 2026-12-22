@@ -62,6 +62,14 @@ public sealed class VoiceMessageTests : TelegramFixture
         var recording = new VoiceRecording([9, 8, 7], 12, Waveform.Pack([1, 2, 3]));
         Assert.True(await _ui.Run(() => screen.SendVoiceAsync(recording)));
         await Until(() => _ui.Run(() => screen.Rows[^1].FileName == "голосовое 0:12"));
+        var changes = new List<string>();
+        _ui.Run(() => screen.Rows[^1].PropertyChanged += (_, e) => changes.Add(e.PropertyName));
+        client.Resume();
+        await Until(() => client.GetOutgoing(_anna).Count == 0 && _ui.Run(() => screen.Rows[^1].Voice != null));
+        Assert.Contains("Voice", changes); // строка та же, и по этому событию она превращается из файла в голосовое
+        Assert.Null(screen.Rows[^1].FileName);
+        await client.SuspendAsync();
+        Assert.True(await _ui.Run(() => screen.SendVoiceAsync(recording)));
         client = await ReopenAsync(client);
         await Until(() => client.GetOutgoing(_anna).Count == 0);
         await Synced(client);

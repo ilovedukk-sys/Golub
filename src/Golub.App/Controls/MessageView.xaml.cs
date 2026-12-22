@@ -88,6 +88,8 @@ namespace Golub.App
                 ShowText(row);
             else if (e.PropertyName == "Picture")
                 ShowPicture(row);
+            else if (e.PropertyName == "Voice")
+                ShowVoice(row);
             else if (e.PropertyName == "Played" || e.PropertyName == "IsPlaying")
                 ShowPlayback(row); // приходит много раз в секунду
             else
