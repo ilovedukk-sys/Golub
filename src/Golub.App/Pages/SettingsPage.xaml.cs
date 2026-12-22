@@ -30,7 +30,6 @@ namespace Golub.App
         {
             _screen = new SettingsScreen(App.Client);
             _screen.PropertyChanged += OnScreenChanged;
-            _screen.LoggedOut += App.ShowStart;
             NameText.Text = _screen.Name;
             PhoneText.Text = _screen.Phone + (_screen.Username == null ? "" : "\n" + _screen.Username);
             Refresh();

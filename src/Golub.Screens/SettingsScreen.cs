@@ -20,12 +20,8 @@ namespace Golub.Screens
             Phone = "+" + (self.Phone ?? "").TrimStart('+');
             Username = string.IsNullOrEmpty(self.Username) ? null : "@" + self.Username;
             Photo = RemoteFile.PhotoOf(self, false);
-            _client.Events.LoggedOut += OnLoggedOut;
             Refresh();
         }
-
-        /// <summary>Входа больше нет: нужно показать экран входа.</summary>
-        public event Action LoggedOut;
 
         public string Name { get; }
         public string Phone { get; }
@@ -64,16 +60,6 @@ namespace Golub.Screens
         public Task LogOutAsync()
         {
             return RunAsync(() => _client.LogOutAsync());
-        }
-
-        protected override void OnClosed()
-        {
-            _client.Events.LoggedOut -= OnLoggedOut;
-        }
-
-        private void OnLoggedOut(string reason)
-        {
-            OnUi(() => LoggedOut?.Invoke());
         }
 
         private void Refresh()

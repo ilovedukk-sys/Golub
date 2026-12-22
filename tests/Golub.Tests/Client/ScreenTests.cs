@@ -195,10 +195,8 @@ public class ScreenTests : TelegramFixture
         Assert.Null(screen.Error);
 
         Assert.Equal(("А", 3), (screen.Rows[1].Initials, screen.Rows[1].Color));
-        var isOut = false;
-        _ui.Run(() => screen.LoggedOut += () => isOut = true);
         await client.LogOutAsync(Token);
-        await Until(() => _ui.Run(() => isOut));
+        Assert.False(client.IsLoggedIn);
         _ui.Run(screen.Dispose);
         Assert.Empty(_ui.Errors);
     }
@@ -317,10 +315,7 @@ public class ScreenTests : TelegramFixture
         Assert.Equal("2 КБ", settings.FilesSize);
         await _ui.Run(settings.ClearFilesAsync);
         Assert.Equal("0 Б", settings.FilesSize);
-        var isOut = false;
-        _ui.Run(() => settings.LoggedOut += () => isOut = true);
         await _ui.Run(settings.LogOutAsync);
-        await Until(() => _ui.Run(() => isOut));
         Assert.False(client.IsLoggedIn);
         Assert.Empty(_ui.Errors);
     }

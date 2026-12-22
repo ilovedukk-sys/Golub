@@ -75,7 +75,10 @@ namespace Golub.App
             var address = (ChatAddress)e.Parameter;
             var isReturning = e.NavigationMode == NavigationMode.Back && _screen?.Chat == address.Chat;
             if (isReturning)
+            {
+                PlanCheck();
                 return;
+            }
 
             CloseScreen();
             _isPositioned = _isAtEnd = _isEndMoved = false;

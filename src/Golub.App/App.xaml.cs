@@ -10,6 +10,7 @@ using Windows.ApplicationModel.Activation;
 using Windows.Networking.Connectivity;
 using Windows.Phone.UI.Input;
 using Windows.Security.ExchangeActiveSyncProvisioning;
+using Windows.UI.Core;
 using Windows.UI.Popups;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -31,6 +32,7 @@ namespace Golub.App
             HardwareButtons.BackPressed += OnBackPressed;
             NetworkInformation.NetworkStatusChanged += OnNetworkChanged;
             _network = CurrentNetwork();
+            Texts.IsRussian = Language == "ru";
         }
 
         /// <summary>Клиент один на всё приложение. До первого экрана он уже открыт.</summary>
@@ -39,6 +41,11 @@ namespace Golub.App
         internal static Frame Frame
         {
             get { return (Frame)Window.Current.Content; }
+        }
+
+        private static string Language
+        {
+            get { return Windows.System.UserProfile.GlobalizationPreferences.Languages[0].Split('-')[0]; }
         }
 
         protected override async void OnLaunched(LaunchActivatedEventArgs e)
@@ -70,6 +77,9 @@ namespace Golub.App
                 {
                     Window.Current.Content = new Frame { CacheSize = 3, ContentTransitions = new TransitionCollection { new NavigationThemeTransition() } };
                     Client = await OpenAsync();
+                    var dispatcher = Window.Current.Dispatcher;
+                    // Выйти могли и с другого устройства, какая бы страница ни была открыта.
+                    Client.Events.LoggedOut += async reason => await dispatcher.RunAsync(CoreDispatcherPriority.Normal, ShowStart);
                     ShowStart();
                 }
             }
@@ -92,7 +102,6 @@ namespace Golub.App
         {
             var device = new EasClientDeviceInformation();
             var version = typeof(App).GetTypeInfo().Assembly.GetName().Version;
-            var language = Windows.Globalization.ApplicationLanguages.Languages[0].Split('-')[0];
             return await TelegramClient.OpenAsync(new TelegramOptions
             {
                 Connection = new ClientOptions
@@ -101,8 +110,8 @@ namespace Golub.App
                     DeviceModel = device.SystemManufacturer + " " + device.SystemProductName,
                     SystemVersion = "Windows Phone 8.1",
                     AppVersion = version.Major + "." + version.Minor,
-                    SystemLanguage = language,
-                    Language = language,
+                    SystemLanguage = Language,
+                    Language = Language,
                     Sockets = new PhoneSockets(),
                     Crypto = new PhoneCrypto(),
                 },

@@ -14,8 +14,8 @@ namespace Golub.App
     /// <summary>Фото во весь экран: масштаб щипком, сохранение в альбом.</summary>
     public sealed partial class PhotoPage : Page
     {
-        // Больше четырёх мегапикселей телефон с 512 МБ памяти может не осилить.
-        private const int MaxPixels = 2048;
+        // Картинку крупнее телефон с 512 МБ памяти может не осилить.
+        private const int MaxSide = 2048;
 
         private readonly CancellationTokenSource _closing = new CancellationTokenSource();
         private RemoteFile _file;
@@ -36,7 +36,7 @@ namespace Golub.App
             try
             {
                 using (var stream = await App.Client.OpenFileAsync(_file, new UiProgress(this), _closing.Token))
-                    Picture.Source = await Pictures.DecodeAsync(stream, Math.Max(_file.Width, _file.Height) > MaxPixels ? MaxPixels / 2 : 0);
+                    Picture.Source = await Pictures.DecodeAsync(stream, WidthFor(_file));
                 SaveButton.IsEnabled = true;
                 ErrorText.Text = "";
             }
@@ -54,6 +54,12 @@ namespace Golub.App
         protected override void OnNavigatedFrom(NavigationEventArgs e)
         {
             _closing.Cancel();
+        }
+
+        private static int WidthFor(RemoteFile file)
+        {
+            var side = Math.Max(file.Width, file.Height);
+            return side <= MaxSide ? 0 : (int)((long)file.Width * MaxSide / side);
         }
 
         private void OnDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)

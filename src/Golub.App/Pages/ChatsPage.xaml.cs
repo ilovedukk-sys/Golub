@@ -37,6 +37,7 @@ namespace Golub.App
         private ChatListScreen _screen;
         private StatusLine _status;
         private ForwardRequest _forward;
+        private object _parameter;
         private bool _isLoading;
 
         public ChatsPage()
@@ -52,13 +53,17 @@ namespace Golub.App
         protected override async void OnNavigatedTo(NavigationEventArgs e)
         {
             _status = new StatusLine(App.Client);
+            if (e.NavigationMode == NavigationMode.Back && _screen != null && Equals(_parameter, e.Parameter))
+                return;
+            _screen?.Dispose();
+            _parameter = e.Parameter;
+            _isLoading = false;
             var isArchive = e.Parameter as string == Archive;
             _forward = e.Parameter as ForwardRequest;
             TitleText.Text = _forward != null ? Texts.ForwardTo : isArchive ? Texts.Archive : Texts.Chats;
             Commands.Visibility = isArchive || _forward != null ? Visibility.Collapsed : Visibility.Visible;
             _screen = new ChatListScreen(App.Client, isArchive);
             _screen.PropertyChanged += OnScreenChanged;
-            _screen.LoggedOut += App.ShowStart;
             List.ItemsSource = _screen.Rows;
             Refresh();
             if (_screen.Rows.Count == 0)
@@ -67,8 +72,11 @@ namespace Golub.App
 
         protected override void OnNavigatedFrom(NavigationEventArgs e)
         {
-            _screen.Dispose();
             _status.Dispose();
+            if (e.NavigationMode != NavigationMode.Back)
+                return;
+            _screen.Dispose();
+            _screen = null;
         }
 
         private void OnScreenChanged(object sender, PropertyChangedEventArgs e)

@@ -77,12 +77,8 @@ namespace Golub.Screens
             Rows = new ObservableCollection<ChatRow>();
             _client.Events.ChatChanged += OnChatChanged;
             _client.Events.PeerChanged += OnChatChanged;
-            _client.Events.LoggedOut += OnLoggedOut;
             Refresh();
         }
-
-        /// <summary>Входа больше нет: нужно показать экран входа.</summary>
-        public event Action LoggedOut;
 
         public ObservableCollection<ChatRow> Rows { get; }
 
@@ -123,12 +119,6 @@ namespace Golub.Screens
         {
             _client.Events.ChatChanged -= OnChatChanged;
             _client.Events.PeerChanged -= OnChatChanged;
-            _client.Events.LoggedOut -= OnLoggedOut;
-        }
-
-        private void OnLoggedOut(string reason)
-        {
-            OnUi(() => LoggedOut?.Invoke());
         }
 
         private async void OnChatChanged(PeerId chat)

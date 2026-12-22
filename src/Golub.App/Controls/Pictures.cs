@@ -16,10 +16,12 @@ namespace Golub.App
     /// </summary>
     internal static class Pictures
     {
-        private const int MaxCached = 60;
+        // Раскодированная картинка занимает 4 байта на точку, сколько бы ни весил её файл.
+        private const long MaxSize = 32 * 1024 * 1024;
 
         private static readonly Dictionary<string, LinkedListNode<Entry>> Known = new Dictionary<string, LinkedListNode<Entry>>();
         private static readonly LinkedList<Entry> Recent = new LinkedList<Entry>();
+        private static long _size;
 
         /// <param name="width">Ширина на экране в точках разметки.</param>
         /// <returns>null, если картинки нет, загрузка отменена или не удалась.</returns>
@@ -62,6 +64,7 @@ namespace Golub.App
         {
             Known.Clear();
             Recent.Clear();
+            _size = 0;
         }
 
         private static BitmapImage Find(string name)
@@ -78,17 +81,23 @@ namespace Golub.App
         {
             if (Known.ContainsKey(name))
                 return;
-            Known.Add(name, Recent.AddFirst(new Entry { Name = name, Image = image }));
-            if (Recent.Count <= MaxCached)
-                return;
-            Known.Remove(Recent.Last.Value.Name);
-            Recent.RemoveLast();
+            var entry = new Entry { Name = name, Image = image, Size = 4L * image.PixelWidth * image.PixelHeight };
+            Known.Add(name, Recent.AddFirst(entry));
+            _size += entry.Size;
+            while (_size > MaxSize && Recent.Count > 1)
+            {
+                var oldest = Recent.Last.Value;
+                Recent.RemoveLast();
+                Known.Remove(oldest.Name);
+                _size -= oldest.Size;
+            }
         }
 
         private sealed class Entry
         {
             public string Name;
             public BitmapImage Image;
+            public long Size;
         }
     }
 }
