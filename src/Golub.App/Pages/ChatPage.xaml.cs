@@ -55,6 +55,7 @@ namespace Golub.App
             NavigationCacheMode = NavigationCacheMode.Required; // после просмотра фото прокрутка останется на месте
             Input.PlaceholderText = Texts.WriteHint;
             CannotWriteText.Text = Texts.CannotWrite;
+            StickerButton.Label = Texts.StickerLabel;
             PhotoButton.Label = Texts.Photo;
             FileButton.Label = Texts.File;
             SearchButton.Label = Texts.Search;
@@ -270,7 +271,7 @@ namespace Golub.App
             BotAd.Show(_screen.Chat.IsUser ? _screen.Ad : null);
             Input.Visibility = VisibleIf(_screen.CanWrite);
             CannotWriteText.Visibility = VisibleIf(!_screen.CanWrite);
-            PhotoButton.IsEnabled = FileButton.IsEnabled = _screen.CanWrite && !_screen.IsEditing;
+            StickerButton.IsEnabled = PhotoButton.IsEnabled = FileButton.IsEnabled = _screen.CanWrite && !_screen.IsEditing;
             SendButton.Label = _screen.IsEditing ? Texts.Save : Texts.Send;
             SendButton.Icon = new SymbolIcon(_screen.IsEditing ? Symbol.Accept : Symbol.Send);
             SendButton.IsEnabled = _screen.CanWrite && Input.Text.Trim() != "";
@@ -307,6 +308,16 @@ namespace Golub.App
             var screen = _screen;
             if (!await screen.SubmitAsync(text) && screen == _screen && Input.Text == "")
                 Input.Text = text;
+        }
+
+        private void OnSendSticker(object sender, RoutedEventArgs e)
+        {
+            var screen = _screen;
+            Frame.Navigate(typeof(StickersPage), new StickerRequest(sticker =>
+            {
+                _isAtEnd = true;
+                screen.SendSticker(sticker);
+            }));
         }
 
         private void OnSendPhoto(object sender, RoutedEventArgs e)

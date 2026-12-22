@@ -8,6 +8,7 @@
     <Page.BottomAppBar>
         <CommandBar x:Name="Commands">
             <AppBarButton x:Name="SendButton" Icon="Send" Click="OnSend" />
+            <AppBarButton x:Name="StickerButton" Icon="Emoji2" Click="OnSendSticker" />
             <AppBarButton x:Name="PhotoButton" Icon="Pictures" Click="OnSendPhoto" />
             <AppBarButton x:Name="FileButton" Icon="Attach" Click="OnSendFile" />
             <CommandBar.SecondaryCommands>

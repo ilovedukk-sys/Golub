@@ -25,7 +25,7 @@
                     </StackPanel>
                 </Border>
 
-                <Grid x:Name="PictureBlock" HorizontalAlignment="Left" Margin="0,4,0,4" Background="#33000000" Tapped="OnFileTapped">
+                <Grid x:Name="PictureBlock" HorizontalAlignment="Left" Margin="0,4,0,4" Tapped="OnFileTapped">
                     <Image x:Name="PlaceholderImage" Stretch="UniformToFill" />
                     <Image x:Name="PictureImage" Stretch="UniformToFill" />
                 </Grid>

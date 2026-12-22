@@ -29,6 +29,8 @@ namespace Golub.App
         private const double OppositeMargin = 52;
 
         private static readonly Brush White = new SolidColorBrush(Colors.White);
+        private static readonly Brush Clear = new SolidColorBrush(Colors.Transparent);
+        private static readonly Brush Shade = new SolidColorBrush(Color.FromArgb(0x33, 0, 0, 0));
 
         private CancellationTokenSource _loading = new CancellationTokenSource();
         private string _picture;
@@ -92,9 +94,10 @@ namespace Golub.App
                 return;
 
             var isMine = row.IsOutgoing;
-            var ink = isMine ? White : Theme("PhoneForegroundBrush");
-            var accent = isMine ? White : Theme("PhoneAccentBrush");
-            Bubble.Background = isMine ? Theme("PhoneAccentBrush") : Theme("PhoneChromeBrush");
+            var isFilled = isMine && !row.IsSticker;
+            var ink = isFilled ? White : Theme("PhoneForegroundBrush");
+            var accent = isFilled ? White : Theme("PhoneAccentBrush");
+            Bubble.Background = row.IsSticker ? Clear : isMine ? Theme("PhoneAccentBrush") : Theme("PhoneChromeBrush");
             Bubble.HorizontalAlignment = isMine ? HorizontalAlignment.Right : HorizontalAlignment.Left;
             Bubble.Margin = new Thickness(isMine ? OppositeMargin : SideMargin, 3, isMine ? SideMargin : OppositeMargin, 3);
             foreach (var text in new[] { ForwardedText, ReplyBodyText, FileNameText, FileInfoText, PageBodyText, TimeText })
@@ -166,6 +169,7 @@ namespace Golub.App
             PictureImage.Source = PlaceholderImage.Source = null;
             if (row.Picture == null)
                 return;
+            PictureBlock.Background = row.IsSticker ? Clear : Shade;
             PictureBlock.Width = row.PictureWidth;
             PictureBlock.Height = row.PictureHeight;
             var loading = Pictures.LoadAsync(row.Picture, row.PictureWidth, stop);

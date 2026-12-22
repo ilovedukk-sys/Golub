@@ -39,6 +39,7 @@ namespace Golub.Screens
         public static string Send { get { return T("отправить", "send"); } }
         public static string Save { get { return T("сохранить", "save"); } }
         public static string Photo { get { return T("фото", "photo"); } }
+        public static string StickerLabel { get { return T("стикер", "sticker"); } }
         public static string File { get { return T("файл", "file"); } }
         public static string Info { get { return T("сведения", "info"); } }
 

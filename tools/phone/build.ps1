@@ -57,7 +57,7 @@ finally { $zip.Dispose() }
 foreach ($needed in 'EntryPoint="Golub.Background.CheckTask"', 'ActivatableClassId="Golub.Background.CheckTask"', 'ToastCapable="true"') {
     if (-not $manifest.Contains($needed)) { Fail "в манифесте пакета нет $needed" }
 }
-foreach ($needed in 'Golub.Background.winmd', 'Golub.Client.dll', 'Golub.Screens.dll') {
+foreach ($needed in 'Golub.Background.winmd', 'Golub.Client.dll', 'Golub.Media.dll', 'Golub.Screens.dll') {
     if ($needed -notin $files) { Fail "в пакете нет $needed" }
 }
 

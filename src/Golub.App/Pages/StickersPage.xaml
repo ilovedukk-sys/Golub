@@ -1,0 +1,43 @@
+<Page
+    x:Class="Golub.App.StickersPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Golub.App"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <ListView x:Name="Sets" SelectionMode="Single" SelectionChanged="OnSetChanged" Margin="12,8,0,4"
+                  ScrollViewer.HorizontalScrollMode="Enabled" ScrollViewer.HorizontalScrollBarVisibility="Hidden"
+                  ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+            <ListView.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <ItemsStackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </ListView.ItemsPanel>
+            <ListView.ItemTemplate>
+                <DataTemplate>
+                    <TextBlock Text="{Binding Title}" FontSize="22" Margin="6,6,12,6" />
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+
+        <StackPanel Grid.Row="1">
+            <ProgressBar x:Name="Progress" IsIndeterminate="True" />
+            <TextBlock x:Name="NoteText" FontSize="18" TextWrapping="Wrap" Foreground="{ThemeResource PhoneMidBrush}" Margin="19,6,19,12" />
+        </StackPanel>
+
+        <GridView x:Name="Stickers" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnStickerClicked" Margin="12,0,0,0">
+            <GridView.ItemTemplate>
+                <DataTemplate>
+                    <local:StickerView Sticker="{Binding}" Width="84" Height="84" Margin="3" />
+                </DataTemplate>
+            </GridView.ItemTemplate>
+        </GridView>
+    </Grid>
+</Page>
