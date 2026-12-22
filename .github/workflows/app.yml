@@ -36,19 +36,22 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: D:/wp81.tar
-          key: wp81-${{ hashFiles('tools/phone/install.ps1', 'tools/phone/cache.ps1') }}
+          key: wp81-${{ hashFiles('tools/phone/install.ps1') }}
+          restore-keys: wp81-
       - name: Распаковка инструментов
-        if: steps.tools.outputs.cache-hit == 'true'
+        if: steps.tools.outputs.cache-matched-key != ''
         shell: pwsh
-        run: tools/phone/cache.ps1 restore D:/wp81.tar
+        run: |
+          try { tools/phone/cache.ps1 restore D:/wp81.tar }
+          catch { Write-Output "::error title=Распаковка::$($_ -replace "`r?`n", '%0A')"; exit 1 }
       - name: Установка инструментов
-        if: steps.tools.outputs.cache-hit != 'true'
+        if: steps.tools.outputs.cache-matched-key == ''
         shell: pwsh
         run: |
           tools/phone/install.ps1 D:/
           tools/phone/cache.ps1 save D:/wp81.tar
       - name: Сохранение инструментов
-        if: steps.tools.outputs.cache-hit != 'true'
+        if: steps.tools.outputs.cache-matched-key == ''
         uses: actions/cache/save@v4
         with:
           path: D:/wp81.tar
