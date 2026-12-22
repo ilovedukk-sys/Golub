@@ -6,3 +6,4 @@ TestResults/
 # Личные ключи API (этап 3)
 secrets.local.json
 secrets.local.props
+out/

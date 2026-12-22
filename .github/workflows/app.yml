@@ -1,0 +1,75 @@
+# Собирает приложение для Windows Phone 8.1. Инструменты для него ставятся один раз и дальше берутся из кэша.
+name: Приложение для телефона
+
+on:
+  push:
+    branches: [main, 'stage-*']
+    paths:
+      - src/Golub.App/**
+      - src/Golub.Screens/**
+      - src/Golub.Client/**
+      - src/Golub.MTProto/**
+      - src/Golub.TL/**
+      - tools/phone/**
+      - .github/workflows/app.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  phone:
+    name: Приложение для телефона
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Инструменты из кэша
+        id: tools
+        uses: actions/cache/restore@v4
+        with:
+          path: D:/wp81.tar
+          key: wp81-${{ hashFiles('tools/phone/install.ps1', 'tools/phone/cache.ps1') }}
+      - name: Распаковка инструментов
+        if: steps.tools.outputs.cache-hit == 'true'
+        shell: pwsh
+        run: tools/phone/cache.ps1 restore D:/wp81.tar
+      - name: Установка инструментов
+        if: steps.tools.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          tools/phone/install.ps1 D:/
+          tools/phone/cache.ps1 save D:/wp81.tar
+      - name: Сохранение инструментов
+        if: steps.tools.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: D:/wp81.tar
+          key: ${{ steps.tools.outputs.cache-primary-key }}
+      - name: Сборка
+        shell: pwsh
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: tools/phone/build.ps1
+      - name: Ошибки сборки
+        if: failure()
+        shell: pwsh
+        run: |
+          if (Test-Path out/phone/build.log) {
+            $text = Get-Content out/phone/build.log | Where-Object { $_ -match '(error|warning) [A-Z]+\d+|MSB\d+' } | ForEach-Object { $_.Trim() } | Select-Object -Unique -First 40
+            Write-Output ('::error title=Сборка приложения::' + (($text | Out-String).Trim() -replace '%','%25' -replace "`r",'' -replace "`n",'%0A'))
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: golub-phone
+          path: out/phone/Golub.appx
+          if-no-files-found: error
+          retention-days: 90

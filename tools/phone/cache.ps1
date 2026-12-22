@@ -1,0 +1,28 @@
+# Для сборки на GitHub: складывает поставленные инструменты в один файл и достаёт их из него на другой машине.
+param([ValidateSet('save', 'restore')][string]$Action, [string]$File)
+
+$ErrorActionPreference = 'Stop'
+$root = ${env:ProgramFiles(x86)}
+$folders = 'MSBuild\14.0', 'MSBuild\12.0', 'MSBuild\Microsoft', 'Reference Assemblies\Microsoft\Framework\WindowsPhoneApp',
+    'Windows Phone Kits\8.1', 'Windows Kits\8.1\bin', 'Microsoft SDKs\WindowsPhoneApp', 'Microsoft SDKs\Windows\v8.1', 'Microsoft SDKs\Windows\v8.1A'
+$keys = 'MSBuild\14.0', 'MSBuild\ToolsVersions', 'Microsoft SDKs', 'Windows Kits', 'Windows Phone Kits'
+
+if ($Action -eq 'save') {
+    $registry = New-Item -ItemType Directory -Force "$root\MSBuild\Microsoft\GolubRegistry"
+    $i = 0
+    foreach ($key in $keys) {
+        foreach ($branch in 'HKLM\SOFTWARE\WOW6432Node\Microsoft', 'HKLM\SOFTWARE\Microsoft') {
+            reg.exe query "$branch\$key" 2>&1 | Out-Null
+            if ($LASTEXITCODE -eq 0) { reg.exe export "$branch\$key" "$registry\$((++$i)).reg" /y | Out-Null }
+        }
+    }
+    $existing = $folders | Where-Object { Test-Path "$root\$_" }
+    & "$env:SystemRoot\System32\tar.exe" -cf $File -C $root $existing
+    if ($LASTEXITCODE -ne 0) { throw 'Архив не создан' }
+}
+else {
+    & "$env:SystemRoot\System32\tar.exe" -xf $File -C $root
+    if ($LASTEXITCODE -ne 0) { throw 'Архив не распакован' }
+    Get-ChildItem "$root\MSBuild\Microsoft\GolubRegistry\*.reg" | ForEach-Object { reg.exe import $_.FullName 2>&1 | Out-Null }
+}
+$global:LASTEXITCODE = 0
