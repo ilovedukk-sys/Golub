@@ -17,6 +17,7 @@ namespace Golub.Client
         Folder = 10,
         DialogNeeded = 11,
         PendingRead = 12,
+        File = 13,
     }
 
     internal struct DbKey : IEquatable<DbKey>

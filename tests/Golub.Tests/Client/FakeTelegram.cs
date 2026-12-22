@@ -11,7 +11,7 @@ namespace Golub.Tests;
 /// Аккаунт на стороне сервера: переписка, счётчики обновлений, вход. Написан по документации, отдельно от клиента.
 /// Обновления можно терять, повторять и переставлять — клиент всё равно должен прийти к тому же состоянию.
 /// </summary>
-sealed class FakeTelegram
+sealed partial class FakeTelegram
 {
     public const long SelfId = 100;
     const int Now = 1_700_000_000;
@@ -384,7 +384,7 @@ sealed class FakeTelegram
     TLObject Answer(ServerCall call)
     {
         Methods.Add(call.Method);
-        return OnAnswer(Override(call) ?? AnswerLogin(call) ?? AnswerAccount(call));
+        return OnAnswer(Override(call) ?? AnswerFiles(call) ?? AnswerLogin(call) ?? AnswerAccount(call));
     }
 
     TLObject AnswerAccount(ServerCall call)
@@ -412,7 +412,17 @@ sealed class FakeTelegram
             case MessagesGetHistory.TLId:
                 return History(MessagesGetHistory.ReadBody(call.Body));
             case MessagesSendMessage.TLId:
-                return SendMessage(MessagesSendMessage.ReadBody(call.Body));
+                var plain = MessagesSendMessage.ReadBody(call.Body);
+                return Send(plain.Peer, plain.Message, plain.RandomId, plain.ReplyTo, null);
+            case MessagesSendMedia.TLId:
+                return SendMedia(MessagesSendMedia.ReadBody(call.Body));
+            case MessagesGetMessages.TLId:
+                return FindMessages(null, MessagesGetMessages.ReadBody(call.Body).Id);
+            case ChannelsGetMessages.TLId:
+                var sought = ChannelsGetMessages.ReadBody(call.Body);
+                return FindMessages(ChatOf(sought.Channel), sought.Id);
+            case AuthExportAuthorization.TLId:
+                return Export(AuthExportAuthorization.ReadBody(call.Body));
             case MessagesReadHistory.TLId:
                 var read = MessagesReadHistory.ReadBody(call.Body);
                 Quietly(() => ReadInbox(ChatOf(read.Peer).Id, read.MaxId));
@@ -439,6 +449,7 @@ sealed class FakeTelegram
                     : new ContactsResolvedPeer { Peer = new PeerUser { UserId = user.Id }, Users = [user], Chats = [] };
             case AuthLogOut.TLId:
                 IsAuthorized = false;
+                _importedDcs.Clear();
                 return new AuthLoggedOut { FutureAuthToken = FutureToken };
             default:
                 return Error(400, "METHOD_NOT_IMPLEMENTED_" + call.Method.ToString("x8"));
@@ -533,23 +544,24 @@ sealed class FakeTelegram
         return new MessagesMessagesSlice { Count = chat.Messages.Count, Messages = page, Topics = [], Users = [.. Users.Values], Chats = [.. Groups.Values] };
     }
 
-    TLObject SendMessage(MessagesSendMessage request)
+    TLObject Send(InputPeerBase peer, string text, long randomId, InputReplyToBase replyTo, MessageMediaBase media)
     {
-        var chat = ChatOf(request.Peer);
-        if (!_sentByRandomId.TryGetValue(request.RandomId, out var message))
+        var chat = ChatOf(peer);
+        if (!_sentByRandomId.TryGetValue(randomId, out var message))
         {
-            var added = NewMessage(chat, request.Message, SelfId);
-            if (request.ReplyTo is InputReplyToMessage reply)
+            var added = NewMessage(chat, text, SelfId);
+            added.Media = media;
+            if (replyTo is InputReplyToMessage reply)
                 added.ReplyTo = new MessageReplyHeader { ReplyToMsgId = reply.ReplyToMsgId };
             message = added;
-            _sentByRandomId.Add(request.RandomId, message);
+            _sentByRandomId.Add(randomId, message);
             chat.Box.Pts++;
             chat.Box.Log.Add(new(chat.Box.Pts, Numbered(chat, new UpdateNewMessage { Message = message }, 1)));
         }
         var update = chat.Box.Log.Select(e => e.Update).First(u => ((u as UpdateNewMessage)?.Message ?? (u as UpdateNewChannelMessage)?.Message)?.Id() == message.Id());
-        if (ShortForm && update is UpdateNewMessage n)
+        if (ShortForm && update is UpdateNewMessage { Message: Message { Media: null } } n)
             return new UpdateShortSentMessage { Out = true, Id = message.Id(), Date = message.Date(), Pts = n.Pts, PtsCount = n.PtsCount };
-        return Container([new UpdateMessageID { Id = message.Id(), RandomId = request.RandomId }, update]);
+        return Container([new UpdateMessageID { Id = message.Id(), RandomId = randomId }, update]);
     }
 
     #endregion

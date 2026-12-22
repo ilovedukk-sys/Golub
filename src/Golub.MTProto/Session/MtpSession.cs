@@ -26,7 +26,9 @@ namespace Golub.MTProto
 
         // Пределы сервера: 1024 сообщения в контейнере, 8192 номера в подтверждении.
         private const int MaxContainerMessages = 1000;
-        private const int MaxContainerSize = 1 << 19;
+
+        // Меньше, чем разрешает сервер: на медленной связи полмегабайта надолго задержали бы пинг.
+        private const int MaxContainerSize = 1 << 17;
         private const int MaxAcks = 8192;
 
         private const int AcksToSendNow = 16;
@@ -106,6 +108,7 @@ namespace Golub.MTProto
 
         public async Task<T> CallAsync<T>(TLMethod<T> method, CancellationToken cancellation)
         {
+            cancellation.ThrowIfCancellationRequested();
             var call = new PendingCall<T>(method);
             lock (_lock)
             {
@@ -216,7 +219,7 @@ namespace Golub.MTProto
 
                 using (var closed = new CancellationTokenSource())
                 {
-                    var loops = new[] { SendAsync(connection, closed.Token), ReceiveAsync(connection), WatchAsync(closed.Token) };
+                    var loops = new[] { SendAsync(connection, closed.Token), ReceiveAsync(connection), WatchAsync(connection, closed.Token) };
                     try
                     {
                         await (await Task.WhenAny(loops).ConfigureAwait(false)).ConfigureAwait(false);
@@ -304,19 +307,26 @@ namespace Golub.MTProto
         }
 
         // Обрыв связи не всегда виден: телефон мог сменить сеть. Поэтому тишину проверяет пинг.
-        private async Task WatchAsync(CancellationToken closed)
+        private async Task WatchAsync(PacketConnection connection, CancellationToken closed)
         {
+            var moved = 0L;
+            var movedAt = _time.Elapsed;
             while (true)
             {
                 await Task.Delay(TimeSpan.FromTicks(_timings.SilenceTimeout.Ticks / 4), closed).ConfigureAwait(false);
                 lock (_lock)
                 {
                     var now = _time.Elapsed;
+                    if (connection.Moved != moved)
+                    {
+                        moved = connection.Moved;
+                        movedAt = now;
+                    }
                     var isWaiting = _pingAt > _receivedAt;
-                    if (isWaiting && now - _pingAt > _timings.SilenceTimeout)
+                    var isSilent = now - movedAt > _timings.SilenceTimeout;
+                    if (isWaiting && isSilent && now - _pingAt > _timings.SilenceTimeout)
                         throw new TimeoutException("Сервер перестал отвечать");
-                    if (now - _pingAt > _timings.PingInterval ||
-                        !isWaiting && _sent.Count > 0 && now - _receivedAt > _timings.SilenceTimeout)
+                    if (now - _pingAt > _timings.PingInterval || !isWaiting && _sent.Count > 0 && isSilent)
                     {
                         _pingAt = now;
                         _isPingRequested = true;

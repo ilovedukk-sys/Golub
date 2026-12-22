@@ -53,6 +53,50 @@ public class SessionTests : ClientFixture
         Assert.Equal(Enumerable.Range(1, 8).Count(), Server.Calls.Count);
     }
 
+    /// <summary>Медленная связь: пакет приходит и уходит понемногу.</summary>
+    sealed class SlowSockets(ISocketFactory inner) : ISocketFactory
+    {
+        public async Task<ISocket> ConnectAsync(string host, int port) => new SlowSocket(await inner.ConnectAsync(host, port));
+
+        sealed class SlowSocket(ISocket inner) : ISocket
+        {
+            public async Task<int> ReadAsync(byte[] buffer, int offset, int count)
+            {
+                await Task.Delay(1);
+                return await inner.ReadAsync(buffer, offset, Math.Min(count, 1000));
+            }
+
+            public async Task WriteAsync(byte[] buffer, int offset, int count)
+            {
+                await Task.Delay(count / 500);
+                await inner.WriteAsync(buffer, offset, count);
+            }
+
+            public void Dispose() => inner.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task Slow_transfer_is_not_taken_for_silence()
+    {
+        Timings.SilenceTimeout = TimeSpan.FromMilliseconds(200);
+        Sockets = new SlowSockets(Server);
+        var content = new byte[500_000];
+        Random.Shared.NextBytes(content);
+        Server.OnCall = call => call.Method == UploadGetFile.TLId
+            ? new UploadFile { Type = new TL.Api.StorageFilePartial(), Bytes = content }
+            : new TLOpaque(BitConverter.GetBytes(0x997275b5)); // boolTrue
+        var client = NewClient();
+        var location = new InputDocumentFileLocation { FileReference = [], ThumbSize = "" };
+        var time = System.Diagnostics.Stopwatch.StartNew();
+        var file = (UploadFile)await client.CallAsync(new UploadGetFile { Location = location, Limit = 500_000 }, TestContext.Current.CancellationToken);
+        Assert.Equal(content, file.Bytes);
+        Assert.True(await client.CallAsync(new UploadSaveFilePart { Bytes = content }, TestContext.Current.CancellationToken));
+        Assert.True(time.Elapsed > 4 * Timings.SilenceTimeout, $"Тест слишком быстрый: {time.Elapsed}");
+        Assert.Empty(Errors);
+        Assert.Equal(1, Server.ConnectionCount);
+    }
+
     [Fact]
     public async Task Compressed_answers_are_unpacked()
     {

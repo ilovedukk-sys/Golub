@@ -622,7 +622,16 @@ public class UpdateTests : TelegramFixture
             Telegram.LoseUpdate = () => false;
             Telegram.Release(count => Enumerable.Range(0, count));
             Server.SendUpdate(new UpdatesTooLong());
+            await Until(() => All.All(chat => client.GetOutgoing(chat).Count == 0));
             await Synced(client);
+            foreach (var chat in All)
+                foreach (var file in client.GetCachedHistory(chat, 1000).Messages.Select(RemoteFile.Of).Where(f => f != null).Take(2))
+                {
+                    await using var opened = await client.OpenFileAsync(file, null, Token);
+                    var content = new byte[opened.Length];
+                    await opened.ReadExactlyAsync(content, Token);
+                    Assert.Equal(Telegram.ContentOf(chat, file.MessageId), content);
+                }
         }
         // Обрывы связи здесь намеренные, других ошибок быть не должно.
         var unexpected = Errors.FirstOrDefault(e => e is not (IOException or MtpTransportException));
@@ -635,7 +644,7 @@ public class UpdateTests : TelegramFixture
         var fake = Telegram[chat];
         var ids = Server.Locked(() => fake.Messages.Keys.ToArray());
         var some = ids.Length == 0 ? 0 : ids[Math.Max(0, ids.Length - 1 - random.Next(8))];
-        switch (random.Next(16))
+        switch (random.Next(18))
         {
             case <= 5:
                 if (random.Next(4) == 0)
@@ -677,6 +686,14 @@ public class UpdateTests : TelegramFixture
                     Telegram.Release(count => Enumerable.Range(0, count).OrderBy(_ => random.Next()));
                 if (random.Next(5) == 0)
                     Server.DropConnections();
+                break;
+            case 16 when client != null:
+                var content = new byte[random.Next(1, 200_000)];
+                random.NextBytes(content);
+                await client.SendFileAsync(chat, new MemoryStream(content), "файл", "text/plain", false, "файл " + random.Next(1000), cancellation: Token);
+                break;
+            case 17:
+                Telegram.ExpireReferences();
                 break;
         }
         await Task.Delay(random.Next(4), Token);

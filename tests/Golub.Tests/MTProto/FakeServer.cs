@@ -17,6 +17,8 @@ sealed record ServerCall(int Dc, long MsgId, uint Method, byte[] Content, InitCo
     /// <summary>Номер пакета, в котором пришёл запрос.</summary>
     public int Packet { get; init; }
 
+    public long Session { get; init; }
+
     /// <summary>Каждый раз с начала: прочитать запрос могут несколько обработчиков.</summary>
     public TLReader Body => new(Content);
 }
@@ -123,9 +125,19 @@ sealed class FakeServer : ISocketFactory, IDisposable
 
     public void ForgetKeys() => Locked(_keys.Clear);
 
+    public void ForgetKeys(int dc) => Locked(() =>
+    {
+        foreach (var id in _keys.Keys.Where(k => k.Dc == dc).ToList())
+            _keys.Remove(id);
+    });
+
+    /// <summary>Сколько соединений с этим дата-центром открыто.</summary>
+    public int ConnectionsTo(int dc) => Locked(() => _connections.Count(c => c.Dc == dc && !c.IsClosed));
+
     public void SendUpdate(TLObject update) => Locked(() =>
     {
-        foreach (var session in _sessions.Values)
+        // Соединение, по которому идут одни файлы, обновлений не получает.
+        foreach (var session in _sessions.Values.Where(s => !s.HasOnlyFiles))
             session.Send(update.ToBytes(), isContent: true);
     });
 
@@ -223,6 +235,9 @@ sealed class FakeServer : ISocketFactory, IDisposable
         byte[] _nonce, _serverNonce, _newNonce, _tmpKey, _tmpIv;
         BigInteger _a, _p;
         int _dhAttempt;
+
+        public int Dc => dc;
+        public bool IsClosed { get; private set; }
         long _expectedRetryId;
 
         public async Task RunAsync()
@@ -249,6 +264,8 @@ sealed class FakeServer : ISocketFactory, IDisposable
                         continue;
                     lock (server._lock)
                     {
+                        if (IsClosed)
+                            return; // то, что застряло в закрытом соединении, сервер уже не увидит
                         server._packets++;
                         if (BitConverter.ToInt64(packet) == 0)
                             Handshake(packet);
@@ -259,6 +276,7 @@ sealed class FakeServer : ISocketFactory, IDisposable
             }
             catch (EndOfStreamException)
             {
+                IsClosed = true;
             }
             catch (Exception e)
             {
@@ -267,7 +285,11 @@ sealed class FakeServer : ISocketFactory, IDisposable
             }
         }
 
-        public void Close() => socket.Dispose();
+        public void Close()
+        {
+            IsClosed = true;
+            socket.Dispose();
+        }
 
         public void SendPacket(byte[] payload)
         {
@@ -482,6 +504,9 @@ sealed class FakeServer : ISocketFactory, IDisposable
         long _lastClientId;
         int _clientSeqNo, _content;
         InitConnectionInfo _init;
+        bool _hasFiles, _hasOther;
+
+        public bool HasOnlyFiles => _hasFiles && !_hasOther;
 
         /// <summary>Сообщения, доставку которых клиент ещё не подтвердил.</summary>
         public SortedDictionary<long, (int SeqNo, byte[] Body)> Unacknowledged { get; } = [];
@@ -597,8 +622,12 @@ sealed class FakeServer : ISocketFactory, IDisposable
                 Answer(msgId, new RpcError { ErrorCode = 400, ErrorMessage = "CONNECTION_NOT_INITED" });
                 return;
             }
-            var call = new ServerCall(dc, msgId, r.ReadUInt32(), r.ReadFixed(r.Remaining), wrapper) { Packet = server._packets };
+            var call = new ServerCall(dc, msgId, r.ReadUInt32(), r.ReadFixed(r.Remaining), wrapper) { Packet = server._packets, Session = id };
             server._calls.Add(call);
+            if (call.Method is UploadGetFile.TLId or UploadSaveFilePart.TLId or UploadSaveBigFilePart.TLId or AuthImportAuthorization.TLId)
+                _hasFiles = true;
+            else
+                _hasOther = true;
             var answer = server.OnCall(call);
             if (answer is MessagesAffectedMessages echo)
                 server._executed[echo.Pts] = server._executed.GetValueOrDefault(echo.Pts) + 1;

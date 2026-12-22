@@ -18,6 +18,9 @@ namespace Golub.MTProto
 
         public TimeSpan PingInterval = TimeSpan.FromSeconds(60);
 
+        /// <summary>Сколько соединение для файлов остаётся открытым без запросов.</summary>
+        public TimeSpan FilesIdle = TimeSpan.FromSeconds(15);
+
         /// <summary>Сколько тишины при неотвеченных запросах или пинге считается обрывом.</summary>
         public TimeSpan SilenceTimeout = TimeSpan.FromSeconds(12);
     }

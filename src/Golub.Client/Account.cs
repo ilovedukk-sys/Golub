@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Golub.MTProto;
+using Golub.TL;
 using Golub.TL.Api;
 using Golub.TL.Api.Methods;
 
@@ -20,6 +22,7 @@ namespace Golub.Client
         private const int MaxDialogsInRequest = 100;
         private const int MaxDialogAttempts = 5;
         private const int MaxSendFailures = 5;
+        private const int MaxFileRestarts = 3;
 
         private readonly object _sync;
         private readonly Database _database;
@@ -28,6 +31,7 @@ namespace Golub.Client
         private readonly ClientEvents _events;
         private readonly ClientTimings _timings;
         private readonly ApiConnection _api;
+        private readonly FileStore _files;
         private readonly Peers _peers;
         private readonly History _history;
         private readonly Dialogs _dialogs;
@@ -44,23 +48,25 @@ namespace Golub.Client
         private bool _isLoadingDialogs;
         private CancellationTokenSource _polling;
 
-        public Account(object sync, Database database, long selfId, MtpClient client, ApiConnection api, ICrypto crypto,
-            ClientEvents events, ClientTimings timings)
+        public Account(object sync, Database database, long selfId, MtpClient client, ApiConnection api, FileStore files,
+            TelegramOptions options, ClientEvents events)
         {
             _sync = sync;
             _database = database;
             _client = client;
             _api = api;
-            _crypto = crypto;
+            _files = files;
+            _crypto = options.Connection.Crypto;
             _events = events;
-            _timings = timings;
+            _timings = options.Timings;
             _peers = new Peers(database, selfId);
             _history = new History(database);
             _dialogs = new Dialogs(database, _history, _peers);
             _outgoing = new Outgoing(database);
             _reads = new PendingReads(database);
             _handler = new UpdateHandler(_peers, _history, _dialogs, _outgoing, events);
-            _sequencer = new UpdateSequencer(sync, database, _peers, _handler, api, events, timings);
+            _sequencer = new UpdateSequencer(sync, database, _peers, _handler, api, events, _timings);
+            Files = new AccountFiles(sync, database, api, files, options.MaxFilesSize, _peers, _history, _outgoing, events, _crypto);
 
             _handler.DialogNeeded += NeedDialog;
             _handler.PinnedNeeded += folder => _api.Run(() => LoadPinnedAsync(folder));
@@ -68,7 +74,11 @@ namespace Golub.Client
             _handler.ConfigNeeded += () => _api.Run(LoadConfigAsync);
             _sequencer.Restarted += OnRestarted;
             _sequencer.Filled += StartLoadingDialogs;
+            Files.Uploads.Uploaded += message => StartSending(message.Chat);
+            Files.Uploads.Failed += Fail;
         }
+
+        public AccountFiles Files { get; }
 
         public Peers Peers
         {
@@ -102,6 +112,8 @@ namespace Golub.Client
             // Прошлый запуск мог прерваться раньше, чем загрузились первые чаты.
             if (_sequencer.IsReady && !HasFirstChats())
                 LoadFirstChats();
+            foreach (var message in _outgoing.WithFiles().Where(m => m.IsWaiting && !m.File.IsUploaded))
+                Files.Uploads.Start(message);
             foreach (var chat in _outgoing.Chats())
                 StartSending(chat);
             foreach (var chat in _reads.Chats())
@@ -575,10 +587,41 @@ namespace Golub.Client
         public OutgoingMessage Send(PeerId chat, string text, int? replyTo)
         {
             InputPeer(chat); // ошибка сразу, а не после закрытия экрана
-            var message = _outgoing.Add(_crypto.RandomInt64(), chat, text, replyTo, (int)(_client.ServerTime - Epoch).TotalSeconds);
+            var message = _outgoing.Add(_crypto.RandomInt64(), chat, text, null, replyTo, Now());
             _events.RaiseOutgoing(message);
             StartSending(chat);
             return message;
+        }
+
+        public async Task<OutgoingMessage> SendFileAsync(PeerId chat, Stream content, string name, string mimeType, bool isPhoto,
+            string caption, int? replyTo, CancellationToken cancellation)
+        {
+            lock (_sync)
+                InputPeer(chat);
+            var randomId = _crypto.RandomInt64();
+            var copy = OutgoingMessage.FileNameOf(randomId);
+            using (_files.Use(copy))
+            {
+                var size = await Files.CopyAsync(content, copy, cancellation).ConfigureAwait(false);
+                if (size == 0)
+                    throw new ArgumentException("Пустой файл отправить нельзя", nameof(content));
+                var file = new OutgoingFile(name, mimeType, size, isPhoto);
+                if (isPhoto && file.IsBig)
+                    throw new ArgumentException("Фото больше 10 МБ можно отправить только как файл", nameof(content));
+                lock (_sync)
+                {
+                    _api.Closed.ThrowIfCancellationRequested();
+                    var message = _outgoing.Add(randomId, chat, caption, file, replyTo, Now());
+                    _events.RaiseOutgoing(message);
+                    Files.Uploads.Start(message);
+                    return message;
+                }
+            }
+        }
+
+        private int Now()
+        {
+            return (int)(_client.ServerTime - Epoch).TotalSeconds;
         }
 
         /// <summary>Пробует отправить ещё раз. Число random_id прежнее, поэтому второй копии не будет.</summary>
@@ -587,9 +630,14 @@ namespace Golub.Client
             if (message.Error == null || _outgoing.Find(message.RandomId) != message)
                 return;
             message.Error = null;
+            if (message.File != null)
+                message.File.Restarts = 0;
             _outgoing.Save(message);
             _events.RaiseOutgoing(message);
-            StartSending(message.Chat);
+            if (message.File?.IsUploaded == false)
+                Files.Uploads.Start(message);
+            else
+                StartSending(message.Chat);
         }
 
         /// <summary>Убирает сообщение из очереди. Если запрос уже ушёл, оно всё равно может появиться в чате.</summary>
@@ -614,28 +662,22 @@ namespace Golub.Client
             while (true)
             {
                 OutgoingMessage next;
-                MessagesSendMessage request;
+                TLMethod<UpdatesBase> request;
                 lock (_sync)
                 {
-                    next = _outgoing.Of(chat).FirstOrDefault(m => m.Error == null && m.SentId == 0);
+                    next = _outgoing.Next(chat);
                     if (next == null)
                     {
                         _sending.Remove(chat);
                         return;
                     }
-                    request = new MessagesSendMessage
-                    {
-                        Peer = _peers.InputPeer(chat),
-                        Message = next.Text,
-                        RandomId = next.RandomId,
-                        ReplyTo = next.ReplyTo == null ? null : new InputReplyToMessage { ReplyToMsgId = next.ReplyTo.Value },
-                        ClearDraft = true,
-                    };
-                    if (request.Peer == null)
+                    var peer = _peers.InputPeer(chat);
+                    if (peer == null)
                     {
                         Fail(next, "PEER_ID_INVALID");
                         continue;
                     }
+                    request = SendRequest(next, peer);
                 }
                 TimeSpan delay;
                 try
@@ -655,6 +697,12 @@ namespace Golub.Client
                     {
                         delay = _timings.Seconds(e.Parameter);
                     }
+                    else if (IsFileLost(e, next))
+                    {
+                        lock (_sync)
+                            Files.Uploads.Restart(next);
+                        continue;
+                    }
                     else if ((IsTemporary(e) || e.Type == "RANDOM_ID_DUPLICATE") && ++failures < MaxSendFailures) // сервер ещё занят прошлой попыткой
                     {
                         delay = _timings.Seconds(failures);
@@ -669,6 +717,35 @@ namespace Golub.Client
                 }
                 await Task.Delay(delay, _api.Closed).ConfigureAwait(false);
             }
+        }
+
+        private static TLMethod<UpdatesBase> SendRequest(OutgoingMessage message, InputPeerBase peer)
+        {
+            var replyTo = message.ReplyTo == null ? null : new InputReplyToMessage { ReplyToMsgId = message.ReplyTo.Value };
+            var file = message.File;
+            if (file == null)
+                return new MessagesSendMessage { Peer = peer, Message = message.Text, RandomId = message.RandomId, ReplyTo = replyTo, ClearDraft = true };
+
+            var uploaded = file.IsBig
+                ? (InputFileBase)new InputFileBig { Id = file.FileId, Parts = file.Parts, Name = file.Name }
+                : new InputFile { Id = file.FileId, Parts = file.Parts, Name = file.Name, Md5Checksum = "" }; // целость уже проверил протокол
+            var media = file.IsPhoto
+                ? (InputMediaBase)new InputMediaUploadedPhoto { File = uploaded }
+                : new InputMediaUploadedDocument
+                {
+                    File = uploaded,
+                    MimeType = file.MimeType,
+                    ForceFile = true, // иначе картинку, отправленную файлом, сервер превратил бы в фото
+                    Attributes = new DocumentAttributeBase[] { new DocumentAttributeFilename { FileName = file.Name } },
+                };
+            return new MessagesSendMedia { Peer = peer, Media = media, Message = message.Text, RandomId = message.RandomId, ReplyTo = replyTo };
+        }
+
+        // FILE_PART_5_MISSING: сервер хранит загруженные части недолго.
+        private static bool IsFileLost(RpcException e, OutgoingMessage message)
+        {
+            return message.File != null && message.File.Restarts < MaxFileRestarts &&
+                   e.Error.StartsWith("FILE_PART_", StringComparison.Ordinal) && e.Error.EndsWith("_MISSING", StringComparison.Ordinal);
         }
 
         private void OnSent(OutgoingMessage sent, UpdatesBase answer)

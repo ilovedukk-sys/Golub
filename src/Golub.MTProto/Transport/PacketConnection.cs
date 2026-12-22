@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Golub.MTProto
@@ -16,11 +17,15 @@ namespace Golub.MTProto
         // Короче любого сообщения MTProto: 4 байта кода ошибки и до 15 байт заполнения.
         private const int MaxErrorSize = 19;
 
+        // Запись по кускам показывает, что связь жива, даже когда большой пакет уходит минуту.
+        private const int WriteSize = 1 << 14;
+
         private readonly ISocket _socket;
         private readonly ICrypto _crypto;
         private readonly AesCtr _encryptor;
         private readonly AesCtr _decryptor;
         private byte[] _header;
+        private long _moved;
 
         public PacketConnection(ISocket socket, ICrypto crypto)
         {
@@ -39,8 +44,14 @@ namespace Golub.MTProto
             _header = header;
         }
 
+        /// <summary>Сколько байт прошло в обе стороны. Если число растёт, связь есть, хотя пакет ещё не дошёл целиком.</summary>
+        public long Moved
+        {
+            get { return Interlocked.Read(ref _moved); }
+        }
+
         /// <summary>Отправляет пакет. Вызовы не должны пересекаться: порядок байтов в потоке важен.</summary>
-        public Task SendAsync(byte[] payload)
+        public async Task SendAsync(byte[] payload)
         {
             var padding = _crypto.RandomBytes(_crypto.RandomBytes(1)[0] % 16);
             var length = new byte[4];
@@ -52,7 +63,12 @@ namespace Golub.MTProto
                 packet = Bytes.Concat(_header, packet);
                 _header = null;
             }
-            return _socket.WriteAsync(packet, 0, packet.Length);
+            for (var sent = 0; sent < packet.Length; sent += WriteSize)
+            {
+                var count = Math.Min(WriteSize, packet.Length - sent);
+                await _socket.WriteAsync(packet, sent, count).ConfigureAwait(false);
+                Interlocked.Add(ref _moved, count);
+            }
         }
 
         /// <returns>Содержимое пакета, в конце которого может быть до 15 байт заполнения.</returns>
@@ -101,6 +117,7 @@ namespace Golub.MTProto
                 if (n <= 0)
                     throw new MtpTransportException("Сервер закрыл соединение");
                 read += n;
+                Interlocked.Add(ref _moved, n);
             }
             _decryptor.Transform(buffer, 0, count);
             return buffer;

@@ -44,7 +44,7 @@ public sealed class TcpSocketFactory : ISocketFactory
 }
 
 /// <summary>Папка на диске. На Linux и macOS она доступна только владельцу, на Windows — так устроен AppData.</summary>
-public sealed class FileStorage : IStorage
+public sealed class FileStorage : IStorage, IFileStorage
 {
     readonly string _folder;
 
@@ -66,6 +66,23 @@ public sealed class FileStorage : IStorage
         await WriteAsync(PathOf(name + ".new"), FileMode.Create, data);
         File.Move(PathOf(name + ".new"), PathOf(name), overwrite: true);
     }
+
+    public Task<Stream> OpenAsync(string name) =>
+        Task.FromResult<Stream>(new FileStream(PathOf(name), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete));
+
+    public Task MoveAsync(string name, string newName)
+    {
+        File.Move(PathOf(name), PathOf(newName), overwrite: true);
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteAsync(string name)
+    {
+        File.Delete(PathOf(name));
+        return Task.CompletedTask;
+    }
+
+    public Task<string[]> ListAsync() => Task.FromResult(Directory.GetFiles(_folder).Select(Path.GetFileName).ToArray());
 
     public Task AppendAsync(string name, byte[] data) => WriteAsync(PathOf(name), FileMode.Append, data);
 

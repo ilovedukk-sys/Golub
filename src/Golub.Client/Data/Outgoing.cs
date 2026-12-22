@@ -1,18 +1,121 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Golub.TL;
+using Golub.TL.Api;
 
 namespace Golub.Client
 {
+    /// <summary>
+    /// Вложение неотправленного сообщения. Его копия лежит в папке файлов, пока сообщение не доставлено: оригинал
+    /// могли удалить, а приложение — закрыть.
+    /// </summary>
+    public sealed class OutgoingFile
+    {
+        // Требования сервера: https://core.telegram.org/api/files#uploading-files
+        private const int MinPartSize = 1 << 16;
+        private const int MaxPartSize = 1 << 19;
+        private const int MaxParts = 4000;
+        private const long MaxSmallSize = 10 << 20;
+
+        internal OutgoingFile(string name, string mimeType, long size, bool isPhoto)
+        {
+            Name = name;
+            MimeType = mimeType;
+            Size = size;
+            IsPhoto = isPhoto;
+            PartSize = MinPartSize;
+            while (PartSize < MaxPartSize && CountParts(size, PartSize) > MaxParts)
+                PartSize *= 2;
+        }
+
+        public string Name { get; }
+        public string MimeType { get; }
+        public long Size { get; }
+
+        /// <summary>Отправить как фото: сервер уменьшит и пережмёт его. Иначе файл дойдёт без изменений.</summary>
+        public bool IsPhoto { get; }
+
+        /// <summary>Сколько байт уже на сервере.</summary>
+        public long Uploaded
+        {
+            get { return Math.Min(Size, (long)UploadedParts * PartSize); }
+        }
+
+        public bool IsUploaded
+        {
+            get { return UploadedParts == Parts; }
+        }
+
+        /// <summary>Под этим номером сервер собирает части.</summary>
+        internal long FileId { get; private set; }
+
+        internal int PartSize { get; }
+
+        /// <summary>Части загружаются по порядку, поэтому достаточно их числа.</summary>
+        internal int UploadedParts { get; set; }
+
+        /// <summary>Сколько раз загрузку пришлось начинать заново.</summary>
+        internal int Restarts { get; set; }
+
+        internal int Parts
+        {
+            get { return CountParts(Size, PartSize); }
+        }
+
+        /// <summary>Большие файлы загружаются другим методом и иначе называются в сообщении.</summary>
+        internal bool IsBig
+        {
+            get { return Size > MaxSmallSize; }
+        }
+
+        /// <summary>Начинает загрузку с первой части: сервер хранит части недолго.</summary>
+        internal void Start(long fileId)
+        {
+            if (FileId != 0)
+                Restarts++;
+            FileId = fileId;
+            UploadedParts = 0;
+        }
+
+        internal static OutgoingFile Read(TLReader r)
+        {
+            return new OutgoingFile(r.ReadString(), r.ReadString(), r.ReadInt64(), r.ReadInt32() != 0)
+            {
+                FileId = r.ReadInt64(),
+                UploadedParts = r.ReadInt32(),
+            };
+        }
+
+        internal void Write(TLWriter w)
+        {
+            w.WriteString(Name, "name");
+            w.WriteString(MimeType, "mimeType");
+            w.WriteInt64(Size);
+            w.WriteInt32(IsPhoto ? 1 : 0);
+            w.WriteInt64(FileId);
+            w.WriteInt32(UploadedParts);
+        }
+
+        private static int CountParts(long size, int partSize)
+        {
+            return (int)Math.Min(int.MaxValue, (size + partSize - 1) / partSize);
+        }
+    }
+
     /// <summary>Сообщение, которое пользователь отправил, а сервер ещё не подтвердил.</summary>
     public sealed class OutgoingMessage
     {
-        internal OutgoingMessage(long randomId, int number, PeerId chat, string text, int? replyTo, int date)
+        private const int VersionWithoutFiles = 1;
+        private const int Version = 2;
+
+        internal OutgoingMessage(long randomId, int number, PeerId chat, string text, OutgoingFile file, int? replyTo, int date)
         {
             RandomId = randomId;
             Number = number;
             Chat = chat;
             Text = text;
+            File = file;
             ReplyTo = replyTo;
             Date = date;
         }
@@ -24,7 +127,12 @@ namespace Golub.Client
         public long RandomId { get; }
 
         public PeerId Chat { get; }
+
+        /// <summary>Текст сообщения или подпись к файлу.</summary>
         public string Text { get; }
+
+        /// <summary>Вложение или null.</summary>
+        public OutgoingFile File { get; }
 
         /// <summary>На какое сообщение отвечает.</summary>
         public int? ReplyTo { get; }
@@ -41,10 +149,27 @@ namespace Golub.Client
         /// <summary>Номер, который присвоил сервер. Само сообщение придёт обновлением.</summary>
         internal int SentId { get; set; }
 
+        /// <summary>Имя копии вложения в папке файлов.</summary>
+        internal string FileName
+        {
+            get { return FileNameOf(RandomId); }
+        }
+
+        /// <summary>Ждёт отправки, и сервер её пока не запрещал.</summary>
+        internal bool IsWaiting
+        {
+            get { return Error == null && SentId == 0; }
+        }
+
+        internal static string FileNameOf(long randomId)
+        {
+            return "o" + randomId.ToString("x");
+        }
+
         internal static OutgoingMessage Read(TLReader r, long randomId)
         {
             var version = r.ReadInt32();
-            if (version != 1)
+            if (version != Version && version != VersionWithoutFiles)
                 throw new TLException("Неизвестная версия неотправленного сообщения: " + version);
             var number = r.ReadInt32();
             var chat = new PeerId(r.ReadInt64());
@@ -52,7 +177,9 @@ namespace Golub.Client
             var date = r.ReadInt32();
             var sentId = r.ReadInt32();
             var error = r.ReadString();
-            return new OutgoingMessage(randomId, number, chat, r.ReadString(), replyTo == 0 ? (int?)null : replyTo, date)
+            var text = r.ReadString();
+            var file = version == Version && r.ReadInt32() != 0 ? OutgoingFile.Read(r) : null;
+            return new OutgoingMessage(randomId, number, chat, text, file, replyTo == 0 ? (int?)null : replyTo, date)
             {
                 SentId = sentId,
                 Error = error == "" ? null : error,
@@ -62,7 +189,7 @@ namespace Golub.Client
         internal byte[] ToBytes()
         {
             var w = new TLWriter();
-            w.WriteInt32(1);
+            w.WriteInt32(Version);
             w.WriteInt32(Number);
             w.WriteInt64(Chat.Value);
             w.WriteInt32(ReplyTo ?? 0);
@@ -70,6 +197,8 @@ namespace Golub.Client
             w.WriteInt32(SentId);
             w.WriteString(Error ?? "", "error");
             w.WriteString(Text, "text");
+            w.WriteInt32(File == null ? 0 : 1);
+            File?.Write(w);
             return w.ToArray();
         }
     }
@@ -90,10 +219,13 @@ namespace Golub.Client
                 _messages.Add(pair.Key.Id, OutgoingMessage.Read(new TLReader(pair.Value), pair.Key.Id));
         }
 
-        public OutgoingMessage Add(long randomId, PeerId chat, string text, int? replyTo, int date)
+        /// <summary>Сообщение убрано из очереди; второй аргумент — доставленное сообщение или null.</summary>
+        public event Action<OutgoingMessage, MessageBase> Removed;
+
+        public OutgoingMessage Add(long randomId, PeerId chat, string text, OutgoingFile file, int? replyTo, int date)
         {
             var number = _messages.Count == 0 ? 1 : _messages.Values.Max(m => m.Number) + 1;
-            var message = new OutgoingMessage(randomId, number, chat, text, replyTo, date);
+            var message = new OutgoingMessage(randomId, number, chat, text, file, replyTo, date);
             _messages.Add(randomId, message);
             Save(message);
             return message;
@@ -123,6 +255,27 @@ namespace Golub.Client
             return _messages.Values.Where(m => m.Chat == chat).OrderBy(m => m.Number).ToList();
         }
 
+        /// <summary>
+        /// Что отправлять следующим. Пока файл загружается, написанный после него текст уходит вперёд,
+        /// но сами файлы идут по порядку.
+        /// </summary>
+        public OutgoingMessage Next(PeerId chat)
+        {
+            var isFileAhead = false;
+            foreach (var message in Of(chat).Where(m => m.IsWaiting))
+            {
+                if (message.File == null || message.File.IsUploaded && !isFileAhead)
+                    return message;
+                isFileAhead = true;
+            }
+            return null;
+        }
+
+        public List<OutgoingMessage> WithFiles()
+        {
+            return _messages.Values.Where(m => m.File != null).OrderBy(m => m.Number).ToList();
+        }
+
         public List<PeerId> Chats()
         {
             return _messages.Values.Select(m => m.Chat).Distinct().ToList();
@@ -130,13 +283,16 @@ namespace Golub.Client
 
         public void Save(OutgoingMessage message)
         {
+            if (Find(message.RandomId) != message)
+                return; // пока шла загрузка, сообщение убрали из очереди
             _database.Put(new DbKey(Table.Outgoing, message.RandomId), message.ToBytes());
         }
 
-        public void Remove(OutgoingMessage message)
+        public void Remove(OutgoingMessage message, MessageBase sent = null)
         {
             _messages.Remove(message.RandomId);
             _database.Remove(new DbKey(Table.Outgoing, message.RandomId));
+            Removed?.Invoke(message, sent);
         }
     }
 }

@@ -412,7 +412,7 @@ namespace Golub.Client
 
         private void RemoveOutgoing(OutgoingMessage sent, MessageBase message)
         {
-            _outgoing.Remove(sent);
+            _outgoing.Remove(sent, message);
             _events.RaiseOutgoingRemoved(sent, message);
         }
 

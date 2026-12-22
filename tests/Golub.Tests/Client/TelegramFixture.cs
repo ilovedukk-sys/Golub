@@ -10,6 +10,8 @@ public abstract class TelegramFixture : ClientFixture
     private protected readonly FakeTelegram Telegram;
     private protected MemoryStorage Cache = new();
     private protected MemoryStorage Secrets = new();
+    private protected MemoryFiles Files = new();
+    private protected long MaxFilesSize = 1 << 30;
     private protected readonly ConcurrentQueue<string> Log = [];
     private protected readonly ClientTimings ClientTimings = new()
     {
@@ -34,6 +36,8 @@ public abstract class TelegramFixture : ClientFixture
             ApiHash = "hash",
             Cache = Cache,
             Secrets = Secrets,
+            Files = Files,
+            MaxFilesSize = MaxFilesSize,
             Timings = ClientTimings,
         });
         client.Events.Failed += Errors.Enqueue;

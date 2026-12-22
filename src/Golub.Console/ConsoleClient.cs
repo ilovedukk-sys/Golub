@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Golub.Client;
 using Golub.MTProto;
 using Golub.TL.Api;
@@ -16,6 +17,9 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
           chats [сколько]          список чатов
           read <чат> [сколько]     последние сообщения; прочитанными не отмечает
           send <чат> <текст>       отправить сообщение
+          photo <чат> <путь> [подпись]   отправить фото
+          file <чат> <путь> [подпись]    отправить файл без сжатия
+          save <чат> <номер> [папка]     скачать фото или файл; номер — из списка сообщений
           live [чат]               показывать новое; с чатом — ещё и писать в него
           logout                   выйти и стереть данные
           check                    проверить связь; аккаунт и api_id не нужны
@@ -79,6 +83,8 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
         ["chats"] or ["chats", _] => client => ShowChatsAsync(client, Count(args, 1, 20), cancellation),
         ["read", _] or ["read", _, _] => client => ReadAsync(client, args[1], Count(args, 2, 20), cancellation),
         ["send", _, _, ..] => client => SendAsync(client, args[1], string.Join(' ', args[2..]), cancellation),
+        ["photo" or "file", _, _, ..] => client => SendFileAsync(client, args[1], args[2], string.Join(' ', args[3..]), args[0] == "photo", cancellation),
+        ["save", _, _] or ["save", _, _, _] => client => SaveAsync(client, args[1], args[2], args.ElementAtOrDefault(3) ?? ".", cancellation),
         ["live"] or ["live", _] => client => LiveAsync(client, args.ElementAtOrDefault(1), isTalk, cancellation),
         ["logout"] => client => LogOutAsync(client, cancellation),
         _ => null,
@@ -111,7 +117,7 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
                 {
                     isNew = false;
                     await RunAsync(client, CommandOf(["chats", "10"], true, cancellation), cancellation);
-                    _output.WriteLine("\nКоманды: chats, read <чат>, send <чат> <текст>, live [чат], logout, exit");
+                    _output.WriteLine("\nКоманды: chats, read <чат>, send <чат> <текст>, photo и file <чат> <путь>, save <чат> <номер>, live [чат], logout, exit");
                 }
                 _output.Write("> ");
                 var line = await terminal.ReadLineAsync(cancellation);
@@ -122,7 +128,7 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
                     continue;
                 var command = CommandOf(args, true, cancellation);
                 if (command == null)
-                    _output.WriteLine("Нет такой команды. Есть: chats, read, send, live, logout, exit. Название чата из нескольких слов возьмите в кавычки.");
+                    _output.WriteLine("Нет такой команды. Есть: chats, read, send, photo, file, save, live, logout, exit. Название чата из нескольких слов возьмите в кавычки.");
                 else
                     await RunAsync(client, command, cancellation);
             }
@@ -198,6 +204,7 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
         var options = NewOptions(isTest);
         (options.Connection.ApiId, options.ApiHash) = await ApiKeyAsync(cancellation);
         options.Cache = options.Secrets = storage;
+        options.Files = new FileStorage(Path.Combine(home, "files"));
         Configure(options);
         var client = await TelegramClient.OpenAsync(options);
         client.Events.Failed += error => _output.WriteLine("  [" + (error is RpcException e ? e.Error : error.Message) + "]");
@@ -473,22 +480,122 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
     async Task<int> SendAsync(TelegramClient client, string text, string message, CancellationToken cancellation)
     {
         var chat = await FindChatAsync(client, text, cancellation);
-        var result = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        OutgoingMessage sent = null;
-        client.Events.OutgoingRemoved += (m, _) => { if (m == Volatile.Read(ref sent)) result.TrySetResult(null); };
-        client.Events.OutgoingChanged += m => { if (m.Error != null && m == Volatile.Read(ref sent)) result.TrySetResult(m.Error); };
-        Volatile.Write(ref sent, client.SendMessage(chat, message));
-        // Ответ мог прийти раньше, чем стало известно, чего ждать.
-        if (sent.Error != null || client.GetOutgoing(chat).All(m => m != sent))
-            result.TrySetResult(sent.Error);
-        var error = await result.Task.WaitAsync(cancellation);
-        if (error != null)
+        return await WaitSentAsync(client, client.SendMessage(chat, message), cancellation);
+    }
+
+    async Task<int> WaitSentAsync(TelegramClient client, OutgoingMessage sent, CancellationToken cancellation)
+    {
+        var percent = new Percent(_output);
+        while (sent.Error == null && client.GetOutgoing(sent.Chat).Contains(sent))
+        {
+            if (sent.File != null)
+                percent.Show(sent.File.Uploaded, sent.File.Size);
+            await Task.Delay(50, cancellation);
+        }
+        if (sent.Error != null)
         {
             client.Cancel(sent);
-            throw new UserException("Не отправлено: " + error);
+            throw new UserException("Не отправлено: " + sent.Error);
         }
-        _output.WriteLine($"Отправлено: {Title(client, chat)}");
+        _output.WriteLine($"Отправлено: {Title(client, sent.Chat)}");
         return 0;
+    }
+
+    async Task<int> SendFileAsync(TelegramClient client, string text, string path, string caption, bool isPhoto, CancellationToken cancellation)
+    {
+        if (!File.Exists(path))
+            throw new UserException("Файла нет: " + path);
+        var chat = await FindChatAsync(client, text, cancellation);
+        OutgoingMessage sent;
+        try
+        {
+            await using var content = File.OpenRead(path);
+            sent = await client.SendFileAsync(chat, content, Path.GetFileName(path), MimeType(path), isPhoto, caption, cancellation: cancellation);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            throw new UserException("Не удалось отправить: " + e.Message);
+        }
+        return await WaitSentAsync(client, sent, cancellation);
+    }
+
+    async Task<int> SaveAsync(TelegramClient client, string text, string number, string folder, CancellationToken cancellation)
+    {
+        if (!int.TryParse(number, out var id) || id <= 0)
+            throw new UserException("Номер сообщения — число после знака №");
+        var chat = await FindChatAsync(client, text, cancellation);
+        // Сообщение с номером id — первое из тех, что старше следующего номера.
+        var message = (await client.GetHistoryAsync(chat, id + 1, 1, cancellation)).Messages.FirstOrDefault(m => m.Id() == id);
+        var file = RemoteFile.Of(message) ?? throw new UserException($"В чате «{Title(client, chat)}» нет сообщения №{id} с фото или файлом");
+        var percent = new Percent(_output);
+        try
+        {
+            await using var content = await client.OpenFileAsync(file, new Progress(loaded => percent.Show(loaded, file.Size)), cancellation);
+            Directory.CreateDirectory(folder);
+            var path = FreePath(folder, SafeName(file, id));
+            await using (var copy = new FileStream(path, FileMode.CreateNew))
+                await content.CopyToAsync(copy, cancellation);
+            _output.WriteLine("Сохранено: " + Path.GetFullPath(path));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            throw new UserException("Не удалось скачать: " + e.Message);
+        }
+        return 0;
+    }
+
+    // Имя придумал отправитель: в нём могут быть «..\», двоеточия и другие опасные знаки.
+    internal static string SafeName(RemoteFile file, int messageId)
+    {
+        var name = file.Name?.Split('/', '\\')[^1] ?? "";
+        name = string.Concat(name.Select(c => char.IsControl(c) || "<>:\"|?*".Contains(c) ? '_' : c)).Trim().TrimEnd('.');
+        if (name.Trim('.') == "")
+            return $"{messageId}{(file.MimeType == "image/jpeg" ? ".jpg" : "")}";
+        // В Windows эти имена означают устройства, даже с расширением.
+        var isDevice = Regex.IsMatch(name, @"^(CON|PRN|AUX|NUL|COM\d|LPT\d)\s*(\.|$)", RegexOptions.IgnoreCase);
+        return isDevice ? "_" + name : name;
+    }
+
+    static string FreePath(string folder, string name)
+    {
+        var path = Path.Combine(folder, name);
+        for (var i = 2; File.Exists(path); i++)
+            path = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(name)} ({i}){Path.GetExtension(name)}");
+        return path;
+    }
+
+    static string MimeType(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".png" => "image/png",
+        ".gif" => "image/gif",
+        ".mp4" => "video/mp4",
+        ".mp3" => "audio/mpeg",
+        ".pdf" => "application/pdf",
+        ".txt" => "text/plain",
+        ".zip" => "application/zip",
+        _ => "application/octet-stream",
+    };
+
+    /// <summary>В отличие от System.Progress сообщает сразу, а не через очередь.</summary>
+    sealed class Progress(Action<long> report) : IProgress<long>
+    {
+        public void Report(long value) => report(value);
+    }
+
+    /// <summary>Ход загрузки. Пишет не чаще чем раз в 10 %.</summary>
+    sealed class Percent(TextWriter output)
+    {
+        int _shown;
+
+        public void Show(long done, long total)
+        {
+            var percent = total == 0 ? 0 : (int)(done * 100 / total) / 10 * 10;
+            if (percent <= _shown || percent == 100)
+                return;
+            _shown = percent;
+            output.WriteLine($"  {percent} %");
+        }
     }
 
     /// <param name="isTalk">Программа работает в одном окне: пустая строка возвращает к командам.</param>
@@ -595,8 +702,8 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
         var media = ordinary.Media switch
         {
             null or MessageMediaEmpty or MessageMediaWebPage => "",
-            MessageMediaPhoto => "[фото] ",
-            MessageMediaDocument => "[файл] ",
+            MessageMediaPhoto => $"[фото №{message.Id()}] ",
+            MessageMediaDocument when RemoteFile.Of(message) is { } file => $"[файл {(file.Name == null ? "" : $"«{file.Name}», ")}{SizeText(file.Size)}, №{message.Id()}] ",
             MessageMediaGeo or MessageMediaGeoLive or MessageMediaVenue => "[место] ",
             MessageMediaContact => "[контакт] ",
             MessageMediaPoll => "[опрос] ",
@@ -604,6 +711,13 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
         };
         return media + ordinary.MessageValue;
     }
+
+    static string SizeText(long size) => size switch
+    {
+        < 1024 => size + " Б",
+        < 1024 * 1024 => (size / 1024.0).ToString("0.#") + " КБ",
+        _ => (size / 1024.0 / 1024).ToString("0.#") + " МБ",
+    };
 
     #endregion
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -22,6 +23,7 @@ namespace Golub.Client
         private readonly TelegramOptions _options;
         private readonly SecretStore _secrets;
         private readonly Database _database;
+        private readonly FileStore _files;
         private MtpClient _connection;
         private ApiConnection _api;
         private Account _account;
@@ -35,6 +37,7 @@ namespace Golub.Client
             _options = options;
             _secrets = secrets;
             _database = database;
+            _files = new FileStore(sync, options.Files, Events);
             _secrets.WriteFailed += Events.RaiseFailed;
             _database.WriteFailed += Events.RaiseFailed;
         }
@@ -109,6 +112,7 @@ namespace Golub.Client
                 if (secrets.SelfId != 0)
                     client.StartAccount(null);
             }
+            var ignored = client._files.CleanAsync();
             return client;
         }
 
@@ -208,6 +212,22 @@ namespace Golub.Client
             return message;
         }
 
+        /// <summary>
+        /// Ставит в очередь сообщение с файлом. Содержимое сразу копируется, поэтому после возврата оригинал не нужен.
+        /// О ходе загрузки сообщает <see cref="ClientEvents.OutgoingChanged"/>.
+        /// </summary>
+        /// <param name="isPhoto">
+        /// Отправить как фото: сервер пережмёт его, принимает только JPEG и PNG до 10 МБ. Иначе файл дойдёт без изменений.
+        /// </param>
+        /// <param name="caption">Подпись, может быть пустой.</param>
+        public async Task<OutgoingMessage> SendFileAsync(PeerId chat, Stream content, string name, string mimeType, bool isPhoto,
+            string caption = "", int? replyTo = null, CancellationToken cancellation = default(CancellationToken))
+        {
+            var message = await Current().SendFileAsync(chat, content, name, mimeType, isPhoto, caption, replyTo, cancellation).ConfigureAwait(false);
+            Flush();
+            return message;
+        }
+
         /// <summary>Сообщения чата, которые ещё не доставлены, по порядку.</summary>
         public IReadOnlyList<OutgoingMessage> GetOutgoing(PeerId chat)
         {
@@ -224,6 +244,38 @@ namespace Golub.Client
         public void Cancel(OutgoingMessage message)
         {
             Change(account => account.Cancel(message));
+        }
+
+        #endregion
+
+        #region Файлы
+
+        /// <summary>
+        /// Скачивает файл, если его ещё нет, и открывает для чтения. Прерванная загрузка потом продолжится с того же места.
+        /// </summary>
+        /// <param name="file">Что скачать: методы <see cref="RemoteFile"/> находят файлы в сообщениях и профилях.</param>
+        /// <param name="progress">Получает число скачанных байт из фонового потока.</param>
+        public Task<Stream> OpenFileAsync(RemoteFile file, IProgress<long> progress = null, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().Files.OpenAsync(file, progress, cancellation);
+        }
+
+        /// <summary>Файл уже скачан и откроется без сети.</summary>
+        public bool IsFileLoaded(RemoteFile file)
+        {
+            return Read(account => account.Files.IsLoaded(file));
+        }
+
+        /// <summary>Сколько байт занимают скачанные файлы.</summary>
+        public long FilesSize
+        {
+            get { return Read(account => account.Files.Size); }
+        }
+
+        /// <summary>Удаляет скачанные файлы.</summary>
+        public Task ClearFilesAsync()
+        {
+            return Current().Files.ClearAsync();
         }
 
         #endregion
@@ -254,6 +306,7 @@ namespace Golub.Client
             }
             EndAccount(null, token);
             await FlushAsync().ConfigureAwait(false);
+            await _files.CleanAsync().ConfigureAwait(false);
         }
 
         /// <summary>Записывает изменения на диск. Нужно вызвать, когда система приостанавливает приложение.</summary>
@@ -306,9 +359,9 @@ namespace Golub.Client
                 _database.Clear();
             _database.Put(OwnerKey, owner.ToArray());
 
-            _api = new ApiConnection(_connection, Events);
+            _api = new ApiConnection(_connection, Events, _options.Timings);
             _api.LoginLost += reason => EndAccount(reason, null);
-            _account = new Account(_sync, _database, _secrets.SelfId, _connection, _api, _options.Connection.Crypto, Events, _options.Timings);
+            _account = new Account(_sync, _database, _secrets.SelfId, _connection, _api, _files, _options, Events);
             if (self != null)
                 _account.MergeSelf(self);
             _account.Start();
@@ -333,6 +386,7 @@ namespace Golub.Client
                 if (_account == null || _isClosed)
                     return;
                 _account = null;
+                _files.IsKnown = null;
                 _api.Close();
                 _api = null;
                 connection = _connection;
@@ -342,6 +396,7 @@ namespace Golub.Client
                 Events.RaiseLoggedOut(reason);
             }
             connection.Dispose();
+            var ignored = _files.CleanAsync();
         }
 
         private void OnConnection(MtpClient connection, bool isConnected)

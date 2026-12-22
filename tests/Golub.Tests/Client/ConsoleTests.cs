@@ -248,6 +248,52 @@ public class ConsoleTests : TelegramFixture
     }
 
     [Fact]
+    public async Task Photos_and_files_are_sent_and_saved()
+    {
+        await Succeed("login", "42", "hash", "79990000000", "12345");
+        var content = new byte[300_000];
+        Random.Shared.NextBytes(content);
+        var path = Path.Combine(_folder, "отчёт.pdf");
+        await File.WriteAllBytesAsync(path, content, TestContext.Current.CancellationToken);
+        Assert.Contains("Отправлено: Анна", await Succeed($"file Анна {path} вот отчёт"));
+        var text = await Succeed("read Анна 1");
+        Assert.Contains("[файл «отчёт.pdf», 293 КБ, №", text);
+        Assert.Contains("] вот отчёт", text);
+        Assert.Contains("Отправлено: Анна", await Succeed($"photo Анна {path}"));
+        text = await Succeed("read Анна 1");
+        var number = text.Split('№')[1].Split(']')[0];
+
+        var folder = Path.Combine(_folder, "загрузки");
+        Assert.Contains("Сохранено", await Succeed($"save Анна {number} {folder}"));
+        Assert.Contains($"{number} (2).jpg", await Succeed($"save Анна {number} {folder}"));
+        Assert.Equal(content, File.ReadAllBytes(Path.Combine(folder, number + ".jpg")));
+
+        // Имя файла из чужого сообщения не выведет за пределы папки.
+        var evil = Telegram.ReceiveDocument(_anna, content, @"..\../../evil?.exe", dc: 4);
+        Assert.Contains("Сохранено", await Succeed($"save Анна {evil.Id} {folder}"));
+        Assert.Equal(content, File.ReadAllBytes(Path.Combine(folder, "evil_.exe")));
+
+        Assert.Contains("нет сообщения №1 с фото", await Fail("save Анна 1"));
+        Assert.Contains("Файла нет", await Fail("file Анна /нет/такого"));
+    }
+
+    [Theory]
+    [InlineData("a.txt", "a.txt")]
+    [InlineData("/etc/passwd", "passwd")]
+    [InlineData(@"C:\Windows\x:y.dll. ", "x_y.dll")]
+    [InlineData("..", "7")]
+    [InlineData("", "7")]
+    [InlineData("nul.txt", "_nul.txt")]
+    [InlineData("null.txt", "null.txt")]
+    [InlineData("a\nb", "a_b")]
+    public void Names_given_by_others_are_made_safe(string name, string expected)
+    {
+        var document = new Document { MimeType = "text/plain", FileReference = [], Attributes = [new DocumentAttributeFilename { FileName = name }] };
+        var message = new Message { Id = 7, PeerId = _anna.ToPeer(), Media = new MessageMediaDocument { Document = document } };
+        Assert.Equal(expected, ConsoleClient.SafeName(RemoteFile.Of(message), 7));
+    }
+
+    [Fact]
     public async Task Test_servers_have_their_own_account()
     {
         await Succeed("login", "42", "hash", "79990000000", "12345");

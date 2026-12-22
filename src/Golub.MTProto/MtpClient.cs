@@ -25,6 +25,7 @@ namespace Golub.MTProto
         private readonly byte[] _initPrefix;
         private readonly Dictionary<int, DataCenter> _addresses;
         private readonly Dictionary<int, MtpSession> _sessions = new Dictionary<int, MtpSession>();
+        private readonly Dictionary<int, FileSession> _fileSessions = new Dictionary<int, FileSession>();
         private int _mainDc;
         private bool _isDisposed;
 
@@ -92,10 +93,39 @@ namespace Golub.MTProto
             return CallAsync(null, method, cancellation);
         }
 
-        /// <summary>Вызывает метод в указанном дата-центре: так загружаются файлы.</summary>
+        /// <summary>Вызывает метод в указанном дата-центре.</summary>
         public Task<T> CallAsync<T>(int dc, TLMethod<T> method, CancellationToken cancellation = default(CancellationToken))
         {
             return CallAsync((int?)dc, method, cancellation);
+        }
+
+        /// <summary>
+        /// Вызывает метод загрузки файлов. Файлы идут по отдельному соединению, чтобы не задерживать сообщения;
+        /// оставшись без запросов, оно закрывается. Ошибки сервера не обрабатываются.
+        /// </summary>
+        public async Task<T> CallFileAsync<T>(int dc, TLMethod<T> method, CancellationToken cancellation = default(CancellationToken))
+        {
+            FileSession files;
+            lock (_lock)
+            {
+                if (_isDisposed)
+                    throw new ObjectDisposedException(nameof(MtpClient));
+                if (!_fileSessions.TryGetValue(dc, out files))
+                    _fileSessions.Add(dc, files = new FileSession(NewSession(dc)));
+                files.Calls++;
+            }
+            try
+            {
+                return await files.Session.CallAsync(method, cancellation).ConfigureAwait(false);
+            }
+            finally
+            {
+                int uses;
+                lock (_lock)
+                    uses = --files.Calls == 0 ? ++files.Uses : 0;
+                if (uses != 0)
+                    CloseWhenIdle(dc, files, uses);
+            }
         }
 
         /// <summary>Запоминает адреса из ответа help.getConfig: встроенные в приложение могут устареть.</summary>
@@ -120,8 +150,9 @@ namespace Golub.MTProto
             lock (_lock)
             {
                 _isDisposed = true;
-                sessions = _sessions.Values.ToList();
+                sessions = _sessions.Values.Concat(_fileSessions.Values.Select(f => f.Session)).ToList();
                 _sessions.Clear();
+                _fileSessions.Clear();
             }
             foreach (var session in sessions)
                 session.Dispose();
@@ -192,13 +223,7 @@ namespace Golub.MTProto
                 MtpSession session;
                 if (_sessions.TryGetValue(dc, out session))
                     return session;
-                if (!_addresses.ContainsKey(dc))
-                    throw new ArgumentException("Неизвестный дата-центр: " + dc);
-
-                session = new MtpSession(_options.Store.Load(dc) ?? new DcState { DcId = dc }, () => AddressOf(dc),
-                    _rsa, _initPrefix, _options.Sockets, _options.Crypto, _options.Timings, _options.UtcNow);
-                session.StateChanged += _options.Store.Save;
-                session.KeyLost += () => OnKeyLost(dc);
+                session = NewSession(dc);
                 session.Updates += updates =>
                 {
                     if (dc == MainDc)
@@ -216,13 +241,37 @@ namespace Golub.MTProto
                 };
                 session.Disconnected += error =>
                 {
-                    Disconnected?.Invoke(error);
                     if (dc == MainDc)
                         ConnectionChanged?.Invoke(false);
                 };
                 _sessions.Add(dc, session);
                 return session;
             }
+        }
+
+        private MtpSession NewSession(int dc)
+        {
+            if (!_addresses.ContainsKey(dc))
+                throw new ArgumentException("Неизвестный дата-центр: " + dc);
+            var session = new MtpSession(_options.Store.Load(dc) ?? new DcState { DcId = dc }, () => AddressOf(dc),
+                _rsa, _initPrefix, _options.Sockets, _options.Crypto, _options.Timings, _options.UtcNow);
+            session.StateChanged += _options.Store.Save;
+            session.KeyLost += () => OnKeyLost(dc);
+            session.Disconnected += error => Disconnected?.Invoke(error);
+            return session;
+        }
+
+        private async void CloseWhenIdle(int dc, FileSession files, int uses)
+        {
+            await Task.Delay(_options.Timings.FilesIdle).ConfigureAwait(false);
+            lock (_lock)
+            {
+                FileSession current;
+                if (files.Calls > 0 || files.Uses != uses || !_fileSessions.TryGetValue(dc, out current) || current != files)
+                    return;
+                _fileSessions.Remove(dc);
+            }
+            files.Session.Dispose();
         }
 
         private DataCenter AddressOf(int dc)
@@ -235,7 +284,10 @@ namespace Golub.MTProto
         {
             _options.Store.Save(new DcState { DcId = dc });
             lock (_lock)
+            {
                 _sessions.Remove(dc);
+                _fileSessions.Remove(dc);
+            }
             AuthKeyLost?.Invoke(dc);
         }
 
@@ -257,6 +309,22 @@ namespace Golub.MTProto
                     Query = new Nothing(),
                 },
             }.ToBytes();
+        }
+
+        private sealed class FileSession
+        {
+            public readonly MtpSession Session;
+
+            /// <summary>Сколько запросов ждут ответа.</summary>
+            public int Calls;
+
+            /// <summary>Сколько раз соединение оставалось без запросов: по этому числу видно, что им успели воспользоваться снова.</summary>
+            public int Uses;
+
+            public FileSession(MtpSession session)
+            {
+                Session = session;
+            }
         }
 
         private sealed class Nothing : TLMethod<TLObject>
