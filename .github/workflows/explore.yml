@@ -51,6 +51,9 @@ jobs:
           $env:TELEGRAM_API_ID = '12345'; $env:TELEGRAM_API_HASH = '0123456789abcdef0123456789abcdef'
           $result = try { tools/phone/build.ps1 -BuildNumber 7 2>&1 | ForEach-Object { "$_" } | Select-Object -Last 12 } catch { "$_" }
           Report 'Полная сборка' $result
+          Report 'Ошибки' (Get-Content out/phone/console.log, out/phone/build.log | Where-Object { $_ -match '(error|warning) [A-Z]*\d|MSB\d' } | ForEach-Object { $_.Trim() } | Select-Object -Unique -First 20)
+          Report 'Конец вывода' (Get-Content out/phone/console.log | Select-Object -Last 12)
+          Report 'Пакеты' (Get-ChildItem out, src\Golub.App -Recurse -Include *.appx, *.appxupload | ForEach-Object { "$($_.FullName) $($_.Length)" })
           if (Test-Path out/phone/Golub.appx) {
             Copy-Item out/phone/Golub.appx D:\golub.zip; Expand-Archive D:\golub.zip D:\golub -Force
             Report 'Состав пакета' (Get-ChildItem D:\golub -Recurse -File | ForEach-Object { "$($_.FullName.Substring(9)) $($_.Length)" })
