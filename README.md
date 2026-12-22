@@ -33,21 +33,31 @@ for i in 100 200 300 400 500; do GOLUB_CHAOS=$i dotnet run --project tests/Golub
 
 ## Консольный клиент
 
-Сначала проверьте связь. Команда соединяется с каждым дата-центром, создаёт ключ и отправляет один
-зашифрованный запрос. Аккаунт и `api_id` не нужны.
+Вход такой же, как в [ilvtg](https://github.com/ilovedukk-sys/ilvtg): номер телефона, код, облачный пароль.
+
+### Готовая программа для Windows
+
+Её собирает GitHub Actions. Один раз добавьте в секреты репозитория (Settings → Secrets and variables →
+Actions) `TELEGRAM_API_ID` и `TELEGRAM_API_HASH` с [my.telegram.org](https://my.telegram.org/apps).
+Затем: Actions → «Консольный клиент» → последний запуск → файл `golub-console-windows`. Он хранится 90 дней.
+
+Ключи из секретов вшиваются в программу, и достать их может любой, кто её скачает. К аккаунту они доступа
+не дают, но за злоупотребления с этим ключом Telegram может его ограничить.
+
+### Из исходного кода
 
 ```bash
-dotnet run --project src/Golub.Console -- check
+dotnet run --project src/Golub.Console
 ```
 
-Затем войдите. При первом запуске клиент спросит `api_id` и `api_hash`: их выдаёт
-[my.telegram.org](https://my.telegram.org) в разделе API development tools.
+Если задать переменные окружения `TELEGRAM_API_ID` и `TELEGRAM_API_HASH`, они так же вошьются при сборке.
+Без них клиент спросит ключи при первом запуске.
 
-```bash
-dotnet run --project src/Golub.Console -- login --qr
-```
+### Команды
 
-Без `--qr` вход идёт по номеру телефона. Остальные команды:
+Без команды клиент входит в аккаунт, показывает чаты и ждёт команд в том же окне. Команду можно
+передать и сразу, например `Golub.Console chats`. Связь с серверами без аккаунта проверяет `check`,
+вход по QR-коду — `login --qr`.
 
 | Команда | Что делает |
 |---|---|

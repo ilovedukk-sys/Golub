@@ -190,7 +190,8 @@ namespace Golub.Client
 
         public void CloseChat()
         {
-            Change(account => account.Close());
+            lock (_sync)
+                _account?.Close(); // экран чата может закрываться и потому, что вход завершён
         }
 
         /// <summary>

@@ -55,8 +55,11 @@ public class ConsoleTests : TelegramFixture
         public void WriteBlackOnWhite(IEnumerable<string> lines) => Pictures.Enqueue([.. lines]);
     }
 
+    ApiKey _builtInKey;
+
     Task<int> Run(TestTerminal terminal, string command, CancellationTokenSource stop = null) => new ConsoleClient(terminal, _folder)
     {
+        BuiltInKey = _builtInKey,
         Configure = options =>
         {
             var (apiId, isTest) = (options.Connection.ApiId, options.Connection.IsTest);
@@ -65,7 +68,7 @@ public class ConsoleTests : TelegramFixture
             options.Connection.IsTest = isTest;
             options.Timings = ClientTimings;
         },
-    }.RunAsync(command.Split(' '), stop?.Token ?? TestContext.Current.CancellationToken);
+    }.RunAsync(command.Split(' ', StringSplitOptions.RemoveEmptyEntries), stop?.Token ?? TestContext.Current.CancellationToken);
 
     async Task<string> Succeed(string command, params string[] input)
     {
@@ -90,7 +93,7 @@ public class ConsoleTests : TelegramFixture
     public async Task Whole_session_works_from_the_command_line()
     {
         Telegram.Password = "секрет";
-        Assert.Contains("login [--qr]", await Fail(""));
+        Assert.Contains("login [--qr]", await Fail("помощь"));
         var text = await Succeed("login", "не число", "42", "hash", "+7 999 000-00-00", "00000", "12345", "не тот", "секрет");
         Assert.Contains("api_id — это число", text);
         Assert.Contains("Неверный код.", text);
@@ -128,6 +131,57 @@ public class ConsoleTests : TelegramFixture
             foreach (var folder in new[] { _folder, Path.Combine(_folder, "test") })
                 Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(folder));
     }
+
+    [Fact]
+    public async Task Program_without_a_command_asks_for_the_phone_and_shows_the_chats()
+    {
+        _builtInKey = new ApiKey(42, "hash");
+        Telegram.Password = "секрет";
+        var text = await Succeed("", "+7 999 000-00-00", "0", "79990000000", "12345", "секрет",
+            "chats 1", "", "нет такой", "read Никто", "send \"Анна\" привет из окна", "live Анна", "раз", "", "read Анна", "logout",
+            "79990000000", "12345", "секрет", "exit");
+        Assert.DoesNotContain("api_id", text);
+        Assert.False(File.Exists(Path.Combine(_folder, "api.json")));
+        Assert.Contains("Вход выполнен: Я", text);
+        Assert.Contains("Анна (1)", text);
+        Assert.Contains("Нет такой команды", text);
+        Assert.Contains("Чат «Никто» не найден", text);
+        Assert.Contains("Отправлено: Анна", text);
+        Assert.Contains("Вы: привет из окна", text);
+        Assert.Contains("Вы вышли, данные аккаунта стёрты.", text);
+        Assert.Equal(2, text.Split("Вход выполнен").Length - 1); // после выхода снова предлагается вход
+        await Until(() => Server.Locked(() => Telegram[_anna].Messages.Values.Any(m => m is Message { MessageValue: "раз" })));
+
+        // Кто уже вошёл, сразу видит чаты.
+        text = await Succeed("", "exit");
+        Assert.DoesNotContain("Номер телефона", text);
+        Assert.Contains("Группа", text);
+    }
+
+    [Fact]
+    public async Task Rejected_built_in_key_is_explained()
+    {
+        _builtInKey = new ApiKey(42, "hash");
+        Telegram.Override = call => call.Method == AuthSendCode.TLId ? new RpcErrorObject(400, "API_ID_INVALID") : null;
+        Assert.Contains("TELEGRAM_API_ID", await Fail("login", "79990000000"));
+        Assert.Contains("TELEGRAM_API_ID", await Fail("", "79990000000")); // и на конце ввода программа не зацикливается
+    }
+
+    [Theory]
+    [InlineData("123", "0123456789abcdef0123456789ABCDEF", true)]
+    [InlineData(" 123 ", " 0123456789abcdef0123456789abcdef\n", true)]
+    [InlineData("", "", false)]
+    [InlineData(null, null, false)]
+    [InlineData("0", "0123456789abcdef0123456789abcdef", false)]
+    [InlineData("123", "короткий", false)]
+    [InlineData("123", "0123456789abcdef0123456789abcdeg", false)]
+    public void Only_a_complete_key_is_built_in(string id, string hash, bool isValid) => Assert.Equal(isValid, ApiKey.Parse(id, hash) != null);
+
+    [Theory]
+    [InlineData("send  \"Мама и папа\"  привет вам", new[] { "send", "Мама и папа", "привет", "вам" })]
+    [InlineData("send Анна 5\" и \"да", new[] { "send", "Анна", "5\"", "и", "\"да" })]
+    [InlineData("  ", new string[0])]
+    public void Words_in_quotes_stay_together(string line, string[] words) => Assert.Equal(words, ConsoleClient.Split(line));
 
     [Fact]
     public async Task Qr_code_is_drawn_and_renewed()

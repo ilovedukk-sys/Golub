@@ -10,7 +10,7 @@ namespace Golub.ConsoleApp;
 sealed class ConsoleClient(ITerminal terminal, string folder)
 {
     const string Usage = """
-        Консольный клиент «Голубь»
+        Консольный клиент «Голубь». Без команды — вход и чаты в одном окне.
 
           login [--qr]             войти по номеру телефона или по QR-коду
           chats [сколько]          список чатов
@@ -29,6 +29,8 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
     /// <summary>Подменяется в тестах: сокеты, часы, интервалы.</summary>
     public Action<TelegramOptions> Configure = _ => { };
 
+    public ApiKey BuiltInKey = ApiKey.BuiltIn;
+
     public async Task<int> RunAsync(string[] args, CancellationToken cancellation)
     {
         var isTest = args.Contains("--test");
@@ -38,23 +40,18 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
         {
             switch (args)
             {
+                case []:
+                    return await WithClientAsync(home, isTest, client => TalkAsync(client, home, cancellation), cancellation);
                 case ["check"]:
                     var options = NewOptions(isTest);
                     Configure(options);
                     return await ConnectionCheck.RunAsync(_output, options.Connection);
                 case ["login"] or ["login", "--qr"]:
                     return await WithClientAsync(home, isTest, client => LogInAsync(client, home, args.Length > 1, cancellation), cancellation);
-                case ["chats"] or ["chats", _]:
-                    return await WithAccountAsync(home, isTest, client => ShowChatsAsync(client, Count(args, 1, 20), cancellation), cancellation);
-                case ["read", _] or ["read", _, _]:
-                    return await WithAccountAsync(home, isTest, client => ReadAsync(client, args[1], Count(args, 2, 20), cancellation), cancellation);
-                case ["send", _, _, ..]:
-                    return await WithAccountAsync(home, isTest, client => SendAsync(client, args[1], string.Join(' ', args[2..]), cancellation), cancellation);
-                case ["live"] or ["live", _]:
-                    return await WithAccountAsync(home, isTest, client => LiveAsync(client, args.ElementAtOrDefault(1), cancellation), cancellation);
-                case ["logout"]:
-                    return await WithAccountAsync(home, isTest, client => LogOutAsync(client, cancellation), cancellation);
                 default:
+                    var command = CommandOf(args, false, cancellation);
+                    if (command != null)
+                        return await WithClientAsync(home, isTest, client => RunAsync(client, command, cancellation), cancellation);
                     _output.WriteLine(Usage);
                     return 2;
             }
@@ -75,10 +72,102 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
         }
     }
 
+    /// <summary>Команды, которым нужен аккаунт.</summary>
+    /// <returns>null — такой команды нет.</returns>
+    Func<TelegramClient, Task<int>> CommandOf(string[] args, bool isTalk, CancellationToken cancellation) => args switch
+    {
+        ["chats"] or ["chats", _] => client => ShowChatsAsync(client, Count(args, 1, 20), cancellation),
+        ["read", _] or ["read", _, _] => client => ReadAsync(client, args[1], Count(args, 2, 20), cancellation),
+        ["send", _, _, ..] => client => SendAsync(client, args[1], string.Join(' ', args[2..]), cancellation),
+        ["live"] or ["live", _] => client => LiveAsync(client, args.ElementAtOrDefault(1), isTalk, cancellation),
+        ["logout"] => client => LogOutAsync(client, cancellation),
+        _ => null,
+    };
+
+    async Task<int> RunAsync(TelegramClient client, Func<TelegramClient, Task<int>> command, CancellationToken cancellation)
+    {
+        if (!client.IsLoggedIn)
+            throw new UserException("Сначала войдите: login");
+        await WaitForSyncAsync(client, cancellation);
+        return await command(client);
+    }
+
+    #region Одно окно
+
+    /// <summary>Как в приложении: сначала вход, затем чаты. После выхода снова предлагает войти.</summary>
+    async Task<int> TalkAsync(TelegramClient client, string home, CancellationToken cancellation)
+    {
+        var isNew = true;
+        while (true)
+        {
+            try
+            {
+                if (!client.IsLoggedIn)
+                {
+                    await LogInAsync(client, home, false, cancellation);
+                    isNew = true;
+                }
+                if (isNew)
+                {
+                    isNew = false;
+                    await RunAsync(client, CommandOf(["chats", "10"], true, cancellation), cancellation);
+                    _output.WriteLine("\nКоманды: chats, read <чат>, send <чат> <текст>, live [чат], logout, exit");
+                }
+                _output.Write("> ");
+                var line = await terminal.ReadLineAsync(cancellation);
+                var args = Split(line ?? "exit");
+                if (args is ["exit"])
+                    return 0;
+                if (args.Length == 0)
+                    continue;
+                var command = CommandOf(args, true, cancellation);
+                if (command == null)
+                    _output.WriteLine("Нет такой команды. Есть: chats, read, send, live, logout, exit. Название чата из нескольких слов возьмите в кавычки.");
+                else
+                    await RunAsync(client, command, cancellation);
+            }
+            catch (UserException e) when (e is not EndOfInputException)
+            {
+                _output.WriteLine(e.Message);
+            }
+            catch (RpcException e)
+            {
+                _output.WriteLine(Explain(e));
+            }
+        }
+    }
+
+    /// <summary>Делит строку на слова; текст в кавычках — одно слово.</summary>
+    internal static string[] Split(string line)
+    {
+        List<string> words = [];
+        for (var i = 0; i < line.Length;)
+        {
+            if (char.IsWhiteSpace(line[i]))
+            {
+                i++;
+                continue;
+            }
+            // Кавычка внутри слова или без пары — обычный символ.
+            var isQuoted = line[i] == '"' && line.IndexOf('"', i + 1) > 0;
+            var start = isQuoted ? i + 1 : i;
+            var end = isQuoted ? line.IndexOf('"', start) : start;
+            while (!isQuoted && end < line.Length && !char.IsWhiteSpace(line[end]))
+                end++;
+            words.Add(line[start..end]);
+            i = isQuoted ? end + 1 : end;
+        }
+        return [.. words];
+    }
+
+    #endregion
+
     #region Запуск
 
     /// <summary>Ошибка, понятная без подробностей.</summary>
-    sealed class UserException(string message) : Exception(message);
+    class UserException(string message) : Exception(message);
+
+    sealed class EndOfInputException() : UserException("Ввод закончился");
 
     static int Count(string[] args, int index, int byDefault)
     {
@@ -122,15 +211,6 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
         }
     }
 
-    Task<int> WithAccountAsync(string home, bool isTest, Func<TelegramClient, Task<int>> run, CancellationToken cancellation) =>
-        WithClientAsync(home, isTest, async client =>
-        {
-            if (!client.IsLoggedIn)
-                throw new UserException("Сначала войдите: login");
-            await WaitForSyncAsync(client, cancellation);
-            return await run(client);
-        }, cancellation);
-
     // Две копии клиента с одним ключом затирали бы кэш друг друга.
     static FileStream Lock(string home)
     {
@@ -158,10 +238,10 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
 
     string ApiKeyFile => Path.Combine(folder, "api.json");
 
-    sealed record ApiKey(int ApiId, string ApiHash);
-
     async Task<(int Id, string Hash)> ApiKeyAsync(CancellationToken cancellation)
     {
+        if (BuiltInKey != null)
+            return (BuiltInKey.ApiId, BuiltInKey.ApiHash);
         var storage = new FileStorage(folder);
         if (await storage.ReadAsync("api.json") is { } saved)
         {
@@ -169,8 +249,8 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
             return (key.ApiId, key.ApiHash);
         }
         _output.WriteLine($"""
-            Нужны api_id и api_hash вашего приложения: https://my.telegram.org → API development tools.
-            Они сохранятся на этом компьютере, в файле {ApiKeyFile}
+            Программа собрана без ключей приложения, поэтому введите их один раз.
+            Их выдаёт https://my.telegram.org → API development tools. Они сохранятся в файле {ApiKeyFile}
             """);
         int id;
         while (!int.TryParse(await AskAsync("api_id: ", cancellation), out id))
@@ -184,12 +264,14 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
     {
         _output.Write(question);
         var answer = isSecret ? await terminal.ReadSecretAsync(cancellation) : await terminal.ReadLineAsync(cancellation);
-        return answer == null ? throw new UserException("Ввод закончился") : isSecret ? answer : answer.Trim();
+        return answer == null ? throw new EndOfInputException() : isSecret ? answer : answer.Trim();
     }
 
     string Explain(RpcException e) => e.Type switch
     {
         "FLOOD_WAIT" or "FLOOD_PREMIUM_WAIT" => $"Слишком много попыток. Сервер просит подождать {TimeSpan.FromSeconds(e.Parameter)}.",
+        "API_ID_INVALID" or "API_ID_PUBLISHED_FLOOD" when BuiltInKey != null =>
+            $"Сервер не принимает ключи, вшитые при сборке ({e.Error}). Проверьте TELEGRAM_API_ID и TELEGRAM_API_HASH и соберите программу заново.",
         "API_ID_INVALID" or "API_ID_PUBLISHED_FLOOD" => $"Сервер не принимает api_id или api_hash ({e.Error}). Проверьте их, удалите файл {ApiKeyFile} и войдите снова.",
         "PHONE_NUMBER_INVALID" => "Такого номера не бывает. Введите его с кодом страны.",
         "PHONE_NUMBER_BANNED" => "Этот номер заблокирован в Telegram.",
@@ -210,9 +292,9 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
         if (client.IsLoggedIn)
             throw new UserException($"Вход уже выполнен: {client.GetTitle(PeerId.User(client.Self.Id))}. Чтобы сменить аккаунт, сначала выйдите: logout");
         var login = client.Login;
-        var step = isQr
-            ? await login.ScanQrAsync(ShowQr, cancellation)
-            : await RetryAsync(async () => await login.SendCodeAsync(await AskAsync("Номер телефона с кодом страны: ", cancellation), cancellation));
+        Task<LoginStep> AskPhoneAsync() =>
+            RetryAsync(async () => await login.SendCodeAsync(await AskAsync("Номер телефона с кодом страны: ", cancellation), cancellation));
+        var step = isQr ? await login.ScanQrAsync(ShowQr, cancellation) : await AskPhoneAsync();
         while (true)
         {
             switch (step)
@@ -223,11 +305,24 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
                     return 0;
                 case CodeStep code:
                     _output.WriteLine(Describe(code));
+                    _output.WriteLine((code.Next == null ? "" : "Пустая строка — прислать код другим способом. ") + "0 — изменить номер.");
                     step = await RetryAsync(async () =>
                     {
-                        var answer = await AskAsync(code.Next == null ? "Код: " : "Код (пустая строка — прислать другим способом): ", cancellation);
-                        return answer == "" && code.Next != null ? await login.ResendCodeAsync(cancellation) : await login.CheckCodeAsync(answer, cancellation);
+                        var answer = await AskAsync("Код: ", cancellation);
+                        return answer == "0" ? null
+                            : answer == "" && code.Next != null ? await login.ResendCodeAsync(cancellation) : await login.CheckCodeAsync(answer, cancellation);
                     });
+                    if (step != null)
+                        break;
+                    try
+                    {
+                        await login.CancelCodeAsync(cancellation);
+                    }
+                    catch (RpcException)
+                    {
+                        // Код уже устарел, отменять нечего.
+                    }
+                    step = await AskPhoneAsync();
                     break;
                 case EmailStep:
                     _output.WriteLine("Сервер требует привязать к аккаунту почту: на неё будут приходить коды входа.");
@@ -306,7 +401,7 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
     async Task<int> LogOutAsync(TelegramClient client, CancellationToken cancellation)
     {
         await client.LogOutAsync(cancellation);
-        _output.WriteLine("Вы вышли, данные аккаунта стёрты. api_id остался в файле " + ApiKeyFile);
+        _output.WriteLine("Вы вышли, данные аккаунта стёрты." + (BuiltInKey == null ? " api_id остался в файле " + ApiKeyFile : ""));
         return 0;
     }
 
@@ -396,8 +491,15 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
         return 0;
     }
 
-    async Task<int> LiveAsync(TelegramClient client, string text, CancellationToken cancellation)
+    /// <param name="isTalk">Программа работает в одном окне: пустая строка возвращает к командам.</param>
+    async Task<int> LiveAsync(TelegramClient client, string text, bool isTalk, CancellationToken cancellation)
     {
+        var isShown = true;
+        void Show(string line)
+        {
+            if (isShown)
+                _output.WriteLine(line);
+        }
         await LoadChatsAsync(client, 20, cancellation);
         var open = default(PeerId);
         if (text != null)
@@ -412,37 +514,42 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
         string Where(PeerId chat) => chat == open ? "" : $"[{Title(client, chat)}] ";
         client.Events.MessageAdded += (chat, message) =>
         {
-            _output.WriteLine(Where(chat) + Line(client, message));
-            if (chat == open && !message.IsOutgoing())
+            Show(Where(chat) + Line(client, message));
+            if (isShown && chat == open && !message.IsOutgoing())
                 client.MarkRead(chat, message.Id());
         };
-        client.Events.MessageChanged += (chat, message) => _output.WriteLine($"{Where(chat)}изменено: {Line(client, message)}");
-        client.Events.MessagesDeleted += (chat, ids) => _output.WriteLine($"{Where(chat)}удалено сообщений: {ids.Length}");
-        client.Events.OutgoingChanged += m => { if (m.Error != null) _output.WriteLine($"{Where(m.Chat)}не отправлено «{m.Text}»: {m.Error}"); };
-        client.Events.ConnectionChanged += isConnected => _output.WriteLine(isConnected ? "  [связь есть]" : "  [связь прервалась]");
+        client.Events.MessageChanged += (chat, message) => Show($"{Where(chat)}изменено: {Line(client, message)}");
+        client.Events.MessagesDeleted += (chat, ids) => Show($"{Where(chat)}удалено сообщений: {ids.Length}");
+        client.Events.OutgoingChanged += m => { if (m.Error != null) Show($"{Where(m.Chat)}не отправлено «{m.Text}»: {m.Error}"); };
+        client.Events.ConnectionChanged += isConnected => Show(isConnected ? "  [связь есть]" : "  [связь прервалась]");
         var isOver = new TaskCompletionSource<string>();
         client.Events.LoggedOut += _ => isOver.TrySetResult("Вход больше не действует. Войдите снова: login");
-        client.Events.Notice += notice => _output.WriteLine("  [Telegram] " + notice.Message);
+        client.Events.Notice += notice => Show("  [Telegram] " + notice.Message);
 
-        _output.WriteLine(open.IsEmpty ? "Показываю новые сообщения. Выход — Ctrl+C." : "Введите сообщение и нажмите Enter. Выход — Ctrl+C.");
-        while (true)
+        _output.WriteLine((open.IsEmpty ? "Показываю новые сообщения. " : "Введите сообщение и нажмите Enter. ")
+            + (isTalk ? "Пустая строка — назад к командам." : "Выход — Ctrl+C."));
+        try
         {
-            var reading = terminal.ReadLineAsync(cancellation);
-            string line;
-            try
+            while (true)
             {
+                var reading = terminal.ReadLineAsync(cancellation);
                 if (await Task.WhenAny(reading, isOver.Task) == isOver.Task)
                     throw new UserException(await isOver.Task);
-                line = await reading;
+                var line = await reading;
+                if (line == null || isTalk && string.IsNullOrWhiteSpace(line))
+                    return 0;
+                if (!open.IsEmpty && !string.IsNullOrWhiteSpace(line))
+                    client.SendMessage(open, line);
             }
-            catch (OperationCanceledException)
-            {
-                return 0;
-            }
-            if (line == null)
-                return 0;
-            if (!open.IsEmpty && !string.IsNullOrWhiteSpace(line))
-                client.SendMessage(open, line);
+        }
+        catch (OperationCanceledException)
+        {
+            return 0;
+        }
+        finally
+        {
+            isShown = false;
+            client.CloseChat();
         }
     }
 

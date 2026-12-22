@@ -8,6 +8,12 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
 
+  <!-- Ключи приложения вшиваются при сборке из переменных окружения: тогда при входе их не спрашивают. -->
+  <ItemGroup Condition="'$(TELEGRAM_API_ID)' != ''">
+    <AssemblyMetadata Include="TelegramApiId" Value="$(TELEGRAM_API_ID)" />
+    <AssemblyMetadata Include="TelegramApiHash" Value="$(TELEGRAM_API_HASH)" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Golub.Tests" />
     <ProjectReference Include="..\Golub.Client\Golub.Client.csproj" />

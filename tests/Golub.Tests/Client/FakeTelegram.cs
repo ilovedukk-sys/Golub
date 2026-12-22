@@ -577,6 +577,9 @@ sealed class FakeTelegram
             case AuthResendCode.TLId:
                 Assert.Equal("h1", AuthResendCode.ReadBody(call.Body).PhoneCodeHash);
                 return new AuthSentCode { PhoneCodeHash = "h2", Type = new AuthSentCodeTypeSms { Length = 5 } };
+            case AuthCancelCode.TLId:
+                Assert.Contains(AuthCancelCode.ReadBody(call.Body).PhoneCodeHash, new[] { "h1", "h2" });
+                return Bool(true);
             case AuthSignIn.TLId:
                 var signIn = AuthSignIn.ReadBody(call.Body);
                 Assert.Equal(call.Dc, HomeDc);

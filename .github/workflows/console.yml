@@ -1,0 +1,53 @@
+# Собирает консольный клиент для Windows одним файлом. Ключи приложения берутся из секретов репозитория,
+# поэтому при входе нужны только номер, код и пароль.
+name: Консольный клиент
+
+on:
+  push:
+    branches: [main, 'stage-*']
+    paths:
+      - src/**
+      - tests/**
+      - schema/**
+      - Golub.sln
+      - global.json
+      - .github/workflows/console.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: console-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Тесты
+        run: dotnet test --solution Golub.sln
+      - name: Сборка
+        shell: bash
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: |
+          if [ -z "$TELEGRAM_API_ID" ]; then
+            echo "::warning::Секреты TELEGRAM_API_ID и TELEGRAM_API_HASH не заданы: при первом запуске программа спросит ключи"
+          elif ! [[ "$TELEGRAM_API_ID" =~ ^[0-9]+$ && "$TELEGRAM_API_HASH" =~ ^[0-9a-fA-F]{32}$ ]]; then
+            echo "::error::TELEGRAM_API_ID должен быть числом, а TELEGRAM_API_HASH — 32 шестнадцатеричными знаками"
+            exit 1
+          fi
+          dotnet publish src/Golub.Console -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: golub-console-windows
+          path: out/Golub.Console.exe
+          if-no-files-found: error
+          retention-days: 90

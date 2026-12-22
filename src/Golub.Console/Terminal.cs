@@ -21,8 +21,17 @@ sealed class ConsoleTerminal : ITerminal
 {
     public TextWriter Output => Console.Out; // Console сам не даёт строкам из разных потоков смешаться
 
-    // Чтение с консоли прервать нельзя, поэтому оно остаётся ждать в фоне.
-    public Task<string> ReadLineAsync(CancellationToken cancellation) => Task.Run(Console.ReadLine, cancellation).WaitAsync(cancellation);
+    Task<string> _reading;
+
+    // Чтение с консоли прервать нельзя. Если строку перестали ждать, она достанется следующему вопросу, а не пропадёт.
+    public async Task<string> ReadLineAsync(CancellationToken cancellation)
+    {
+        var reading = _reading ??= Task.Run(Console.ReadLine, cancellation);
+        var line = await reading.WaitAsync(cancellation);
+        if (_reading == reading)
+            _reading = null;
+        return line;
+    }
 
     public Task<string> ReadSecretAsync(CancellationToken cancellation) => Task.Run(ReadSecret, cancellation).WaitAsync(cancellation);
 
