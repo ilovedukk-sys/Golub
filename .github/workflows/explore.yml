@@ -48,8 +48,9 @@ jobs:
             }
           }
           '@
-          $rsa = New-Object Security.Cryptography.RSACryptoServiceProvider 2048
-          [IO.File]::WriteAllBytes('D:\key.snk', $rsa.ExportCspBlob($true))
+          $rsa = New-Object Security.Cryptography.RSACryptoServiceProvider 1024
+          $blob = $rsa.ExportCspBlob($true); $blob[4] = 0; $blob[5] = 0x24 # AT_SIGNATURE
+          [IO.File]::WriteAllBytes('D:\key.snk', $blob)
           Report 'Компиляция' (& C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe /nologo /target:library /keyfile:D:\key.snk /out:D:\Tracer.dll D:\Tracer.cs 2>&1)
           powershell -NoProfile -Command "Add-Type -AssemblyName System.EnterpriseServices; (New-Object System.EnterpriseServices.Internal.Publish).GacInstall('D:\Tracer.dll')"
           Report 'GAC' (Get-ChildItem C:\Windows\Microsoft.NET\assembly -Recurse -Filter Tracer.dll | ForEach-Object FullName)
