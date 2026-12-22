@@ -12,17 +12,24 @@ namespace Golub.Screens
     public static class NotificationXml
     {
         private const string ChatArgument = "chat=";
+        private const int MaxTwoDigits = 99;
         private const int MaxTitle = 60;
         private const int MaxText = 200;
 
         public static string Tile(Alerts alerts)
         {
             var lines = string.Concat(alerts.Lines.Select((line, i) => "<text id=\"" + (i + 1) + "\">" + Escape(line, MaxText) + "</text>"));
+            var isLong = alerts.Count > MaxTwoDigits; // система напишет «99+», и голубю останется меньше места
             return "<tile><visual version=\"3\">"
-                + "<binding template=\"TileSquare71x71IconWithBadge\"><image id=\"1\" src=\"ms-appx:///Assets/TileIconSmall.png\"/></binding>"
-                + "<binding template=\"TileSquare150x150IconWithBadge\"><image id=\"1\" src=\"ms-appx:///Assets/TileIcon.png\"/></binding>"
-                + "<binding template=\"TileWide310x150IconWithBadgeAndText\"><image id=\"1\" src=\"ms-appx:///Assets/TileIconSmall.png\"/>" + lines + "</binding>"
+                + "<binding template=\"TileSquare71x71IconWithBadge\"><image id=\"1\" src=\"" + Dove(isLong ? 40 : 72) + "\"/></binding>"
+                + "<binding template=\"TileSquare150x150IconWithBadge\"><image id=\"1\" src=\"" + Dove(isLong ? 110 : 152) + "\"/></binding>"
+                + "<binding template=\"TileWide310x150IconWithBadgeAndText\"><image id=\"1\" src=\"" + Dove(110) + "\"/>" + lines + "</binding>"
                 + "</visual></tile>";
+        }
+
+        private static string Dove(int width)
+        {
+            return "ms-appx:///Assets/Dove" + width + ".png";
         }
 
         public static string Badge(Alerts alerts)

@@ -17,6 +17,12 @@ namespace Golub.Screens
             Id = id;
         }
 
+        /// <summary>Вкладка для архива: среди папок его нет.</summary>
+        public static FolderTab Archive
+        {
+            get { return new FolderTab(ChatListScreen.Archive) { Title = Texts.Archive }; }
+        }
+
         public int Id { get; }
 
         /// <summary>Название и, если есть непрочитанное, число таких чатов.</summary>

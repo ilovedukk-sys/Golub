@@ -188,6 +188,29 @@ public sealed class FolderTests : TelegramFixture
     }
 
     [Fact]
+    public async Task Open_folder_shows_the_chats_added_to_it()
+    {
+        for (var i = 0; i < 40; i++)
+            Telegram.Receive(Telegram.AddGroup(5000 + i, $"Группа {i}"), "текст");
+        var folder = Folder(2, "Избранное");
+        folder.IncludePeers = [Telegram.Input(_friend)];
+        Telegram.SetFolders(folder);
+        var client = await OpenAsync();
+        await client.Login.SendCodeAsync("79990000000", Token);
+        await client.Login.CheckCodeAsync("12345", Token);
+        await Until(() => client.GetFolders().Count == 2);
+        var screen = _ui.Run(() => new ChatListScreen(client, 2, TimeSpan.FromMilliseconds(10)));
+        await _ui.Run(screen.LoadMoreAsync);
+        string[] Rows() => _ui.Run(() => screen.Rows.Select(r => r.Title).ToArray());
+        Assert.Equal(["Друг"], Rows());
+        folder.IncludePeers = [Telegram.Input(_friend), Telegram.Input(_channel)];
+        Telegram.SetFolders(folder);
+        await Until(() => Rows() is ["Канал", "Друг"]);
+        _ui.Run(screen.Dispose);
+        Assert.Empty(_ui.Errors);
+    }
+
+    [Fact]
     public async Task Hidden_list_catches_up_when_shown()
     {
         var client = await LogInAsync();

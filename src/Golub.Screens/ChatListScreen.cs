@@ -69,6 +69,7 @@ namespace Golub.Screens
             Rows = new ObservableCollection<ChatRow>();
             _client.Events.ChatChanged += OnChatChanged;
             _client.Events.PeerChanged += OnChatChanged;
+            _client.Events.FoldersChanged += OnFoldersChanged;
             Refresh();
         }
 
@@ -125,6 +126,19 @@ namespace Golub.Screens
         {
             _client.Events.ChatChanged -= OnChatChanged;
             _client.Events.PeerChanged -= OnChatChanged;
+            _client.Events.FoldersChanged -= OnFoldersChanged;
+        }
+
+        // В папку могли добавить чаты, которых в загруженной части нет.
+        private void OnFoldersChanged()
+        {
+            OnUi(async () =>
+            {
+                if (_isHidden || _folder <= Archive)
+                    return;
+                Refresh();
+                await LoadMoreAsync();
+            });
         }
 
         private async void OnChatChanged(PeerId chat)
