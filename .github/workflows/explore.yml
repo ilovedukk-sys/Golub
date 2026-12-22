@@ -10,59 +10,54 @@ permissions:
   contents: read
 
 jobs:
-  norefresh:
+  iso:
     runs-on: windows-2022
-    timeout-minutes: 150
+    timeout-minutes: 170
     steps:
+      - name: Образ диска
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          function Report($title, $text) { Write-Output ("::notice title=$title::" + (($text | Out-String).Trim() -replace '%','%25' -replace "`r",'' -replace "`n",'%0A')) }
+          $urls = 'https://download.microsoft.com/download/b/e/d/bedddfc4-55f4-4748-90a8-ffe38a40e89f/vs2015.3.com_enu.iso',
+                  'https://download.microsoft.com/download/e/b/c/ebc2c43f-3821-4a0b-82b1-d05368af1604/vs2015.3.pro_enu.iso',
+                  'https://download.microsoft.com/download/0/B/C/0BC321A4-013F-479C-84E6-4A2F90B11269/vs2015.com_enu.iso',
+                  'https://download.microsoft.com/download/A/A/D/AAD1AA11-FF9A-4B3C-8601-054E89260B78/vs2013.5_ce_enu.iso',
+                  'https://go.microsoft.com/fwlink/?LinkId=615448&clcid=0x409', 'https://go.microsoft.com/fwlink/?LinkId=532496&clcid=0x409'
+          $alive = foreach ($u in $urls) {
+            $r = curl.exe -sSIL -m 30 $u 2>&1 | Out-String
+            $code = [regex]::Matches($r, 'HTTP/\S+ (\d+)') | Select-Object -Last 1 | ForEach-Object { $_.Groups[1].Value }
+            $size = [regex]::Matches($r, '(?i)content-length: (\d+)') | Select-Object -Last 1 | ForEach-Object { [long]$_.Groups[1].Value }
+            [pscustomobject]@{ Url = $u; Code = $code; GB = [Math]::Round($size / 1GB, 2) }
+          }
+          Report 'Образы' ($alive | ForEach-Object { "$($_.Code) $($_.GB) ГБ $($_.Url)" })
+          $iso = $alive | Where-Object { $_.Code -eq '200' -and $_.GB -gt 2 } | Select-Object -First 1
+          if (-not $iso) { return }
+          $t = Get-Date
+          curl.exe -sSL -o D:\vs.iso $iso.Url
+          $disk = (Mount-DiskImage D:\vs.iso -PassThru | Get-Volume).DriveLetter + ':'
+          Report 'Скачано' "$($iso.Url) за $([int]((Get-Date) - $t).TotalSeconds) с, диск $disk; $((Get-ChildItem $disk\).Name -join ', ')"
+          "DISK=$disk" >> $env:GITHUB_ENV
+          Report 'Пакеты' ((Get-ChildItem $disk\packages).Name -join ', ')
+          $files = Get-ChildItem $disk\packages -Recurse -File -Include *.msi,*.exe,*.msu
+          Report 'Пакеты телефона' ($files | Where-Object { $_.FullName -match 'phone|WP8|WP_|Xaml|Win8|WinBlue|Store|MSBuild|BuildTools|Appx|Roslyn|Portable' } | ForEach-Object { "$($_.FullName.Substring(12)) $([Math]::Round($_.Length/1MB,1))" } | Select-Object -First 130)
       - name: Установка
         continue-on-error: true
         shell: pwsh
         run: |
           function Report($title, $text) { Write-Output ("::notice title=$title::" + (($text | Out-String).Trim() -replace '%','%25' -replace "`r",'' -replace "`n",'%0A')) }
           function Short($lines) { $lines | ForEach-Object { ($_ -replace '^\[[^\]]*\]\[[^\]]*\]','') } | ForEach-Object { $_.Substring(0, [Math]::Min(330, $_.Length)) } }
-          Invoke-WebRequest 'https://download.microsoft.com/download/0/B/C/0BC321A4-013F-479C-84E6-4A2F90B11269/vs_community.exe' -OutFile vs2015.exe
+          if (-not $env:DISK) { return }
           $t = Get-Date
-          $p = Start-Process .\vs2015.exe -ArgumentList '/quiet', '/norestart', '/NoRefresh', '/InstallSelectableItems', 'ToolsForWin81_WP80_WP81V1', '/Log', "$pwd\vs.log" -PassThru
-          $done = $p.WaitForExit(140 * 60000)
-          Report 'Итог' "$done код $(if ($done) { $p.ExitCode }) минут $([int]((Get-Date) - $t).TotalMinutes)"
-          $logs = @(Get-ChildItem vs.log) + @(Get-ChildItem $env:TEMP -Filter 'dd_*' -ErrorAction SilentlyContinue) + @(Get-ChildItem $env:LOCALAPPDATA\Temp -Filter 'dd_*' -ErrorAction SilentlyContinue) | Sort-Object FullName -Unique
-          Report 'Журналы' ($logs | ForEach-Object { "$($_.Name) $($_.Length)" } | Select-Object -Last 60)
-          foreach ($l in $logs | Where-Object { $_.Name -match '^(vs|dd_vs_community)[^_]*(_\d+)?\.(log|txt)$' }) {
-            Report "Сбои $($l.Name)" (Short (Get-Content $l.FullName | Where-Object { $_ -match '\]e\d{3}:|result: 0x8|[Ee]xit code: 0x[^0]|MUX:.*([Ee]rror|[Ff]ail|[Bb]lock|Stop|required|Exec)' } | Select-Object -First 45))
-          }
-          foreach ($l in $logs | Where-Object { $_.Length -gt 0 }) {
+          $setup = (Get-ChildItem "$env:DISK\vs_*.exe" | Select-Object -First 1).FullName
+          $p = Start-Process $setup -ArgumentList '/quiet', '/norestart', '/NoRefresh', '/InstallSelectableItems', 'ToolsForWin81_WP80_WP81V1', '/Log', "$pwd\vs.log" -PassThru
+          $done = $p.WaitForExit(130 * 60000)
+          Report 'Итог' "$setup $done код $(if ($done) { $p.ExitCode }) минут $([int]((Get-Date) - $t).TotalMinutes)"
+          Report 'Сбои' (Short (Get-Content vs.log | Where-Object { $_ -match '\]e\d{3}:|result: 0x8|MUX:.*Set Result: Return Code=(?!0)' } | Select-Object -First 45))
+          foreach ($l in Get-ChildItem vs_*.log) {
             $m = Select-String -Path $l.FullName -Pattern 'Return value 3' | Select-Object -First 1
             if ($m) { Report "Сбой MSI $($l.Name)" (Short ((Get-Content $l.FullName)[([Math]::Max(0, $m.LineNumber - 22))..$m.LineNumber])) }
           }
           $pf = 'C:\Program Files (x86)'
-          Report 'Папки' (@("$pf\Windows Phone Kits\8.1", "$pf\Microsoft SDKs", "$pf\Microsoft SDKs\WindowsPhoneApp\v8.1", "$pf\Reference Assemblies\Microsoft\Framework", "$pf\MSBuild", "$pf\MSBuild\14.0\Bin", "$pf\MSBuild\Microsoft\WindowsXaml", "$pf\MSBuild\Microsoft\WindowsXaml\v14.0", "$pf\Windows Kits\8.1", "$pf\Windows Kits\8.1\bin\x86") |
+          Report 'Папки' (@("$pf\Windows Phone Kits\8.1", "$pf\Microsoft SDKs", "$pf\Microsoft SDKs\WindowsPhoneApp\v8.1", "$pf\Reference Assemblies\Microsoft\Framework", "$pf\Reference Assemblies\Microsoft\Framework\WindowsPhoneApp\v8.1", "$pf\MSBuild", "$pf\MSBuild\14.0\Bin", "$pf\MSBuild\Microsoft\WindowsXaml", "$pf\MSBuild\Microsoft\WindowsXaml\v14.0", "$pf\Windows Kits\8.1", "$pf\Windows Kits\8.1\bin\x86", "$pf\Microsoft SDKs\Windows Phone\v8.1\Tools") |
             ForEach-Object { "$_ => " + ((Get-ChildItem $_ -ErrorAction SilentlyContinue).Name -join ', ') })
-          Report 'Кэш пакетов' ((Get-ChildItem 'C:\ProgramData\Package Cache' -Recurse -File -Include *.msi,*.exe,*.msu -ErrorAction SilentlyContinue).Name -join ', ')
-  refresh:
-    runs-on: windows-2022
-    timeout-minutes: 150
-    steps:
-      - name: Установка
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          function Report($title, $text) { Write-Output ("::notice title=$title::" + (($text | Out-String).Trim() -replace '%','%25' -replace "`r",'' -replace "`n",'%0A')) }
-          function Short($lines) { $lines | ForEach-Object { ($_ -replace '^\[[^\]]*\]\[[^\]]*\]','') } | ForEach-Object { $_.Substring(0, [Math]::Min(330, $_.Length)) } }
-          Invoke-WebRequest 'https://download.microsoft.com/download/0/B/C/0BC321A4-013F-479C-84E6-4A2F90B11269/vs_community.exe' -OutFile vs2015.exe
-          $t = Get-Date
-          $p = Start-Process .\vs2015.exe -ArgumentList '/quiet', '/norestart', '/InstallSelectableItems', 'ToolsForWin81_WP80_WP81V1', '/Log', "$pwd\vs.log" -PassThru
-          $done = $p.WaitForExit(140 * 60000)
-          Report 'Итог' "$done код $(if ($done) { $p.ExitCode }) минут $([int]((Get-Date) - $t).TotalMinutes)"
-          $logs = @(Get-ChildItem vs.log) + @(Get-ChildItem $env:TEMP -Filter 'dd_*' -ErrorAction SilentlyContinue) + @(Get-ChildItem $env:LOCALAPPDATA\Temp -Filter 'dd_*' -ErrorAction SilentlyContinue) | Sort-Object FullName -Unique
-          Report 'Журналы' ($logs | ForEach-Object { "$($_.Name) $($_.Length)" } | Select-Object -Last 60)
-          foreach ($l in $logs | Where-Object { $_.Name -match '^(vs|dd_vs_community)[^_]*(_\d+)?\.(log|txt)$' }) {
-            Report "Сбои $($l.Name)" (Short (Get-Content $l.FullName | Where-Object { $_ -match '\]e\d{3}:|result: 0x8|[Ee]xit code: 0x[^0]|MUX:.*([Ee]rror|[Ff]ail|[Bb]lock|Stop|required|Exec)' } | Select-Object -First 45))
-          }
-          foreach ($l in $logs | Where-Object { $_.Length -gt 0 }) {
-            $m = Select-String -Path $l.FullName -Pattern 'Return value 3' | Select-Object -First 1
-            if ($m) { Report "Сбой MSI $($l.Name)" (Short ((Get-Content $l.FullName)[([Math]::Max(0, $m.LineNumber - 22))..$m.LineNumber])) }
-          }
-          $pf = 'C:\Program Files (x86)'
-          Report 'Папки' (@("$pf\Windows Phone Kits\8.1", "$pf\Microsoft SDKs", "$pf\Microsoft SDKs\WindowsPhoneApp\v8.1", "$pf\Reference Assemblies\Microsoft\Framework", "$pf\MSBuild", "$pf\MSBuild\14.0\Bin", "$pf\MSBuild\Microsoft\WindowsXaml", "$pf\MSBuild\Microsoft\WindowsXaml\v14.0", "$pf\Windows Kits\8.1", "$pf\Windows Kits\8.1\bin\x86") |
-            ForEach-Object { "$_ => " + ((Get-ChildItem $_ -ErrorAction SilentlyContinue).Name -join ', ') })
-          Report 'Кэш пакетов' ((Get-ChildItem 'C:\ProgramData\Package Cache' -Recurse -File -Include *.msi,*.exe,*.msu -ErrorAction SilentlyContinue).Name -join ', ')
