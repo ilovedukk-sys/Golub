@@ -67,7 +67,7 @@ namespace Golub.Screens
         {
             var sticker = document.Attributes.OfType<DocumentAttributeSticker>().FirstOrDefault();
             if (sticker != null)
-                return (T("стикер ", "sticker ") + sticker.Alt).Trim();
+                return Sticker(sticker.Alt);
             if (document.Attributes.OfType<DocumentAttributeAnimated>().Any())
                 return "GIF";
             var video = document.Attributes.OfType<DocumentAttributeVideo>().FirstOrDefault();
@@ -75,7 +75,7 @@ namespace Golub.Screens
                 return (video.RoundMessage ? T("видеосообщение ", "video message ") : T("видео ", "video ")) + Length(video.Duration);
             var audio = document.Attributes.OfType<DocumentAttributeAudio>().FirstOrDefault();
             if (audio != null && audio.Voice)
-                return T("голосовое ", "voice message ") + Length(audio.Duration);
+                return VoiceMessage + Length(audio.Duration);
             var title = string.Join(" — ", new[] { audio?.Performer, audio?.Title }.Where(part => !string.IsNullOrEmpty(part)));
             var name = document.Attributes.OfType<DocumentAttributeFilename>().FirstOrDefault()?.FileName;
             return title != "" ? title : !string.IsNullOrEmpty(name) ? name : T("файл", "file");
@@ -145,6 +145,13 @@ namespace Golub.Screens
         internal static string Sponsored { get { return T("реклама", "sponsored"); } }
         internal static string Recommended { get { return T("рекомендуем", "recommended"); } }
         internal static string AdReported { get { return T("Спасибо! Эта реклама больше не появится.", "Thank you! You will not see this ad again."); } }
+        internal static string VoiceMessage { get { return T("голосовое ", "voice message "); } }
+
+        internal static string Sticker(string emoji)
+        {
+            return (T("стикер ", "sticker ") + emoji).Trim();
+        }
+
         internal static string Edited { get { return T("изм. ", "edited "); } }
         public static string NewMessages { get { return T("новые сообщения", "new messages"); } }
         internal static string Reply { get { return T("ответ: ", "reply to "); } }

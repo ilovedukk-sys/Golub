@@ -338,6 +338,14 @@ namespace Golub.Screens
             return true;
         }
 
+        public void SendSticker(Sticker sticker)
+        {
+            var target = IsEditing ? null : Target;
+            StopTargeting();
+            ForgetUnread();
+            _client.SendSticker(Chat, sticker, target?.Id);
+        }
+
         /// <summary>Отправляет фото или файл. Содержимое копируется сразу.</summary>
         public Task<bool> SendFileAsync(Stream content, string name, string mimeType, bool isPhoto, string caption)
         {

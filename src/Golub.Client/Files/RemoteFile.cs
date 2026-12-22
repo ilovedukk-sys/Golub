@@ -114,6 +114,16 @@ namespace Golub.Client
             return photo != null ? OfPhoto(message, photo, variant) : OfDocument(message, document).With(variant);
         }
 
+        /// <summary>Неподвижная картинка стикера: он сам, если это WebP, а у движущегося — его уменьшенная копия, тоже WebP.</summary>
+        /// <returns>null, если в сообщении не стикер или картинки у него нет.</returns>
+        public static RemoteFile OfSticker(MessageBase message)
+        {
+            var document = ((message as Message)?.Media as MessageMediaDocument)?.Document as Document;
+            if (document == null || !document.Attributes.Any(attribute => attribute is DocumentAttributeSticker))
+                return null;
+            return document.MimeType == "image/webp" ? Of(message) : PreviewOf(message, int.MaxValue);
+        }
+
         /// <summary>Крошечное размытое изображение, которое можно показать сразу, пока загружается настоящее.</summary>
         /// <returns>JPEG или null.</returns>
         public static byte[] PlaceholderOf(MessageBase message)

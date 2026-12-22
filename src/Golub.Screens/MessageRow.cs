@@ -26,6 +26,7 @@ namespace Golub.Screens
         private const double MaxPictureWidth = 280;
         private const double MaxPictureHeight = 340;
         private const double MinPictureSide = 80;
+        private const double MaxStickerSide = 180;
 
         // Уменьшенное изображение, которого хватит и плотным экранам: 280 точек разметки — это до 670 точек экрана.
         private const int PreviewSide = 700;
@@ -136,6 +137,9 @@ namespace Golub.Screens
             private set { Set(ref _picture, value); }
         }
 
+        /// <summary>Картинка — стикер: у неё прозрачный фон, и показывать её нужно без рамки.</summary>
+        public bool IsSticker { get; private set; }
+
         /// <summary>Размытая картинка в формате JPEG, пока не загрузится настоящая, или null.</summary>
         public byte[] Placeholder { get; private set; }
 
@@ -238,10 +242,12 @@ namespace Golub.Screens
             ReplyToId = outgoing.ReplyTo ?? 0;
             State = outgoing.Error == null ? MessageState.Sending : MessageState.Failed;
             Error = outgoing.Error == null ? null : Texts.Explain(new MTProto.RpcException(400, outgoing.Error));
+            if (outgoing.Sticker != null)
+                Text = Plain(Texts.Sticker(outgoing.Sticker.Emoji));
             var file = outgoing.File;
             if (file == null)
                 return;
-            FileName = file.IsPhoto ? Texts.Describe(new MessageMediaPhoto()) : file.Name;
+            FileName = file.IsPhoto ? Texts.Describe(new MessageMediaPhoto()) : file.Voice != null ? Texts.VoiceMessage + Texts.Length(file.Voice.Seconds) : file.Name;
             Progress = file.IsUploaded || outgoing.Error != null ? 0 : Math.Max(0.01, (double)file.Uploaded / file.Size);
             FileInfo = (Progress == 0 ? "" : Texts.FileSize(file.Uploaded) + " / ") + Texts.FileSize(file.Size);
         }
@@ -250,18 +256,19 @@ namespace Golub.Screens
         internal void ShowMedia(Message message)
         {
             var isSticker = ((message.Media as MessageMediaDocument)?.Document as Document)?.Attributes.Any(a => a is DocumentAttributeSticker) == true;
-            // Стикеры хранятся в форматах, которых телефон не знает, поэтому вместо них — подпись с эмодзи.
-            var picture = isSticker ? null : RemoteFile.PreviewOf(message, PreviewSide);
+            var picture = isSticker ? RemoteFile.OfSticker(message) : RemoteFile.PreviewOf(message, PreviewSide);
+            IsSticker = isSticker && picture != null;
             Placeholder = isSticker ? null : RemoteFile.PlaceholderOf(message);
             if (picture != null && picture.Width > 0 && picture.Height > 0)
             {
-                var scale = Math.Min(MaxPictureWidth / picture.Width, MaxPictureHeight / picture.Height);
+                var scale = isSticker ? Math.Min(MaxStickerSide / picture.Width, MaxStickerSide / picture.Height)
+                    : Math.Min(MaxPictureWidth / picture.Width, MaxPictureHeight / picture.Height);
                 PictureWidth = Math.Max(MinPictureSide, Math.Round(picture.Width * scale));
                 PictureHeight = Math.Max(MinPictureSide, Math.Round(picture.Height * scale));
             }
             else
             {
-                PictureWidth = PictureHeight = MaxPictureWidth;
+                PictureWidth = PictureHeight = isSticker ? MaxStickerSide : MaxPictureWidth;
             }
             Picture = picture;
             File = isSticker || message.Media is MessageMediaWebPage ? null : RemoteFile.Of(message);

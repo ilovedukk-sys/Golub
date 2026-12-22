@@ -420,7 +420,7 @@ sealed partial class FakeTelegram
     {
         Methods.Add(call.Method);
         _caller = call.Session;
-        return OnAnswer(Override(call) ?? AnswerFiles(call) ?? AnswerLogin(call) ?? AnswerAccount(call));
+        return OnAnswer(Override(call) ?? AnswerFiles(call) ?? AnswerLogin(call) ?? (IsAuthorized ? AnswerStickers(call) : null) ?? AnswerAccount(call));
     }
 
     TLObject AnswerAccount(ServerCall call)

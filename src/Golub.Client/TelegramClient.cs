@@ -288,6 +288,32 @@ namespace Golub.Client
             return message;
         }
 
+        /// <summary>Ставит стикер в очередь отправки: без связи он уйдёт, когда она появится.</summary>
+        public OutgoingMessage SendSticker(PeerId chat, Sticker sticker, int? replyTo = null)
+        {
+            OutgoingMessage message = null;
+            Change(account => message = account.Send(chat, sticker, replyTo));
+            Flush();
+            return message;
+        }
+
+        /// <summary>Недавние стикеры, от новых к старым.</summary>
+        public Task<Sticker[]> GetRecentStickersAsync(CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().Stickers.GetRecentAsync(cancellation);
+        }
+
+        /// <summary>Установленные наборы стикеров, по порядку.</summary>
+        public Task<StickerSet[]> GetStickerSetsAsync(CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().Stickers.GetSetsAsync(cancellation);
+        }
+
+        public Task<Sticker[]> GetStickersAsync(StickerSet set, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().Stickers.GetAsync(set, cancellation);
+        }
+
         /// <summary>Меняет текст своего сообщения или подпись. Оформление текста при этом пропадает.</summary>
         public Task EditMessageAsync(PeerId chat, int messageId, string text, CancellationToken cancellation = default(CancellationToken))
         {
@@ -340,7 +366,17 @@ namespace Golub.Client
         public async Task<OutgoingMessage> SendFileAsync(PeerId chat, Stream content, string name, string mimeType, bool isPhoto,
             string caption = "", int? replyTo = null, CancellationToken cancellation = default(CancellationToken))
         {
-            var message = await Current().SendFileAsync(chat, content, name, mimeType, isPhoto, caption, replyTo, cancellation).ConfigureAwait(false);
+            var message = await Current().SendFileAsync(chat, content, name, mimeType, isPhoto, null, caption, replyTo, cancellation).ConfigureAwait(false);
+            Flush();
+            return message;
+        }
+
+        /// <summary>Отправляет голосовое сообщение.</summary>
+        /// <param name="content">Запись в формате Ogg Opus.</param>
+        public async Task<OutgoingMessage> SendVoiceAsync(PeerId chat, Stream content, VoiceInfo voice, int? replyTo = null,
+            CancellationToken cancellation = default(CancellationToken))
+        {
+            var message = await Current().SendFileAsync(chat, content, "voice.ogg", "audio/ogg", false, voice, "", replyTo, cancellation).ConfigureAwait(false);
             Flush();
             return message;
         }
