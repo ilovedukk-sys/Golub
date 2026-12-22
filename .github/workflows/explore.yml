@@ -35,36 +35,22 @@ jobs:
           Get-ChildItem "$pf\MSBuild\Microsoft\GolubRegistry\*.reg" | ForEach-Object { reg.exe import $_.FullName 2>&1 | Out-Null }
           dotnet build src\Golub.Screens -c Release -nologo -v q | Out-Null
 
-          Set-Content D:\Tracer.cs @'
-          using System; using System.IO;
-          public class Tracer : AppDomainManager {
-            [ThreadStatic] static bool busy;
-            public override void InitializeNewDomain(AppDomainSetup s) {
-              AppDomain.CurrentDomain.FirstChanceException += (o, e) => {
-                if (busy || !(e.Exception is System.Collections.Generic.KeyNotFoundException)) return;
-                busy = true;
-                try { File.AppendAllText(@"D:\trace.txt", e.Exception.Message + "\r\n" + new System.Diagnostics.StackTrace(false) + "\r\n=====\r\n"); } finally { busy = false; }
-              };
-            }
+          $args14 = 'src\Golub.App\Golub.App.csproj', '/nologo', '/nr:false', '/p:Configuration=Release', '/p:Platform=ARM', '/p:VisualStudioVersion=14.0'
+          function Try-Build($name, $extra) {
+            Remove-Item src\Golub.App\obj, src\Golub.App\bin -Recurse -Force -ErrorAction SilentlyContinue
+            $out = & "$bin\MSBuild.exe" @args14 '/v:d' @extra 2>&1 | ForEach-Object { "$_" }
+            Report $name (@($out | Where-Object { $_ -match 'error|makepri\.exe|makeappx' } | ForEach-Object { $_.Trim() } | Select-Object -Unique -First 14) + (Get-ChildItem src\Golub.App -Recurse -Include *.appx, *.pri | ForEach-Object { "$($_.Name) $($_.Length) $([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($_.FullName)[0..7]))" }))
           }
-          '@
-          $rsa = New-Object Security.Cryptography.RSACryptoServiceProvider 1024
-          $blob = $rsa.ExportCspBlob($true); $blob[4] = 0; $blob[5] = 0x24 # AT_SIGNATURE
-          [IO.File]::WriteAllBytes('D:\key.snk', $blob)
-          Report 'Компиляция' (& C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe /nologo /target:library /keyfile:D:\key.snk /out:D:\Tracer.dll D:\Tracer.cs 2>&1)
-          powershell -NoProfile -Command "Add-Type -AssemblyName System.EnterpriseServices; (New-Object System.EnterpriseServices.Internal.Publish).GacInstall('D:\Tracer.dll')"
-          Report 'GAC' (Get-ChildItem C:\Windows\Microsoft.NET\assembly -Recurse -Filter Tracer.dll | ForEach-Object FullName)
-          $env:APPDOMAIN_MANAGER_ASM = [Reflection.AssemblyName]::GetAssemblyName('D:\Tracer.dll').FullName
-          $env:APPDOMAIN_MANAGER_TYPE = 'Tracer'
-          $out = & "$bin\MSBuild.exe" src\Golub.App\Golub.App.csproj /nologo /v:m /nr:false /p:Configuration=Release /p:Platform=ARM /p:VisualStudioVersion=14.0 2>&1
-          $env:APPDOMAIN_MANAGER_ASM = $env:APPDOMAIN_MANAGER_TYPE = $null
-          Report 'Вывод' ($out | ForEach-Object { "$_" } | Select-Object -Last 8)
-          $blocks = (Get-Content D:\trace.txt -Raw -ErrorAction SilentlyContinue) -split '====='
-          Report 'След' ($blocks | ForEach-Object { ($_.Trim() -split "`r?`n" | Select-Object -First 16) -join "`n"; '' })
-          Report 'Каких DLL нет' (@("$pf\Windows Kits\8.1\bin\x86\makepri.exe", "$pf\MSBuild\Microsoft\WindowsXaml\v14.0\8.1\Microsoft.Windows.UI.Xaml.81.Build.Tasks.dll") | ForEach-Object {
-            $bytes = [IO.File]::ReadAllBytes($_); $folder = Split-Path $_
-            $names = @([regex]::Matches([Text.Encoding]::ASCII.GetString($bytes), '[\w\-.]+\.dll', 'IgnoreCase')) + @([regex]::Matches([Text.Encoding]::Unicode.GetString($bytes), '[\w\-.]+\.dll', 'IgnoreCase')) | ForEach-Object { $_.Value.ToLower() } | Sort-Object -Unique
-            "$(Split-Path $_ -Leaf): " + (($names | ForEach-Object { $ok = (Test-Path "$folder\$_") -or (Test-Path "C:\Windows\SysWOW64\$_"); "$_$(if (-not $ok) { ' НЕТ' })" }) -join ', ')
-          })
-          Report 'mrm и genxbf' (Get-ChildItem C:\Windows\System32, C:\Windows\SysWOW64, "$pf\Windows Kits" -Recurse -Include mrm*.dll, genxbf.dll, makepri.exe -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FullName) $($_.VersionInfo.FileVersion)" })
-          Report 'Что получилось' (Get-ChildItem src\Golub.App\obj\ARM\Release -Recurse -File | ForEach-Object { "$($_.FullName.Substring($pwd.Path.Length + 1)) $($_.Length)" })
+          New-Item -ItemType Directory -Force "$pf\Microsoft Visual Studio 14.0\VC\bin" | Out-Null
+          Try-Build 'С папкой VC' @("/p:VCInstallDir=$pf\Microsoft Visual Studio 14.0\VC\\")
+          Try-Build 'Без служебного файла' @('/p:XamlSavedStateFilePath=')
+          $phone = "$pf\Windows Phone Kits\8.1\bin\x86"
+          Report 'Папка телефона' ((Get-ChildItem $phone).Name -join ', ')
+          Get-ChildItem $phone -Filter *.exe | Where-Object { $_.Name -match 'makepri|makeappx|mdil|ngen|cross' } | ForEach-Object {
+            $bytes = [IO.File]::ReadAllBytes($_.FullName)
+            $names = @([regex]::Matches([Text.Encoding]::ASCII.GetString($bytes), '[A-Za-z0-9_\-.]+\.dll', 'IgnoreCase')) + @([regex]::Matches([Text.Encoding]::Unicode.GetString($bytes), '[A-Za-z0-9_\-.]+\.dll', 'IgnoreCase')) | ForEach-Object { $_.Value.ToLower() } | Sort-Object -Unique
+            Report "DLL $($_.Name)" (($names | ForEach-Object { $ok = (Test-Path "$phone\$_") -or (Test-Path "C:\Windows\SysWOW64\$_"); "$_$(if (-not $ok) { ' НЕТ' })" }) -join ', ')
+          }
+          $ten = Get-ChildItem "$pf\Windows Kits\10\bin\*\x86\makepri.exe" | Sort-Object FullName | Select-Object -First 1
+          Report 'MakePRI из Windows 10' $ten.FullName
+          Try-Build 'С MakePRI из Windows 10' @('/p:XamlSavedStateFilePath=', "/p:MakePriExeFullPath=$($ten.FullName)")
