@@ -79,6 +79,25 @@ public class UpdateTests : TelegramFixture
     }
 
     [Fact]
+    public async Task Repeated_updates_are_not_taken_for_a_gap()
+    {
+        var client = await LogInAsync();
+        await Task.Delay(100, Token);
+        var before = Differences;
+        Telegram.HoldUpdates = true;
+        foreach (var chat in All)
+        {
+            Telegram.Receive(chat, "раз");
+            Telegram.Pin(chat, true);
+        }
+        Telegram.Release(count => Enumerable.Range(0, count).SelectMany(i => new[] { i, i }));
+        await Synced(client);
+        await Task.Delay(ClientTimings.Gap * 3, Token);
+        Assert.Equal(before, Differences);
+        Assert.Equal(4, Log.Count(e => e.StartsWith('+')));
+    }
+
+    [Fact]
     public async Task Lost_updates_are_requested_again()
     {
         var client = await LogInAsync();
@@ -100,6 +119,132 @@ public class UpdateTests : TelegramFixture
         await Synced(client);
         Assert.Empty(Errors);
     }
+
+    // Ответ сервера о пропущенном уже готов, и тут теряется ещё одно сообщение.
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task Loss_during_a_request_is_noticed(bool isChannel)
+    {
+        ClientTimings.Idle = TimeSpan.FromMinutes(10);
+        var client = await LogInAsync();
+        var chat = isChannel ? _channel : _anna;
+        void Lose(string text)
+        {
+            Telegram.LoseUpdate = () => true;
+            Telegram.Receive(chat, text);
+            Telegram.LoseUpdate = () => false;
+            Server.SendUpdate(isChannel ? new UpdateShort { Update = new UpdateChannelTooLong { ChannelId = chat.Id } } : new UpdatesTooLong());
+        }
+        var isLost = false;
+        Telegram.OnAnswer = answer =>
+        {
+            if (!isLost && answer is UpdatesDifference or UpdatesChannelDifference)
+            {
+                isLost = true;
+                Lose("второе");
+            }
+            return answer;
+        };
+        Server.Locked(() => Lose("первое"));
+        await Until(() => client.GetChat(chat).LastMessage is Message { MessageValue: "второе" });
+        await Synced(client);
+        Assert.True(isLost);
+        Assert.Empty(Errors);
+    }
+
+    [Fact]
+    public async Task Newer_snapshot_reveals_a_loss()
+    {
+        ClientTimings.Idle = TimeSpan.FromMinutes(10);
+        var client = await LogInAsync();
+        Telegram.LoseUpdate = () => true;
+        Telegram.Receive(_anna, "потеряно");
+        var vera = Telegram.AddUser(103, "Вера");
+        Telegram.Receive(vera, "привет");
+        Telegram.LoseUpdate = () => false;
+        var unread = 0;
+        client.Events.ChatChanged += _ => unread = Math.Max(unread, client.GetChat(vera)?.UnreadCount ?? 0);
+        // О самой потере никто не сообщает, но для незнакомого чата клиент запросит снимок.
+        Telegram.Pin(vera, true);
+        await Synced(client);
+        Assert.Equal(1, unread); // сообщение из снимка не посчитано ещё раз, когда пришло само
+        Assert.Empty(Errors);
+    }
+
+    [Fact]
+    public async Task Snapshot_reveals_a_lost_pin()
+    {
+        ClientTimings.Idle = TimeSpan.FromMinutes(10);
+        var client = await LogInAsync();
+        Telegram.LoseUpdate = () => true;
+        Telegram.Pin(_anna, true);
+        Telegram.Pin(_boris, true);
+        Telegram.LoseUpdate = () => false;
+        Telegram.Delete(_boris, 7); // клиент не видел это сообщение и запросит снимок чата
+        await Synced(client);
+        Assert.Empty(Errors);
+    }
+
+    #region Счётчики, когда сообщения видны раньше обновлений о них
+
+    [Fact]
+    public async Task Deleted_message_known_only_from_history_is_not_subtracted()
+    {
+        ClientTimings.Idle = TimeSpan.FromMinutes(10);
+        var client = await LogInAsync();
+        // Счётчикам из списка чатов клиент не доверяет: они без номера обновления. Нужен снимок одного чата.
+        Telegram.Delete(_anna, 2);
+        await Synced(client);
+        Telegram.LoseUpdate = () => true;
+        var deleted = Telegram.Receive(_anna, "раз");
+        Telegram.Receive(_anna, "два");
+        await client.GetHistoryAsync(_anna, 0, 2, Token);
+        Telegram.Delete(_anna, deleted.Id);
+        Telegram.LoseUpdate = () => false;
+        Server.SendUpdate(new UpdatesTooLong()); // удалённого сообщения в разнице нет, есть только само удаление
+        await Synced(client);
+    }
+
+    [Fact]
+    public async Task Deletion_of_a_known_message_needs_no_request()
+    {
+        var client = await LogInAsync();
+        foreach (var chat in All)
+        {
+            await client.GetHistoryAsync(chat, 0, 100, Token);
+            Telegram.Delete(chat, Telegram[chat].Messages.Keys.First()); // после этого счётчики точные
+            await Synced(client);
+        }
+        await Task.Delay(ClientTimings.Gap * 4, Token);
+        var before = Count(MessagesGetPeerDialogs.TLId);
+        foreach (var chat in All)
+            Telegram.Delete(chat, Telegram[chat].Messages.Keys.First());
+        await Synced(client);
+        await Task.Delay(ClientTimings.Gap * 4, Token);
+        Assert.Equal(before, Count(MessagesGetPeerDialogs.TLId));
+    }
+
+    [Fact]
+    public async Task Message_from_history_is_counted_when_its_update_comes()
+    {
+        ClientTimings.Gap = ClientTimings.Idle = TimeSpan.FromMinutes(10);
+        var client = await LogInAsync();
+        Telegram.ReadInbox(_boris, 10);
+        await Synced(client);
+        Telegram.HoldUpdates = true;
+        Telegram.Receive(_anna, "новое");
+        Telegram.Delete(_boris, 10);
+        Telegram.Receive(_boris, "новое");
+        await client.GetHistoryAsync(_anna, 0, 100, Token);
+        await client.GetHistoryAsync(_boris, 0, 100, Token);
+        client.MarkRead(_anna, 3);
+        Assert.Equal(2, client.GetChat(_anna).UnreadCount);
+        Telegram.Release(count => Enumerable.Range(0, count));
+        await Synced(client);
+        Assert.Equal(3, client.GetChat(_anna).UnreadCount);
+        Assert.Equal(1, client.GetChat(_boris).UnreadCount);
+    }
+
+    #endregion
 
     [Theory, InlineData(1), InlineData(2), InlineData(100)]
     public async Task Missed_while_closed_is_loaded_in_parts(int sliceSize)

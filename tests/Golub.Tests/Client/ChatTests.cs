@@ -115,6 +115,7 @@ public class ChatTests : TelegramFixture
         var chat = isChannel ? Telegram.AddChannel(301, "Супергруппа") : _anna;
         for (var i = 0; i < 130; i++)
             Telegram.Receive(chat, "текст " + i);
+        Telegram.HistoryPageSize = 30; // меньше, чем просит клиент
         var client = await LogInAsync();
         List<string> read = [];
         HistoryPage page;
@@ -156,6 +157,40 @@ public class ChatTests : TelegramFixture
         Assert.Equal((true, true), (page.IsComplete, page.HasStart));
         Assert.Equal(["первое", "второе"], Texts(page));
         Assert.Equal(1, Count(MessagesGetHistory.TLId));
+
+        // Кэш хранит 50 сообщений: когда их стало больше, начала переписки в нём уже нет.
+        for (var i = 0; i < 60; i++)
+            Telegram.Receive(_anna, "текст " + i);
+        await Synced(client);
+        page = client.GetCachedHistory(_anna, 100);
+        Assert.Equal((50, false, false), (page.Messages.Length, page.IsComplete, page.HasStart));
+    }
+
+    [Fact]
+    public async Task Outdated_cache_is_not_taken_for_the_latest_messages()
+    {
+        ClientTimings.MaxRetry = TimeSpan.FromMinutes(10);
+        var client = await LogInAsync();
+        await client.GetHistoryAsync(_anna, 0, 40, Token);
+        ClientTimings.Retry = TimeSpan.FromMinutes(10);
+        Telegram.Override = call => call.Method == UpdatesGetDifference.TLId ? new RpcErrorObject(400, "PERSISTENT_TIMESTAMP_INVALID") : null;
+        Telegram.LoseUpdate = () => true;
+        Telegram.Receive(_anna, "второе");
+        Server.SendUpdate(new UpdatesTooLong());
+        await Until(() => client.IsSyncing);
+        Assert.Equal(["первое", "второе"], Texts(await client.GetHistoryAsync(_anna, 0, 40, Token)));
+    }
+
+    [Fact]
+    public async Task Cache_of_another_login_is_erased()
+    {
+        Telegram.Receive(_anna, "второе");
+        var client = await LogInAsync();
+        await client.GetHistoryAsync(_anna, 0, 40, Token);
+        await client.CloseAsync();
+        Secrets = new MemoryStorage(); // ключи стёрты, а стереть кэш приложение не успело
+        client = await LogInAsync();
+        Assert.Equal(["второе"], Texts(client.GetCachedHistory(_anna, 40)));
     }
 
     [Fact]
@@ -276,6 +311,7 @@ public class ChatTests : TelegramFixture
         }
         await Synced(client);
         await Until(() => Log.Count(e => e.StartsWith("sent")) == 20);
+        Assert.Equal(20, Count(MessagesSendMessage.TLId));
         Assert.DoesNotContain(Log, e => e.StartsWith("sent") && e.EndsWith(' ')); // доставленное сообщение известно
         Assert.Empty(Errors);
     }
@@ -319,6 +355,24 @@ public class ChatTests : TelegramFixture
     }
 
     [Fact]
+    public async Task Message_delivered_during_a_too_long_gap_leaves_the_queue()
+    {
+        ClientTimings.Gap = ClientTimings.Idle = TimeSpan.FromMinutes(10);
+        var client = await LogInAsync();
+        Telegram.LoseUpdate = () => true;
+        for (var i = 0; i < 5; i++)
+            Telegram.Receive(_anna, "потеряно " + i);
+        var sent = client.SendMessage(_anna, "моё"); // отправлено, но обновление об этом ждёт потерянных
+        await Until(() => sent.SentId != 0);
+        Assert.Single(client.GetOutgoing(_anna));
+        Telegram.CommonBoxSize = 1; // пропущенного слишком много: сервер предложит начать заново
+        Server.SendUpdate(new UpdatesTooLong());
+        await Synced(client);
+        Assert.Empty(client.GetOutgoing(_anna));
+        Assert.Null(sent.Error);
+    }
+
+    [Fact]
     public async Task Refused_message_waits_for_the_user()
     {
         var client = await LogInAsync();
@@ -351,7 +405,7 @@ public class ChatTests : TelegramFixture
     public async Task Server_can_ask_to_wait()
     {
         var client = await LogInAsync();
-        var refusals = new ConcurrentQueue<RpcErrorObject>([new(420, "SLOWMODE_WAIT_2"), new(500, "INTERNAL"), new(500, "RANDOM_ID_DUPLICATE"), new(420, "FLOOD_WAIT_3")]);
+        var refusals = new ConcurrentQueue<RpcErrorObject>([new(420, "SLOWMODE_WAIT_2"), .. Enumerable.Repeat(new RpcErrorObject(500, "INTERNAL"), 5), new(500, "RANDOM_ID_DUPLICATE"), new(420, "FLOOD_WAIT_3")]);
         Telegram.Override = call => call.Method == MessagesSendMessage.TLId && refusals.TryDequeue(out var refusal) ? refusal : null;
         var message = client.SendMessage(_anna, "терпеливое");
         await Until(() => Texts(_anna).Contains("терпеливое"));

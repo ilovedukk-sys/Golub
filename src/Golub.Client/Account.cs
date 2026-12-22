@@ -90,6 +90,11 @@ namespace Golub.Client
             get { return _outgoing; }
         }
 
+        public bool IsSyncing
+        {
+            get { return !_sequencer.IsReady || _sequencer.IsFilling(PeerId.User(_peers.SelfId)); }
+        }
+
         /// <summary>Догружает пропущенное за время отсутствия и отправляет то, что не успело уйти.</summary>
         public void Start()
         {

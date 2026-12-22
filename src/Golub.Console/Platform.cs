@@ -1,6 +1,6 @@
-using System.Collections.Concurrent;
 using System.Net.Sockets;
 using System.Security.Cryptography;
+using Golub.Client;
 using Golub.MTProto;
 
 namespace Golub.ConsoleApp;
@@ -43,12 +43,36 @@ public sealed class TcpSocketFactory : ISocketFactory
     }
 }
 
-/// <summary>Ключи только в памяти: проверке связи хранить их незачем.</summary>
-sealed class MemoryStore : IDcStateStore
+/// <summary>Папка на диске. На Linux и macOS она доступна только владельцу, на Windows — так устроен AppData.</summary>
+public sealed class FileStorage : IStorage
 {
-    readonly ConcurrentDictionary<int, DcState> _states = [];
+    readonly string _folder;
 
-    public int MainDc { get; set; }
-    public DcState Load(int dcId) => _states.GetValueOrDefault(dcId);
-    public void Save(DcState state) => _states[state.DcId] = state;
+    public FileStorage(string folder)
+    {
+        _folder = folder;
+        Directory.CreateDirectory(folder);
+        // Папка могла появиться раньше и с другими правами, например вместе с вложенной.
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
+    string PathOf(string name) => Path.Combine(_folder, name);
+
+    public async Task<byte[]> ReadAsync(string name) => File.Exists(PathOf(name)) ? await File.ReadAllBytesAsync(PathOf(name)) : null;
+
+    public async Task ReplaceAsync(string name, byte[] data)
+    {
+        await WriteAsync(PathOf(name + ".new"), FileMode.Create, data);
+        File.Move(PathOf(name + ".new"), PathOf(name), overwrite: true);
+    }
+
+    public Task AppendAsync(string name, byte[] data) => WriteAsync(PathOf(name), FileMode.Append, data);
+
+    static async Task WriteAsync(string path, FileMode mode, byte[] data)
+    {
+        await using var file = new FileStream(path, mode, FileAccess.Write, FileShare.Read);
+        await file.WriteAsync(data);
+        file.Flush(flushToDisk: true);
+    }
 }

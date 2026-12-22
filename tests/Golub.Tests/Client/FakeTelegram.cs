@@ -48,6 +48,7 @@ sealed class FakeTelegram
 
     // Как сервер ведёт себя с обновлениями.
     public int SliceSize = 100;
+    public int HistoryPageSize = 100;
     public int CommonBoxSize = 1_000_000;
     public int ChannelBoxSize = 1_000_000;
     public Func<bool> LoseUpdate = () => false;
@@ -422,7 +423,10 @@ sealed class FakeTelegram
                 return Bool(true);
             case MessagesReadMessageContents.TLId:
                 var ids = MessagesReadMessageContents.ReadBody(call.Body).Id;
-                Quietly(() => ReadContents(_chats.Values.First(c => !c.Id.IsChannel && c.Messages.ContainsKey(ids[0])).Id, ids));
+                var mentioned = _chats.Values.FirstOrDefault(c => !c.Id.IsChannel && ids.Any(c.Messages.ContainsKey));
+                if (mentioned == null) // сообщения уже удалены, а клиент об этом ещё не знает
+                    return new MessagesAffectedMessages { Pts = _common.Pts };
+                Quietly(() => ReadContents(mentioned.Id, ids));
                 return new MessagesAffectedMessages { Pts = _common.Pts, PtsCount = ids.Length };
             case ChannelsReadMessageContents.TLId:
                 var contents = ChannelsReadMessageContents.ReadBody(call.Body);
@@ -517,7 +521,8 @@ sealed class FakeTelegram
     TLObject History(MessagesGetHistory request)
     {
         var chat = ChatOf(request.Peer);
-        var page = chat.Messages.Values.Reverse().Where(m => request.OffsetId == 0 || m.Id() < request.OffsetId).Take(request.Limit).ToArray();
+        var page = chat.Messages.Values.Reverse().Where(m => request.OffsetId == 0 || m.Id() < request.OffsetId)
+            .Take(Math.Min(request.Limit, HistoryPageSize)).ToArray();
         if (chat.Id.IsChannel)
             return new MessagesChannelMessages
             {
@@ -541,7 +546,7 @@ sealed class FakeTelegram
             chat.Box.Pts++;
             chat.Box.Log.Add(new(chat.Box.Pts, Numbered(chat, new UpdateNewMessage { Message = message }, 1)));
         }
-        var update = chat.Box.Log.Select(e => e.Update).First(u => ((u as UpdateNewMessage)?.Message ?? (u as UpdateNewChannelMessage)?.Message) == message);
+        var update = chat.Box.Log.Select(e => e.Update).First(u => ((u as UpdateNewMessage)?.Message ?? (u as UpdateNewChannelMessage)?.Message)?.Id() == message.Id());
         if (ShortForm && update is UpdateNewMessage n)
             return new UpdateShortSentMessage { Out = true, Id = message.Id(), Date = message.Date(), Pts = n.Pts, PtsCount = n.PtsCount };
         return Container([new UpdateMessageID { Id = message.Id(), RandomId = request.RandomId }, update]);

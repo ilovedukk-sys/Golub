@@ -26,6 +26,7 @@ namespace Golub.Client
         private ApiConnection _api;
         private Account _account;
         private LoginFlow _login;
+        private bool _isConnected;
         private bool _isClosed;
 
         private TelegramClient(object sync, TelegramOptions options, SecretStore secrets, Database database)
@@ -48,6 +49,22 @@ namespace Golub.Client
                 lock (_sync)
                     return _account != null;
             }
+        }
+
+        /// <summary>Связь с сервером есть.</summary>
+        public bool IsConnected
+        {
+            get
+            {
+                lock (_sync)
+                    return _isConnected;
+            }
+        }
+
+        /// <summary>Догружаются пропущенные обновления: чаты могут быть устаревшими.</summary>
+        public bool IsSyncing
+        {
+            get { return Read(account => account.IsSyncing); }
         }
 
         /// <summary>Вход в аккаунт. После выхода из него нужно взять новый объект.</summary>
@@ -267,7 +284,7 @@ namespace Golub.Client
             var login = new LoginFlow(connection, _options.Connection.ApiId, _options.ApiHash, _options.Connection.Crypto, _secrets, LogIn, _options.Timings);
             connection.Updates += updates => OnUpdates(connection, login, updates);
             connection.UpdatesLost += () => WithAccount(connection, account => account.OnUpdatesLost());
-            connection.ConnectionChanged += Events.RaiseConnection;
+            connection.ConnectionChanged += isConnected => OnConnection(connection, isConnected);
             connection.Disconnected += Events.RaiseFailed;
             connection.AuthKeyLost += dc =>
             {
@@ -276,6 +293,7 @@ namespace Golub.Client
             };
             _connection = connection;
             _login = login;
+            _isConnected = false;
         }
 
         private void StartAccount(UserBase self)
@@ -323,6 +341,17 @@ namespace Golub.Client
                 Events.RaiseLoggedOut(reason);
             }
             connection.Dispose();
+        }
+
+        private void OnConnection(MtpClient connection, bool isConnected)
+        {
+            lock (_sync)
+            {
+                if (connection != _connection)
+                    return;
+                _isConnected = isConnected;
+                Events.RaiseConnection(isConnected);
+            }
         }
 
         private void OnUpdates(MtpClient connection, LoginFlow login, UpdatesBase updates)

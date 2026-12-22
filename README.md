@@ -9,10 +9,11 @@
 |---|---|
 | `src/Golub.TL` | Чтение и запись данных Telegram. `Runtime` написан вручную, `Generated` создаётся из схемы |
 | `src/Golub.MTProto` | Протокол MTProto 2.0: шифрование, создание ключа, соединение, доставка запросов |
+| `src/Golub.Client` | Вход, список чатов, история, отправка, обновления, кэш на диске |
 | `src/Golub.TLGen` | Генератор: схема → классы C# 6 и таблица пропуска |
-| `src/Golub.Console` | Проверка связи с настоящими серверами |
+| `src/Golub.Console` | Консольный клиент: проверка ядра на настоящих серверах |
 | `schema` | Схема API из TDLib, служебная схема MTProto, список нужных методов и типов |
-| `tests/Golub.Tests` | Тесты и имитация сервера Telegram |
+| `tests/Golub.Tests` | Тесты, имитация сервера Telegram и аккаунта на нём |
 
 ## Сборка и тесты
 
@@ -22,27 +23,67 @@
 dotnet test --solution Golub.sln
 ```
 
-## Проверка на настоящих серверах
-
-Команда соединяется с каждым дата-центром, создаёт ключ и отправляет один зашифрованный запрос.
-Аккаунт и `api_id` не нужны.
+Среди тестов есть случайные: сообщения теряются, связь рвётся, приложение закрывается посреди записи,
+а в конце клиент должен увидеть то же, что хранит сервер. После правок в обновлениях и счётчиках
+прогоните их с другими начальными числами:
 
 ```bash
-dotnet run --project src/Golub.Console -- check --test
+for i in 100 200 300 400 500; do GOLUB_CHAOS=$i dotnet run --project tests/Golub.Tests -- -method "*Any_mix*" || break; done
 ```
 
-Без `--test` проверяются рабочие серверы.
+## Консольный клиент
 
-## Как вызвать метод API
+Сначала проверьте связь. Команда соединяется с каждым дата-центром, создаёт ключ и отправляет один
+зашифрованный запрос. Аккаунт и `api_id` не нужны.
+
+```bash
+dotnet run --project src/Golub.Console -- check
+```
+
+Затем войдите. При первом запуске клиент спросит `api_id` и `api_hash`: их выдаёт
+[my.telegram.org](https://my.telegram.org) в разделе API development tools.
+
+```bash
+dotnet run --project src/Golub.Console -- login --qr
+```
+
+Без `--qr` вход идёт по номеру телефона. Остальные команды:
+
+| Команда | Что делает |
+|---|---|
+| `chats [сколько]` | Список чатов |
+| `read <чат> [сколько]` | Последние сообщения. Прочитанными не отмечает |
+| `send <чат> <текст>` | Отправляет сообщение |
+| `live [чат]` | Показывает новое. С чатом — отмечает его прочитанным и позволяет писать в него |
+| `logout` | Выходит и стирает данные аккаунта |
+
+Чат — номер из списка, `@имя` или начало названия.
+
+Данные лежат вне репозитория: `~/.local/share/Golub` в Linux, `~/Library/Application Support/Golub`
+в macOS, `%LOCALAPPDATA%\Golub` в Windows. **Файл `keys` даёт полный доступ к аккаунту и на
+компьютере не зашифрован** — никому его не передавайте. Команда `logout` делает его бесполезным.
+
+С ключом `--test` команды работают с тестовыми серверами. Аккаунты там отдельные. Регистрировать
+новые аккаунты «Голубь» не умеет.
+
+## Как пользоваться ядром
 
 ```csharp
-var client = new MtpClient(new ClientOptions { ApiId = …, Sockets = …, Crypto = …, Store = …, … });
-var config = await client.CallAsync(new HelpGetConfig());
+var client = await TelegramClient.OpenAsync(new TelegramOptions { Connection = …, ApiHash = …, Cache = …, Secrets = … });
+client.Events.MessageAdded += (chat, message) => …;
+if (!client.IsLoggedIn)
+    await client.Login.SendCodeAsync("+7…"); // возвращает следующий шаг: код, пароль, готово
+foreach (var chat in client.GetChats()) …
+client.SendMessage(chat.Id, "Привет!");
 ```
 
-`MtpClient` сам соединяется, переподключается, переходит в нужный дата-центр и пережидает короткий
-`FLOOD_WAIT`. Без сети запрос ждёт её появления. Платформа даёт только сокет, SHA, случайные числа
-и хранилище ключей; пример для компьютера — `src/Golub.Console/Platform.cs`.
+- Методы, которые возвращают данные сразу, читают кэш. Без сети видно то, что загружено раньше.
+- Отправленное и прочитанное без связи хранится на диске и уходит, когда она появится.
+- События приходят из фонового потока по одному, в порядке изменений.
+- Метод, которого нет в `TelegramClient`, вызывается напрямую: `client.CallAsync(new HelpGetConfig())`.
+
+Платформа даёт только сокет, SHA, PBKDF2, случайные числа и две папки. Пример для компьютера —
+`src/Golub.Console/Platform.cs`.
 
 ## Как добавить метод или тип
 
@@ -60,7 +101,8 @@ tools/update-schema.sh && tools/generate.sh
 ```
 
 Затем запустите тесты. Эталоны `Fixtures/telethon.jsonl` обновляет `tools/telethon-fixtures.py`,
-а `Fixtures/telethon-crypto.jsonl` — `tools/telethon-crypto.py`.
+`telethon-crypto.jsonl` — `tools/telethon-crypto.py`, `telethon-srp.jsonl` — `tools/telethon-srp.py`,
+`python-qr.txt` — `tools/python-qr.py`.
 
 ## Как устроены неподдерживаемые объекты
 

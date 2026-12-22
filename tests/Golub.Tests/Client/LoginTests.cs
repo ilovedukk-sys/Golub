@@ -114,13 +114,14 @@ public class LoginTests : TelegramFixture
     {
         Telegram.HomeDc = homeDc;
         Telegram.Password = password;
+        ClientTimings.Second = TimeSpan.FromMinutes(1); // вход не должен ждать, пока код устареет
         var client = await OpenAsync();
         List<string> links = [];
         var scan = client.Login.ScanQrAsync(links.Add, Token);
         await Until(() => links.Count > 0);
         Server.Locked(() => Telegram.IsQrScanned = true);
         Server.SendUpdate(new UpdateShort { Update = new UpdateLoginToken() });
-        var step = await scan;
+        var step = await scan.WaitAsync(TimeSpan.FromSeconds(10), Token);
         Assert.Equal("tg://login?token=" + Telegram.QrTokens[0], links[0]);
         if (password != null)
         {

@@ -316,11 +316,17 @@ namespace Golub.Client
 
         private void DeleteMessages(int[] ids)
         {
-            foreach (var group in ids.GroupBy(id => _history.ChatOf(id)).Where(g => !g.Key.IsEmpty))
-                DeleteMessages(group.Key, group.ToArray());
-            foreach (var id in ids.Where(id => _history.ChatOf(id).IsEmpty))
-                foreach (var chat in _dialogs.WithUnseen(id))
+            foreach (var group in ids.GroupBy(id => _history.ChatOf(id)).ToList())
+            {
+                if (!group.Key.IsEmpty)
+                {
+                    DeleteMessages(group.Key, group.ToArray());
+                    continue;
+                }
+                // Сообщений нет в кэше: чей счётчик изменился, знает только сервер.
+                foreach (var chat in group.SelectMany(id => _dialogs.WithUnseen(id)))
                     DialogNeeded?.Invoke(chat);
+            }
             // Отправленное сообщение могли удалить с другого устройства раньше, чем мы о нём узнали.
             foreach (var sent in ids.Select(id => _outgoing.FindSent(id)).Where(m => m != null).ToList())
                 RemoveOutgoing(sent, null);
