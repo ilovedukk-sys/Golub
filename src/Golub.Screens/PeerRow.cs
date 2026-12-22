@@ -68,6 +68,12 @@ namespace Golub.Screens
                 Photo = photo;
         }
 
+        /// <param name="chat">null — переписки с этим собеседником ещё нет.</param>
+        internal static bool IsMuted(ChatItem chat)
+        {
+            return chat?.MuteUntil > (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
+        }
+
         internal static RemoteFile PhotoOf(TelegramClient client, PeerId id, bool isBig)
         {
             return id.IsUser ? RemoteFile.PhotoOf(client.GetUser(id.Id), isBig) : RemoteFile.PhotoOf(client.GetGroup(id), isBig);

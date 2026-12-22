@@ -15,8 +15,6 @@ namespace Golub.Screens
         private string _preview;
         private string _time;
         private string _unread;
-        private bool _isMuted;
-        private bool _isPinned;
 
         internal ChatRow(PeerId id) : base(id)
         {
@@ -28,6 +26,7 @@ namespace Golub.Screens
             internal set { Set(ref _preview, value); }
         }
 
+        /// <summary>Когда пришло последнее сообщение, а перед этим — значки «без звука» и «закреплён».</summary>
         public string Time
         {
             get { return _time; }
@@ -39,18 +38,6 @@ namespace Golub.Screens
         {
             get { return _unread; }
             internal set { Set(ref _unread, value); }
-        }
-
-        public bool IsMuted
-        {
-            get { return _isMuted; }
-            internal set { Set(ref _isMuted, value); }
-        }
-
-        public bool IsPinned
-        {
-            get { return _isPinned; }
-            internal set { Set(ref _isPinned, value); }
         }
     }
 
@@ -158,10 +145,8 @@ namespace Golub.Screens
         {
             row.Show(_client);
             row.Preview = Preview(chat);
-            row.Time = Texts.Moment(chat.Date, DateTime.Now);
+            row.Time = (PeerRow.IsMuted(chat) ? "🔇 " : "") + (chat.IsPinned ? "📌 " : "") + Texts.Moment(chat.Date, DateTime.Now);
             row.Unread = chat.UnreadCount > 0 ? chat.UnreadCount.ToString() : chat.IsMarkedUnread ? "•" : "";
-            row.IsPinned = chat.IsPinned;
-            row.IsMuted = chat.MuteUntil > (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
         }
 
         private string Preview(ChatItem chat)

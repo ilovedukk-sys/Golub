@@ -242,6 +242,11 @@ public class ScreenTests : TelegramFixture
         await _ui.Run(() => profile.SetMutedAsync(true));
         Assert.True(profile.IsMuted);
         await Until(() => client.GetChat(anna).MuteUntil == int.MaxValue);
+        Telegram.Pin(anna, true);
+        var list = _ui.Run(() => new ChatListScreen(client, false, TimeSpan.FromMilliseconds(10)));
+        await Until(() => _ui.Run(() => list.Rows[0].Time.StartsWith("🔇 📌 ")));
+        Assert.DoesNotContain(" ", list.Rows[1].Time);
+        _ui.Run(list.Dispose);
         await _ui.Run(() => profile.SetMutedAsync(false));
         Assert.Equal(0, client.GetChat(anna).MuteUntil);
         Telegram.Override = call => call.Method == AccountUpdateNotifySettings.TLId ? new RpcErrorObject(400, "PEER_ID_INVALID") : null;

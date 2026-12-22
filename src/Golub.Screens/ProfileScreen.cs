@@ -109,7 +109,7 @@ namespace Golub.Screens
         {
             Header.Show(_client);
             Status = Texts.Status(_client, Id, DateTime.UtcNow) ?? _members;
-            IsMuted = _client.GetChat(Id)?.MuteUntil > (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
+            IsMuted = PeerRow.IsMuted(_client.GetChat(Id));
         }
 
         private async void Load()
