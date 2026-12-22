@@ -15,6 +15,21 @@ if ($LASTEXITCODE -ne 0) { throw 'Ядро не собралось' }
 
 # Журнал нужен и в файле: на GitHub из него берётся текст ошибок.
 New-Item -ItemType Directory -Force "$root\out\phone" | Out-Null
+
+# Имён цветов и стилей темы компилятор не проверяет: с неизвестным именем приложение упало бы уже на телефоне.
+$design = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Phone Kits\8.1" -Recurse -Include themeresources.xaml, generic.xaml
+if (-not $design) { throw 'Нет файлов темы Windows Phone 8.1' }
+$known = $design | Select-String -Pattern 'x:Key="([^"]+)"' -AllMatches | ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+$used = Get-ChildItem "$root\src\Golub.App" -Recurse -Include *.xaml, *.cs | Select-String -Pattern '\{ThemeResource (\w+)\}|Theme\("(\w+)"\)' -AllMatches |
+    ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value + $_.Groups[2].Value } | Sort-Object -Unique
+$unknown = $used | Where-Object { $_ -cnotin $known }
+if ($unknown) {
+    $message = "error THEME1: в теме нет имён: $($unknown -join ', '). Есть: $(($known | Where-Object { $_ -match '^Phone.*Brush$' }) -join ', ')"
+    Set-Content "$root\out\phone\build.log" $message -Encoding UTF8
+    throw $message
+}
+"Имена темы проверены: $(@($used).Count) из $(@($known).Count)"
+
 & $msbuild "$root\src\Golub.App\Golub.App.csproj" /nologo /v:m "/flp:LogFile=$root\out\phone\build.log;Verbosity=normal;Encoding=UTF-8" `
     /p:Configuration=$Configuration /p:Platform=ARM /p:VisualStudioVersion=14.0 /p:BuildNumber=$BuildNumber `
     "/p:AppxPackageDir=$root\out\phone\package\\" /p:GenerateAppxPackageOnBuild=true 2>&1 | Tee-Object "$root\out\phone\console.log"
