@@ -521,6 +521,69 @@ public class SessionTests : ClientFixture
     }
 
     [Fact]
+    public async Task Paused_client_reconnects_at_once()
+    {
+        Timings.MinReconnectDelay = Timings.MaxReconnectDelay = TimeSpan.FromMinutes(1); // обычной попытки тест не дождётся
+        var client = NewClient();
+        await Call(client, 1);
+        client.Pause();
+        await Until(() => Server.ConnectionsTo(2) == 0);
+        var call = Call(client, 2);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.False(call.IsCompleted);
+        client.Reconnect();
+        await call;
+
+        // Сеть пропала, следующая попытка не скоро, но телефон сообщил, что сеть появилась.
+        Server.RefuseConnections = 1;
+        Server.DropConnections();
+        await Until(() => Server.Locked(() => Server.RefuseConnections) == 0 || !Errors.IsEmpty);
+        client.Reconnect();
+        await Until(() => Server.Locked(() => Server.RefuseConnections) == 0);
+        client.Reconnect();
+        await Call(client, 3);
+
+        // Живое соединение тоже меняется: старая сеть могла исчезнуть без предупреждения.
+        var connections = Server.ConnectionCount;
+        client.Reconnect();
+        await Call(client, 4);
+        await Until(() => Server.ConnectionCount == connections + 1);
+        AssertExecutedOnce(1, 2, 3, 4);
+    }
+
+    [Fact]
+    public async Task Paused_client_does_not_open_new_connections()
+    {
+        var client = NewClient();
+        client.Pause();
+        var call = Call(client, 1);
+        var file = client.CallFileAsync(2, new MessagesDeleteMessages { Id = [2] }, TestContext.Current.CancellationToken);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.Equal(0, Server.ConnectionCount);
+        client.Reconnect();
+        await call;
+        await file;
+        AssertExecutedOnce(1, 2);
+
+        // Приостановили посреди соединения: установленное сразу закрывается, и ошибкой это не считается.
+        client.Pause();
+        await Until(() => Server.ConnectionsTo(2) == 0);
+        Errors.Clear();
+        var reachable = new TaskCompletionSource();
+        Server.Reachable = reachable.Task;
+        client.Reconnect();
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        client.Pause();
+        reachable.SetResult();
+        await Until(() => Server.ConnectionCount > 2 && Server.ConnectionsTo(2) == 0);
+        Assert.Empty(Errors);
+
+        client.Pause();
+        client.Dispose();
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => Call(client, 3));
+    }
+
+    [Fact]
     public async Task Disposing_ends_waiting_calls()
     {
         var client = NewClient();

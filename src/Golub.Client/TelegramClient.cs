@@ -29,6 +29,7 @@ namespace Golub.Client
         private Account _account;
         private LoginFlow _login;
         private bool _isConnected;
+        private bool _isSuspended;
         private bool _isClosed;
 
         private TelegramClient(object sync, TelegramOptions options, SecretStore secrets, Database database)
@@ -108,7 +109,7 @@ namespace Golub.Client
             var client = new TelegramClient(sync, options, secrets, database);
             lock (sync)
             {
-                client.Connect();
+                client.OpenConnection();
                 if (secrets.SelfId != 0)
                     client.StartAccount(null);
             }
@@ -316,6 +317,52 @@ namespace Golub.Client
             await _database.FlushAsync().ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Соединяется заранее, не дожидаясь первого запроса: создание ключа на телефоне занимает заметное время.
+        /// Нужно только до входа, потом клиент соединяется сам.
+        /// </summary>
+        public async void Connect()
+        {
+            MtpClient connection;
+            lock (_sync)
+                connection = _connection;
+            try
+            {
+                connection.UpdateAddresses(await connection.CallAsync(new HelpGetConfig()).ConfigureAwait(false));
+            }
+            catch (Exception e)
+            {
+                if (!(e is ObjectDisposedException))
+                    Events.RaiseFailed(e);
+            }
+        }
+
+        /// <summary>
+        /// Приложение уходит в фон: закрывает соединения и записывает изменения. Продолжает работу <see cref="Resume"/>.
+        /// </summary>
+        public Task SuspendAsync()
+        {
+            lock (_sync)
+            {
+                _isSuspended = true;
+                _connection.Pause();
+            }
+            return FlushAsync();
+        }
+
+        /// <summary>Приложение вернулось из фона или телефон сменил сеть: соединяется сразу и догружает пропущенное.</summary>
+        public void Resume()
+        {
+            lock (_sync)
+            {
+                if (_isClosed)
+                    return;
+                _isSuspended = false;
+                _connection.Reconnect();
+                _account?.OnUpdatesLost();
+            }
+        }
+
         /// <summary>Закрывает соединения и записывает всё на диск. После этого объектом пользоваться нельзя.</summary>
         public Task CloseAsync()
         {
@@ -332,7 +379,7 @@ namespace Golub.Client
 
         #region Соединение и аккаунт
 
-        private void Connect()
+        private void OpenConnection()
         {
             var connection = new MtpClient(_options.Connection);
             var login = new LoginFlow(connection, _options.Connection.ApiId, _options.ApiHash, _options.Connection.Crypto, _secrets, LogIn, _options.Timings);
@@ -348,6 +395,8 @@ namespace Golub.Client
             _connection = connection;
             _login = login;
             _isConnected = false;
+            if (_isSuspended)
+                connection.Pause();
         }
 
         private void StartAccount(UserBase self)
@@ -392,7 +441,7 @@ namespace Golub.Client
                 connection = _connection;
                 _database.Clear();
                 _secrets.LogOut(futureToken);
-                Connect();
+                OpenConnection();
                 Events.RaiseLoggedOut(reason);
             }
             connection.Dispose();

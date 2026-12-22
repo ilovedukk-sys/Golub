@@ -134,10 +134,11 @@ sealed class FakeServer : ISocketFactory, IDisposable
     /// <summary>Сколько соединений с этим дата-центром открыто.</summary>
     public int ConnectionsTo(int dc) => Locked(() => _connections.Count(c => c.Dc == dc && !c.IsClosed));
 
-    public void SendUpdate(TLObject update) => Locked(() =>
+    /// <param name="except">Сессия, которой это обновление не нужно.</param>
+    public void SendUpdate(TLObject update, long except = 0) => Locked(() =>
     {
         // Соединение, по которому идут одни файлы, обновлений не получает.
-        foreach (var session in _sessions.Values.Where(s => !s.HasOnlyFiles))
+        foreach (var session in _sessions.Values.Where(s => !s.HasOnlyFiles && s.Id != except))
             session.Send(update.ToBytes(), isContent: true);
     });
 
@@ -237,6 +238,10 @@ sealed class FakeServer : ISocketFactory, IDisposable
         int _dhAttempt;
 
         public int Dc => dc;
+
+        /// <summary>Чем больше, тем позже установлено.</summary>
+        public int Number { get; } = server.ConnectionCount;
+
         public bool IsClosed { get; private set; }
         long _expectedRetryId;
 
@@ -450,7 +455,8 @@ sealed class FakeServer : ISocketFactory, IDisposable
             var id = (dc, keyId, sessionId);
             if (!server._sessions.TryGetValue(id, out var session))
                 session = new Session(server, dc, key, sessionId);
-            session.Attach(this);
+            // Клиент закрыл это соединение и открыл другое, но последние данные ещё были в пути.
+            var isLate = !session.Attach(this);
             if (salt != server.Salt)
             {
                 session.Send(new BadServerSalt { BadMsgId = msgId, BadMsgSeqno = seqNo, ErrorCode = 48, NewServerSalt = server.Salt }.ToBytes(), false);
@@ -477,7 +483,7 @@ sealed class FakeServer : ISocketFactory, IDisposable
                 session.Send(new BadMsgNotification { BadMsgId = messages[^1].Id, BadMsgSeqno = messages[^1].SeqNo, ErrorCode = 20 }.ToBytes(), false);
                 messages.RemoveAt(messages.Count - 1);
             }
-            session.Receive(messages, isContainer ? (msgId, seqNo) : null);
+            session.Receive(messages, isContainer ? (msgId, seqNo) : null, isLate);
         }
 
         List<ClientMessage> ReadContainer(long msgId, int seqNo, byte[] body)
@@ -506,20 +512,26 @@ sealed class FakeServer : ISocketFactory, IDisposable
         InitConnectionInfo _init;
         bool _hasFiles, _hasOther;
 
+        public long Id => id;
+
         public bool HasOnlyFiles => _hasFiles && !_hasOther;
 
         /// <summary>Сообщения, доставку которых клиент ещё не подтвердил.</summary>
         public SortedDictionary<long, (int SeqNo, byte[] Body)> Unacknowledged { get; } = [];
 
-        public void Attach(Connection connection)
+        /// <returns>false, если клиент уже перешёл на более новое соединение.</returns>
+        public bool Attach(Connection connection)
         {
             if (_connection == connection)
-                return;
+                return true;
+            if (_connection?.Number > connection.Number)
+                return false;
             var isFirst = _connection == null;
             _connection = connection;
             if (!isFirst && !server.HoldAnswers)
                 foreach (var (msgId, m) in Unacknowledged)
                     Encrypt(msgId, m.SeqNo, m.Body);
+            return true;
         }
 
         public void Send(byte[] body, bool isContent, bool isAnswer = false)
@@ -550,7 +562,18 @@ sealed class FakeServer : ISocketFactory, IDisposable
             _connection.SendPacket(server.OnSend(Reference.EncryptFromServer(key, data)));
         }
 
-        public void Receive(List<ClientMessage> messages, (long Id, int SeqNo)? container)
+        public void Receive(List<ClientMessage> messages, (long Id, int SeqNo)? container, bool isLate)
+        {
+            // Порядок номеров обязателен только внутри одного соединения.
+            var (lastId, seqNo) = (_lastClientId, _clientSeqNo);
+            if (isLate)
+                (_lastClientId, _clientSeqNo) = (0, 0);
+            ReceiveInOrder(messages, container);
+            if (isLate)
+                (_lastClientId, _clientSeqNo) = (lastId, seqNo);
+        }
+
+        void ReceiveInOrder(List<ClientMessage> messages, (long Id, int SeqNo)? container)
         {
             foreach (var m in messages)
             {

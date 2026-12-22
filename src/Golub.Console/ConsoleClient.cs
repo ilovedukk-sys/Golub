@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Golub.Client;
 using Golub.MTProto;
+using Golub.Screens;
 using Golub.TL.Api;
 
 namespace Golub.ConsoleApp;
@@ -274,21 +275,10 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
         return answer == null ? throw new EndOfInputException() : isSecret ? answer : answer.Trim();
     }
 
-    string Explain(RpcException e) => e.Type switch
-    {
-        "FLOOD_WAIT" or "FLOOD_PREMIUM_WAIT" => $"Слишком много попыток. Сервер просит подождать {TimeSpan.FromSeconds(e.Parameter)}.",
-        "API_ID_INVALID" or "API_ID_PUBLISHED_FLOOD" when BuiltInKey != null =>
-            $"Сервер не принимает ключи, вшитые при сборке ({e.Error}). Проверьте TELEGRAM_API_ID и TELEGRAM_API_HASH и соберите программу заново.",
-        "API_ID_INVALID" or "API_ID_PUBLISHED_FLOOD" => $"Сервер не принимает api_id или api_hash ({e.Error}). Проверьте их, удалите файл {ApiKeyFile} и войдите снова.",
-        "PHONE_NUMBER_INVALID" => "Такого номера не бывает. Введите его с кодом страны.",
-        "PHONE_NUMBER_BANNED" => "Этот номер заблокирован в Telegram.",
-        "PHONE_CODE_INVALID" => "Неверный код.",
-        "PHONE_CODE_EXPIRED" => "Код устарел. Начните вход сначала.",
-        "PASSWORD_HASH_INVALID" => "Неверный пароль.",
-        "USERNAME_NOT_OCCUPIED" or "USERNAME_INVALID" => "Такого имени пользователя нет.",
-        "CHAT_WRITE_FORBIDDEN" => "Писать в этот чат нельзя.",
-        _ => "Ошибка сервера: " + e.Error,
-    };
+    // Без вшитых ключей их можно исправить на месте.
+    string Explain(RpcException e) => BuiltInKey == null && e.Type is "API_ID_INVALID" or "API_ID_PUBLISHED_FLOOD"
+        ? $"Сервер не принимает api_id или api_hash ({e.Error}). Проверьте их, удалите файл {ApiKeyFile} и войдите снова."
+        : Texts.Explain(e);
 
     #endregion
 
@@ -311,7 +301,7 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
                     _output.WriteLine("Ключ аккаунта хранится в папке " + home + ". Никому её не передавайте.");
                     return 0;
                 case CodeStep code:
-                    _output.WriteLine(Describe(code));
+                    _output.WriteLine(Texts.Describe(code));
                     _output.WriteLine((code.Next == null ? "" : "Пустая строка — прислать код другим способом. ") + "0 — изменить номер.");
                     step = await RetryAsync(async () =>
                     {
@@ -366,24 +356,6 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
                 _output.WriteLine(Explain(e));
             }
         }
-    }
-
-    static string Describe(CodeStep code)
-    {
-        var length = code.Length == 0 ? "" : $", цифр: {code.Length}";
-        return code.Kind switch
-        {
-            CodeKind.App => "Код отправлен в Telegram на другом устройстве" + length,
-            CodeKind.Sms => "Код отправлен в SMS" + length,
-            CodeKind.Call => "Код продиктуют по телефону" + length,
-            CodeKind.FlashCall => $"Сейчас позвонят. Код — весь номер звонящего, он выглядит так: {code.Hint}",
-            CodeKind.MissedCall => $"Сейчас позвонят с номера {code.Hint}… Код — его последние цифры{length}",
-            CodeKind.Email => $"Код отправлен на почту {code.Hint}{length}",
-            CodeKind.Fragment => $"Код показан на {code.Hint}",
-            CodeKind.SmsWord => $"Код — слово из SMS, начинается с «{code.Hint}»",
-            CodeKind.SmsPhrase => $"Код — фраза из SMS, начинается с «{code.Hint}»",
-            _ => "Сервер выбрал способ, доступный только официальным приложениям. Запросите код другим способом",
-        };
     }
 
     void ShowQr(string link)
@@ -695,21 +667,12 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
 
     static string Text(MessageBase message)
     {
-        if (message is MessageService service)
-            return $"[{service.Action.GetType().Name.Replace("MessageAction", "")}]";
-        if (message is not Message ordinary)
-            return "[пустое]";
-        var media = ordinary.Media switch
-        {
-            null or MessageMediaEmpty or MessageMediaWebPage => "",
-            MessageMediaPhoto => $"[фото №{message.Id()}] ",
-            MessageMediaDocument when RemoteFile.Of(message) is { } file => $"[файл {(file.Name == null ? "" : $"«{file.Name}», ")}{SizeText(file.Size)}, №{message.Id()}] ",
-            MessageMediaGeo or MessageMediaGeoLive or MessageMediaVenue => "[место] ",
-            MessageMediaContact => "[контакт] ",
-            MessageMediaPoll => "[опрос] ",
-            _ => "[не поддерживается] ",
-        };
-        return media + ordinary.MessageValue;
+        var text = Texts.Describe(message);
+        if (RemoteFile.Of(message) is not { } file || message is Message { Media: MessageMediaWebPage })
+            return text;
+        // По номеру файл можно скачать командой save.
+        var caption = ((Message)message).MessageValue;
+        return $"[{(file.Name == null ? text.Split(',')[0] : $"файл «{file.Name}»")}, {SizeText(file.Size)}, №{message.Id()}] {caption}";
     }
 
     static string SizeText(long size) => size switch

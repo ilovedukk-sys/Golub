@@ -10,6 +10,8 @@
 | `src/Golub.TL` | Чтение и запись данных Telegram. `Runtime` написан вручную, `Generated` создаётся из схемы |
 | `src/Golub.MTProto` | Протокол MTProto 2.0: шифрование, создание ключа, соединение, доставка запросов |
 | `src/Golub.Client` | Вход, список чатов, история, отправка, файлы, обновления, кэш на диске |
+| `src/Golub.Screens` | Содержимое экранов приложения без привязки к телефону |
+| `src/Golub.App` | Приложение для Windows Phone 8.1: разметка и всё, что зависит от телефона |
 | `src/Golub.TLGen` | Генератор: схема → классы C# 6 и таблица пропуска |
 | `src/Golub.Console` | Консольный клиент: проверка ядра на настоящих серверах |
 | `schema` | Схема API из TDLib, служебная схема MTProto, список нужных методов и типов |
@@ -30,6 +32,41 @@ dotnet test --solution Golub.sln
 ```bash
 for i in 100 200 300 400 500; do GOLUB_CHAOS=$i dotnet run --project tests/Golub.Tests -- -method "*Any_mix*" || break; done
 ```
+
+## Приложение для телефона
+
+Его собирает GitHub Actions: «Приложение для телефона» → последний запуск → файл `golub-phone`, внутри `Golub.appx`.
+Секреты `TELEGRAM_API_ID` и `TELEGRAM_API_HASH` нужны те же, что и для консольного клиента.
+
+**Разблокировка.** Windows Phone 8.1 ставит свои приложения только после разблокировки, а сервер Microsoft, который
+её выдавал, закрыт. Для многих моделей Lumia есть обходной путь, для других телефонов его нет:
+
+1. Обновите телефон до последней версии системы: после разблокировки обновить его не получится.
+2. Сделайте резервную копию. Это вмешательство в систему, и при ошибке телефон может перестать включаться.
+3. Разблокируйте загрузчик программой [WPInternals](https://github.com/ReneLergner/WPinternals) по
+   [руководству](https://allaboutwindowsphone.com/features/item/24245_Aguideforunlockingthebootloade.php); там же список моделей.
+4. Включите установку приложений программой [Xapload Unlocker](https://github.com/fadilfadz01/XaploadUnlocker-Cpp).
+
+Мы этот путь на телефоне ещё не проверяли.
+
+**Установка.** Нужна программа Application Deployment из инструментов Windows Phone 8.1. Их ставит скрипт
+`tools/phone/install.ps1` (см. ниже), программа окажется в папке
+`C:\Program Files (x86)\Microsoft SDKs\Windows Phone\v8.1\Tools\AppDeploy`. Подключите телефон кабелем, разблокируйте
+экран и поставьте `Golub.appx`. Новая сборка ставится поверх прежней, вход и переписка остаются.
+
+**Сборка у себя.** Нужны Windows, .NET SDK 10 и инструменты Windows Phone 8.1. Инструменты ставит от имени администратора
+первая команда (загрузка 7 ГБ), приложение собирает вторая:
+
+```bash
+powershell -ExecutionPolicy Bypass -File tools/phone/install.ps1
+```
+
+```bash
+powershell -ExecutionPolicy Bypass -File tools/phone/build.ps1
+```
+
+Проект открывается и в Visual Studio 2015: `src/Golub.App/Golub.App.csproj`. Ключи приложения берутся из переменных
+окружения `TELEGRAM_API_ID` и `TELEGRAM_API_HASH` или из файла `secrets.local.props` в корне репозитория.
 
 ## Консольный клиент
 

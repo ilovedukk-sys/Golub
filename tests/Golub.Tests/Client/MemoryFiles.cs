@@ -3,7 +3,10 @@ using Golub.Client;
 
 namespace Golub.Tests;
 
-/// <summary>Папка для файлов в памяти. Как и Windows, не даёт удалить или заменить открытый файл.</summary>
+/// <summary>
+/// Папка для файлов в памяти. Как и на телефоне, открытый файл нельзя удалить или заменить, а открытый для записи —
+/// открыть ещё раз.
+/// </summary>
 sealed class MemoryFiles : IFileStorage
 {
     readonly ConcurrentDictionary<string, Content> _files = [];
@@ -25,7 +28,22 @@ sealed class MemoryFiles : IFileStorage
 
     public Task<Stream> OpenAsync(string name)
     {
-        return Task.FromResult<Stream>(new FileView(this, _files.GetOrAdd(name, _ => new Content([]))));
+        var file = _files.GetOrAdd(name, _ => new Content([]));
+        if (Interlocked.CompareExchange(ref file.Users, 1000, 0) != 0)
+            throw new IOException("Файл занят: " + name);
+        return Task.FromResult<Stream>(new FileView(this, file, 1000));
+    }
+
+    public Task<Stream> OpenReadAsync(string name)
+    {
+        if (!_files.TryGetValue(name, out var file))
+            return Task.FromResult<Stream>(null);
+        if (Interlocked.Increment(ref file.Users) > 1000)
+        {
+            Interlocked.Decrement(ref file.Users);
+            throw new IOException("Файл пишут: " + name);
+        }
+        return Task.FromResult<Stream>(new FileView(this, file, 1));
     }
 
     public Task MoveAsync(string name, string newName)
@@ -50,7 +68,7 @@ sealed class MemoryFiles : IFileStorage
     sealed class Content
     {
         public readonly MemoryStream Stream = new();
-        public int Users;
+        public int Users; // сколько читают; 1000 — кто-то пишет
 
         public Content(byte[] data) => Stream.Write(data);
 
@@ -65,18 +83,19 @@ sealed class MemoryFiles : IFileStorage
     {
         readonly MemoryFiles _storage;
         readonly Content _file;
+        readonly int _weight;
         bool _isClosed;
 
-        public FileView(MemoryFiles storage, Content file)
+        public FileView(MemoryFiles storage, Content file, int weight)
         {
             _storage = storage;
             _file = file;
-            Interlocked.Increment(ref file.Users);
+            _weight = weight;
         }
 
         public override bool CanRead => true;
         public override bool CanSeek => true;
-        public override bool CanWrite => true;
+        public override bool CanWrite => _weight > 1;
         public override long Position { get; set; }
 
         public override long Length
@@ -133,7 +152,7 @@ sealed class MemoryFiles : IFileStorage
         protected override void Dispose(bool disposing)
         {
             if (!_isClosed)
-                Interlocked.Decrement(ref _file.Users);
+                Interlocked.Add(ref _file.Users, -_weight);
             _isClosed = true;
             base.Dispose(disposing);
         }

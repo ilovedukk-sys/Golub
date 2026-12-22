@@ -120,6 +120,31 @@ public class UpdateTests : TelegramFixture
         Assert.Empty(Errors);
     }
 
+    [Fact]
+    public async Task Return_from_the_background_brings_everything_missed()
+    {
+        ClientTimings.Idle = TimeSpan.FromMinutes(10);
+        Timings.MinReconnectDelay = Timings.MaxReconnectDelay = TimeSpan.FromMinutes(1);
+        var client = await LogInAsync();
+        await client.SuspendAsync();
+        Telegram.LoseUpdate = () => true; // долгое отсутствие: сервер обновления не хранил
+        foreach (var chat in All)
+            Telegram.Receive(chat, "пока вас не было");
+        Telegram.LoseUpdate = () => false;
+        var mine = client.SendMessage(_anna, "написано без связи");
+        await Task.Delay(100, Token);
+        Assert.False(client.IsConnected);
+        Assert.Contains(mine, client.GetOutgoing(_anna));
+
+        client.Resume();
+        await Until(() => client.GetOutgoing(_anna).Count == 0);
+        await Synced(client);
+        client.Resume(); // лишний вызов не мешает
+        await Synced(client);
+        await client.CloseAsync();
+        client.Resume();
+    }
+
     // Ответ сервера о пропущенном уже готов, и тут теряется ещё одно сообщение.
     [Theory, InlineData(false), InlineData(true)]
     public async Task Loss_during_a_request_is_noticed(bool isChannel)
@@ -621,6 +646,7 @@ public class UpdateTests : TelegramFixture
             }
             Telegram.LoseUpdate = () => false;
             Telegram.Release(count => Enumerable.Range(0, count));
+            client.Resume();
             Server.SendUpdate(new UpdatesTooLong());
             await Until(() => All.All(chat => client.GetOutgoing(chat).Count == 0));
             await Synced(client);
@@ -644,7 +670,7 @@ public class UpdateTests : TelegramFixture
         var fake = Telegram[chat];
         var ids = Server.Locked(() => fake.Messages.Keys.ToArray());
         var some = ids.Length == 0 ? 0 : ids[Math.Max(0, ids.Length - 1 - random.Next(8))];
-        switch (random.Next(18))
+        switch (random.Next(19))
         {
             case <= 5:
                 if (random.Next(4) == 0)
@@ -694,6 +720,11 @@ public class UpdateTests : TelegramFixture
                 break;
             case 17:
                 Telegram.ExpireReferences();
+                break;
+            case 18 when client != null: // приложение ушло в фон и, может быть, не вернулось до конца раунда
+                await client.SuspendAsync();
+                if (random.Next(3) > 0)
+                    client.Resume();
                 break;
         }
         await Task.Delay(random.Next(4), Token);

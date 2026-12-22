@@ -68,7 +68,10 @@ public sealed class FileStorage : IStorage, IFileStorage
     }
 
     public Task<Stream> OpenAsync(string name) =>
-        Task.FromResult<Stream>(new FileStream(PathOf(name), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete));
+        Task.FromResult<Stream>(new FileStream(PathOf(name), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Delete));
+
+    public Task<Stream> OpenReadAsync(string name) => Task.FromResult<Stream>(
+        File.Exists(PathOf(name)) ? new FileStream(PathOf(name), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete) : null);
 
     public Task MoveAsync(string name, string newName)
     {

@@ -1,0 +1,82 @@
+# Собирает приложение для Windows Phone 8.1. Инструменты для него ставятся один раз, это полчаса, и дальше берутся
+# из кэша. GitHub стирает кэш, если им не пользовались неделю, а кэш одной ветки другим не виден, кроме кэша main.
+name: Приложение для телефона
+
+on:
+  push:
+    branches: [main, 'stage-*']
+    paths:
+      - src/Golub.App/**
+      - src/Golub.Screens/**
+      - src/Golub.Client/**
+      - src/Golub.MTProto/**
+      - src/Golub.TL/**
+      - tools/phone/**
+      - .github/workflows/app.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  phone:
+    name: Приложение для телефона
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Инструменты из кэша
+        id: tools
+        uses: actions/cache/restore@v4
+        with:
+          path: D:/wp81.tar
+          key: wp81-tools-${{ hashFiles('tools/phone/install.ps1') }}
+          restore-keys: wp81-tools-
+      - name: Распаковка инструментов
+        if: steps.tools.outputs.cache-matched-key != ''
+        shell: pwsh
+        run: |
+          try { tools/phone/cache.ps1 restore D:/wp81.tar }
+          catch { Write-Output "::error title=Распаковка::$($_ -replace "`r?`n", '%0A')"; exit 1 }
+      - name: Установка инструментов
+        if: steps.tools.outputs.cache-matched-key == ''
+        shell: pwsh
+        run: |
+          try {
+            tools/phone/install.ps1 D:/
+            tools/phone/cache.ps1 save D:/wp81.tar
+          }
+          catch { Write-Output "::error title=Установка::$($_ -replace "`r?`n", '%0A')"; exit 1 }
+      - name: Сохранение инструментов
+        if: steps.tools.outputs.cache-matched-key == ''
+        uses: actions/cache/save@v4
+        with:
+          path: D:/wp81.tar
+          key: ${{ steps.tools.outputs.cache-primary-key }}
+      - name: Сборка
+        shell: pwsh
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: tools/phone/build.ps1 -BuildNumber ${{ github.run_number }}
+      - name: Ошибки сборки
+        if: failure()
+        shell: pwsh
+        run: |
+          $log = if (Test-Path out/phone/build.log) { Get-Content out/phone/build.log } else { 'Журнала нет: не собралось ядро' }
+          $text = @($log | Where-Object { $_ -match '(error|warning) [A-Z]+\d+|MSB\d+' } | ForEach-Object { $_.Trim() } | Select-Object -Unique -First 40)
+          if (-not $text) { $text = @($log | Select-Object -Last 25) + @(Get-Content out/phone/console.log -ErrorAction SilentlyContinue | Select-Object -Last 30) + "MSBuild: $((Get-ChildItem 'C:\Program Files (x86)\MSBuild\14.0\Bin\*' -File).Count) файлов" + 'Файлы:' + @(Get-ChildItem out/phone, src/Golub.App/bin -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object FullName | Select-Object -First 40) }
+          Write-Output ('::error title=Сборка приложения::' + (($text | Out-String).Trim() -replace '%','%25' -replace "`r",'' -replace "`n",'%0A'))
+      - uses: actions/upload-artifact@v4
+        with:
+          name: golub-phone
+          path: out/phone/Golub.appx
+          if-no-files-found: error
+          retention-days: 90
