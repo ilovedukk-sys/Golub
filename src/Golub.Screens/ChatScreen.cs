@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Golub.Client;
+using Golub.Media;
 using Golub.TL.Api;
 
 namespace Golub.Screens
@@ -344,6 +345,23 @@ namespace Golub.Screens
             StopTargeting();
             ForgetUnread();
             _client.SendSticker(Chat, sticker, target?.Id);
+        }
+
+        public Task<bool> SendVoiceAsync(VoiceRecording recording)
+        {
+            var target = IsEditing ? null : Target;
+            StopTargeting();
+            ForgetUnread();
+            return TryAsync(() => _client.SendVoiceAsync(Chat, new MemoryStream(recording.Content), new VoiceInfo(recording.Seconds, recording.Waveform), target?.Id, _closing.Token));
+        }
+
+        /// <summary>Голосовое начали слушать.</summary>
+        public void Listened(MessageRow row)
+        {
+            if (row.IsOutgoing || !row.IsUnheard || !_client.IsLoggedIn)
+                return;
+            row.IsUnheard = false;
+            _client.MarkListened(Chat, row.Id);
         }
 
         /// <summary>Отправляет фото или файл. Содержимое копируется сразу.</summary>

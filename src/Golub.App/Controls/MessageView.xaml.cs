@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using Golub.Screens;
+using Windows.Foundation;
 using Windows.UI;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -14,6 +15,9 @@ namespace Golub.App
 {
     public delegate void MessageHandler(MessageView view, MessageRow row);
     public delegate void LinkHandler(TextPart link);
+
+    /// <param name="share">С какого места слушать, от 0 до 1; null — продолжить или остановить.</param>
+    public delegate void VoiceHandler(MessageRow row, double? share);
 
     /// <summary>
     /// Одно сообщение в переписке. Список использует такие элементы повторно: при прокрутке тот же элемент получает другую
@@ -52,6 +56,9 @@ namespace Golub.App
 
         public event LinkHandler LinkRequested;
 
+        /// <summary>Нажато голосовое.</summary>
+        public event VoiceHandler VoiceRequested;
+
         public object Row
         {
             get { return GetValue(RowProperty); }
@@ -71,6 +78,7 @@ namespace Golub.App
             view.Show(row);
             view.ShowText(row);
             view.ShowPicture(row);
+            view.ShowVoice(row);
         }
 
         private void OnChanged(object sender, PropertyChangedEventArgs e)
@@ -80,6 +88,8 @@ namespace Golub.App
                 ShowText(row);
             else if (e.PropertyName == "Picture")
                 ShowPicture(row);
+            else if (e.PropertyName == "Played" || e.PropertyName == "IsPlaying")
+                ShowPlayback(row); // приходит много раз в секунду
             else
                 Show(row);
         }
@@ -106,6 +116,9 @@ namespace Golub.App
                 text.Foreground = accent;
             BodyText.Foreground = ink;
             FileIcon.Foreground = ink;
+            VoiceIcon.Foreground = VoiceLengthText.Foreground = ink;
+            VoiceBack.Fill = VoiceFront.Fill = UnheardDot.Fill = accent;
+            UnheardDot.Visibility = VisibleIf(row.IsUnheard);
             ReplyBlock.BorderBrush = PageBlock.BorderBrush = accent;
             // На цвете темы красный текст не прочитать.
             ErrorText.Foreground = ink;
@@ -185,6 +198,37 @@ namespace Golub.App
             PictureImage.Source = image;
             if (image != null)
                 PlaceholderImage.Source = null;
+        }
+
+        private void ShowVoice(MessageRow row)
+        {
+            VoiceBlock.Visibility = VisibleIf(row.Voice != null);
+            if (row.Voice == null)
+                return;
+            VoiceBack.Data = VoiceBars.Draw(row.Voice, VoiceBarsBlock.Height);
+            VoiceFront.Data = VoiceBars.Draw(row.Voice, VoiceBarsBlock.Height);
+            VoiceLengthText.Text = row.VoiceLength;
+            ShowPlayback(row);
+        }
+
+        private void ShowPlayback(MessageRow row)
+        {
+            VoiceIcon.Symbol = row.IsPlaying ? Symbol.Pause : Symbol.Play;
+            VoicePlayed.Rect = new Rect(0, 0, VoiceBars.Width * row.Played, VoiceBarsBlock.Height);
+        }
+
+        private void OnVoiceTapped(object sender, TappedRoutedEventArgs e)
+        {
+            VoiceRequested?.Invoke((MessageRow)Row, null);
+        }
+
+        private void OnVoiceBarsTapped(object sender, TappedRoutedEventArgs e)
+        {
+            var row = (MessageRow)Row;
+            if (!row.IsPlaying && row.Played == 0)
+                return; // ещё не играет: нажатие просто запустит его
+            e.Handled = true;
+            VoiceRequested?.Invoke(row, e.GetPosition(VoiceBarsBlock).X / VoiceBars.Width);
         }
 
         private void OnHolding(object sender, HoldingRoutedEventArgs e)

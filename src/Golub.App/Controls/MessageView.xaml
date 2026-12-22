@@ -30,6 +30,28 @@
                     <Image x:Name="PictureImage" Stretch="UniformToFill" />
                 </Grid>
 
+                <Grid x:Name="VoiceBlock" Margin="0,4,0,2" Background="Transparent" Tapped="OnVoiceTapped">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <SymbolIcon x:Name="VoiceIcon" Symbol="Play" Width="40" Height="44" />
+                    <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                        <Grid x:Name="VoiceBarsBlock" Height="30" Width="192" HorizontalAlignment="Left" Background="Transparent" Tapped="OnVoiceBarsTapped">
+                            <Path x:Name="VoiceBack" Opacity="0.4" />
+                            <Path x:Name="VoiceFront">
+                                <Path.Clip>
+                                    <RectangleGeometry x:Name="VoicePlayed" />
+                                </Path.Clip>
+                            </Path>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                            <TextBlock x:Name="VoiceLengthText" FontSize="14" Opacity="0.7" />
+                            <Ellipse x:Name="UnheardDot" Width="7" Height="7" Margin="7,2,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+
                 <Grid x:Name="FileBlock" Margin="0,4,0,4" Background="Transparent" Tapped="OnFileTapped">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />

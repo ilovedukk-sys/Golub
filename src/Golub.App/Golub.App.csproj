@@ -38,6 +38,8 @@
   <ItemGroup>
     <!-- Ядро собирает обычный .NET SDK: dotnet build src/Golub.Screens -c Release -->
     <Reference Include="..\Golub.Screens\bin\Release\netstandard1.2\Golub.*.dll" />
+    <!-- Кодек Opus для голосовых. -->
+    <Reference Include="..\Golub.Media\bin\Release\netstandard1.2\Concentus.dll" />
     <ProjectReference Include="..\Golub.Background\Golub.Background.csproj">
       <Project>{3D0F2B8A-7C51-4E6E-9A43-1B8E5D7C2F60}</Project>
       <Name>Golub.Background</Name>
@@ -89,6 +91,7 @@
     <Compile Include="Controls\StickerView.xaml.cs">
       <DependentUpon>StickerView.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Controls\VoiceBars.cs" />
     <Compile Include="Pages\StickersPage.xaml.cs">
       <DependentUpon>StickersPage.xaml</DependentUpon>
     </Compile>
@@ -106,6 +109,8 @@
     <Compile Include="Platform\PhoneSockets.cs" />
     <Compile Include="Platform\PhoneStorage.cs" />
     <Compile Include="Platform\ProtectedStorage.cs" />
+    <Compile Include="Platform\VoicePlayer.cs" />
+    <Compile Include="Platform\VoiceRecorder.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>
@@ -178,6 +183,9 @@
     <AppxManifest Include="Package.appxmanifest">
       <SubType>Designer</SubType>
     </AppxManifest>
+    <Content Include="..\..\THIRD-PARTY.txt">
+      <Link>THIRD-PARTY.txt</Link>
+    </Content>
     <Content Include="Assets\BadgeLogo.scale-240.png" />
     <Content Include="Assets\Dove40.scale-240.png" />
     <Content Include="Assets\Dove72.scale-240.png" />

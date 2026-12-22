@@ -608,6 +608,14 @@ namespace Golub.Client
             StartSendingRead(chat);
         }
 
+        /// <summary>Голосовое прослушано. Без связи отправитель узнает об этом позже.</summary>
+        public void MarkListened(PeerId chat, int id)
+        {
+            _handler.ListenHere(chat, id);
+            _reads.Add(chat, 0, new[] { id }, false);
+            StartSendingRead(chat);
+        }
+
         private void StartSendingRead(PeerId chat)
         {
             if (_sendingReads.Add(chat))

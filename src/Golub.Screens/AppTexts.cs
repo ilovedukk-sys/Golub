@@ -39,6 +39,13 @@ namespace Golub.Screens
         public static string Send { get { return T("отправить", "send"); } }
         public static string Save { get { return T("сохранить", "save"); } }
         public static string Photo { get { return T("фото", "photo"); } }
+        public static string RecordVoice { get { return T("записать", "record"); } }
+        public static string Recording { get { return T("запись ", "recording "); } }
+        public static string PreparingVoice { get { return T("подготовка голосового…", "preparing the voice message…"); } }
+        public static string NoMicrophone
+        {
+            get { return T("Микрофон недоступен. Проверьте, разрешён ли он в настройках телефона.", "The microphone is not available. Check the phone settings."); }
+        }
         public static string StickerLabel { get { return T("стикер", "sticker"); } }
         public static string File { get { return T("файл", "file"); } }
         public static string Info { get { return T("сведения", "info"); } }

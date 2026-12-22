@@ -40,6 +40,15 @@ sealed partial class FakeTelegram
     public Message ReceiveDocument(PeerId id, byte[] content, string name, int dc = 2) => _server.Locked(() =>
         ReceiveMedia(id, Media(Store(dc, new() { [""] = content }), name)));
 
+    public Message ReceiveVoice(PeerId id, byte[] content, int seconds, byte[] waveform) => _server.Locked(() =>
+    {
+        var media = (MessageMediaDocument)Media(Store(HomeDc, new() { [""] = content }), "voice");
+        media.Voice = true;
+        var document = (Document)media.Document;
+        (document.MimeType, document.Attributes) = ("audio/ogg", [new DocumentAttributeAudio { Voice = true, Duration = seconds, Waveform = waveform }]);
+        return ReceiveMedia(id, media, isUnread: true);
+    });
+
     /// <param name="sizes">Содержимое по обозначениям размеров: m, x, y…</param>
     public Message ReceivePhoto(PeerId id, Dictionary<string, byte[]> sizes, int dc = 2) => _server.Locked(() =>
         ReceiveMedia(id, Media(Store(dc, sizes), null)));
@@ -98,11 +107,11 @@ sealed partial class FakeTelegram
         _ => null,
     });
 
-    Message ReceiveMedia(PeerId id, MessageMediaBase media)
+    Message ReceiveMedia(PeerId id, MessageMediaBase media, bool isUnread = false)
     {
         var chat = _chats[id];
         var message = NewMessage(chat, "", id.IsUser ? id.Id : 101);
-        message.Media = media;
+        (message.Media, message.MediaUnread) = (media, isUnread);
         Publish(chat, new UpdateNewMessage { Message = message });
         return message;
     }

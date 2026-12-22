@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Golub.Client;
+using Golub.Media;
 using Golub.TL.Api;
 
 namespace Golub.Screens
@@ -45,6 +46,9 @@ namespace Golub.Screens
         private string _fileName;
         private string _fileInfo;
         private double _progress;
+        private bool _isUnheard;
+        private bool _isPlaying;
+        private double _played;
 
         internal MessageRow(MessageBase message)
         {
@@ -167,6 +171,34 @@ namespace Golub.Screens
             internal set { Set(ref _progress, value); }
         }
 
+        /// <summary>Громкость голосового по времени, от 0 до 31; null — это не голосовое.</summary>
+        public byte[] Voice { get; private set; }
+
+        public int VoiceSeconds { get; private set; }
+
+        /// <summary>Сколько оно длится, например «0:15».</summary>
+        public string VoiceLength { get; private set; }
+
+        /// <summary>Чужое голосовое ещё не прослушано или своё не прослушал собеседник.</summary>
+        public bool IsUnheard
+        {
+            get { return _isUnheard; }
+            internal set { Set(ref _isUnheard, value); }
+        }
+
+        public bool IsPlaying
+        {
+            get { return _isPlaying; }
+            set { Set(ref _isPlaying, value); }
+        }
+
+        /// <summary>Доля прослушанного, от 0 до 1.</summary>
+        public double Played
+        {
+            get { return _played; }
+            set { Set(ref _played, value); }
+        }
+
         /// <summary>Название страницы, на которую ведёт ссылка в тексте, или null.</summary>
         public string PageTitle { get; private set; }
         public string PageText { get; private set; }
@@ -229,7 +261,7 @@ namespace Golub.Screens
             PageText = page?.Description;
             ShowMedia(ordinary);
             // У вложения, которое показать нельзя, хотя бы видно, что оно было.
-            var note = Picture == null && FileName == null ? Texts.Describe(ordinary.Media) : null;
+            var note = Picture == null && FileName == null && Voice == null ? Texts.Describe(ordinary.Media) : null;
             var parts = TextPart.Split(ordinary.MessageValue, ordinary.Entities);
             Text = note == null ? parts : Plain(note + (parts.Length == 0 ? "" : "\n")).Concat(parts).ToArray();
         }
@@ -272,7 +304,15 @@ namespace Golub.Screens
             }
             Picture = picture;
             File = isSticker || message.Media is MessageMediaWebPage ? null : RemoteFile.Of(message);
-            var hasName = File != null && !(message.Media is MessageMediaPhoto);
+            var voice = File == null ? null : ((Document)((message.Media as MessageMediaDocument)?.Document))?.Attributes.OfType<DocumentAttributeAudio>().FirstOrDefault(audio => audio.Voice);
+            if (voice != null)
+            {
+                Voice = Waveform.Unpack(voice.Waveform);
+                VoiceSeconds = voice.Duration;
+                VoiceLength = Texts.Length(voice.Duration);
+                IsUnheard = message.MediaUnread;
+            }
+            var hasName = File != null && voice == null && !(message.Media is MessageMediaPhoto);
             FileName = hasName ? Texts.Describe(message.Media) : null;
             FileInfo = hasName ? Texts.FileSize(File.Size) : null;
         }

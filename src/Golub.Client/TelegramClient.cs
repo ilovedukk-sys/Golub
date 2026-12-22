@@ -262,6 +262,12 @@ namespace Golub.Client
             Change(account => account.MarkRead(chat, maxId));
         }
 
+        /// <summary>Отмечает голосовое прослушанным: отправитель это увидит.</summary>
+        public void MarkListened(PeerId chat, int messageId)
+        {
+            Change(account => account.MarkListened(chat, messageId));
+        }
+
         /// <summary>Чат открыт на экране: его счётчики уточняются, а канал начинает обновляться без пропусков.</summary>
         public void OpenChat(PeerId chat)
         {

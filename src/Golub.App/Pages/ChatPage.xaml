@@ -8,6 +8,7 @@
     <Page.BottomAppBar>
         <CommandBar x:Name="Commands">
             <AppBarButton x:Name="SendButton" Icon="Send" Click="OnSend" />
+            <AppBarButton x:Name="CancelButton" Icon="Cancel" Click="OnCancelRecording" />
             <AppBarButton x:Name="StickerButton" Icon="Emoji2" Click="OnSendSticker" />
             <AppBarButton x:Name="PhotoButton" Icon="Pictures" Click="OnSendPhoto" />
             <AppBarButton x:Name="FileButton" Icon="Attach" Click="OnSendFile" />
@@ -60,7 +61,7 @@
             </ListView.ItemsPanel>
             <ListView.ItemTemplate>
                 <DataTemplate>
-                    <local:MessageView Row="{Binding}" MenuRequested="OnMenu" FileRequested="OnFile" ReplyRequested="OnReplyShown" LinkRequested="OnLink" />
+                    <local:MessageView Row="{Binding}" MenuRequested="OnMenu" FileRequested="OnFile" ReplyRequested="OnReplyShown" LinkRequested="OnLink" VoiceRequested="OnVoice" />
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>
@@ -85,6 +86,8 @@
 
         <Grid Grid.Row="5" Margin="19,0,19,0">
             <TextBox x:Name="Input" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="130" TextChanged="OnTextChanged" />
+            <TextBlock x:Name="RecordingText" FontSize="22" Foreground="{ThemeResource PhoneAccentBrush}" Margin="0,10,0,14" />
+            <MediaElement x:Name="VoiceElement" AutoPlay="True" Width="0" Height="0" />
             <TextBlock x:Name="CannotWriteText" FontSize="16" TextWrapping="Wrap" Foreground="{ThemeResource PhoneMidBrush}" Margin="0,6,0,12" />
         </Grid>
     </Grid>

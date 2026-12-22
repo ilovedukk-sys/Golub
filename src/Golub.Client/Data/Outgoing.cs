@@ -9,7 +9,7 @@ namespace Golub.Client
     /// <summary>Голосовое сообщение: его длина и рисунок громкости.</summary>
     public sealed class VoiceInfo
     {
-        /// <param name="waveform">Громкость по времени, от 0 до 31.</param>
+        /// <param name="waveform">До ста чисел от 0 до 31, по пять бит на число.</param>
         public VoiceInfo(int seconds, byte[] waveform)
         {
             Seconds = seconds;
