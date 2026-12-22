@@ -26,6 +26,8 @@
     <ErrorReport>prompt</ErrorReport>
     <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
     <AppxBundle>Never</AppxBundle>
+    <!-- Архив с отладочными данными нужен только магазину, а сделать его из pdb нового формата эти инструменты не умеют. -->
+    <AppxSymbolPackageEnabled>false</AppxSymbolPackageEnabled>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
     <DebugSymbols>true</DebugSymbols>
