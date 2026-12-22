@@ -159,7 +159,33 @@ namespace Golub.Client
         /// <summary>Находит человека, группу или канал по имени пользователя.</summary>
         public Task<PeerId> ResolveUsernameAsync(string username, CancellationToken cancellation = default(CancellationToken))
         {
-            return Current().ResolveUsernameAsync(username, cancellation);
+            return Current().Lookup.ResolveUsernameAsync(username, cancellation);
+        }
+
+        /// <summary>Ищет людей, группы и каналы по имени.</summary>
+        public Task<FoundPeers> FindPeersAsync(string text, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().Lookup.FindPeersAsync(text, cancellation);
+        }
+
+        /// <summary>Ищет сообщения. В кэш они не попадают.</summary>
+        /// <param name="chat">Где искать; пустой — во всех чатах.</param>
+        /// <param name="after">Прошлая страница, если нужна следующая.</param>
+        public Task<FoundMessages> FindMessagesAsync(PeerId chat, string text, FoundMessages after = null, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().Lookup.FindMessagesAsync(chat, text, after, cancellation);
+        }
+
+        /// <summary>Контакты по алфавиту.</summary>
+        public Task<PeerId[]> GetContactsAsync(CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().Lookup.GetContactsAsync(cancellation);
+        }
+
+        /// <summary>Подробности о человеке, группе или канале.</summary>
+        public Task<ChatProfile> GetProfileAsync(PeerId id, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().Lookup.GetProfileAsync(id, cancellation);
         }
 
         #endregion
@@ -211,6 +237,33 @@ namespace Golub.Client
             Change(account => message = account.Send(chat, text, replyTo));
             Flush();
             return message;
+        }
+
+        /// <summary>Меняет текст своего сообщения или подпись. Оформление текста при этом пропадает.</summary>
+        public Task EditMessageAsync(PeerId chat, int messageId, string text, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().EditAsync(chat, messageId, text, cancellation);
+        }
+
+        /// <param name="messageIds">Не больше ста.</param>
+        /// <param name="forEveryone">Удалить и у собеседника. В каналах и супергруппах сообщение всегда удаляется для всех.</param>
+        public Task DeleteMessagesAsync(PeerId chat, int[] messageIds, bool forEveryone, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().DeleteAsync(chat, messageIds, forEveryone, cancellation);
+        }
+
+        /// <param name="messageIds">Не больше ста.</param>
+        public Task ForwardMessagesAsync(PeerId from, int[] messageIds, PeerId to, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().ForwardAsync(from, messageIds, to, cancellation);
+        }
+
+        /// <summary>Сообщает собеседнику, что пользователь печатает. Повторять каждые пять секунд, пока это так.</summary>
+        public void SendTyping(PeerId chat)
+        {
+            lock (_sync)
+                if (_isConnected) // без связи это устареет раньше, чем дойдёт
+                    _account?.SendTyping(chat);
         }
 
         /// <summary>

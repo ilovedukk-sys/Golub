@@ -455,7 +455,7 @@ sealed partial class FakeTelegram
                 _importedDcs.Clear();
                 return new AuthLoggedOut { FutureAuthToken = FutureToken };
             default:
-                return Error(400, "METHOD_NOT_IMPLEMENTED_" + call.Method.ToString("x8"));
+                return AnswerActions(call) ?? Error(400, "METHOD_NOT_IMPLEMENTED_" + call.Method.ToString("x8"));
         }
     }
 

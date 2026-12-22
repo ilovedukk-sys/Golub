@@ -66,6 +66,7 @@ namespace Golub.Client
             _reads = new PendingReads(database);
             _handler = new UpdateHandler(_peers, _history, _dialogs, _outgoing, events);
             _sequencer = new UpdateSequencer(sync, database, _peers, _handler, api, events, _timings);
+            Lookup = new Lookup(sync, api, _peers, _handler);
             Files = new AccountFiles(sync, database, api, files, options.MaxFilesSize, _peers, _history, _outgoing, events, _crypto);
 
             _handler.DialogNeeded += NeedDialog;
@@ -79,6 +80,7 @@ namespace Golub.Client
         }
 
         public AccountFiles Files { get; }
+        public Lookup Lookup { get; }
 
         public Peers Peers
         {
@@ -619,6 +621,77 @@ namespace Golub.Client
             }
         }
 
+        /// <summary>Меняет текст или подпись. Оформление при этом пропадает.</summary>
+        public async Task EditAsync(PeerId chat, int messageId, string text, CancellationToken cancellation)
+        {
+            InputPeerBase peer;
+            lock (_sync)
+                peer = InputPeer(chat);
+            try
+            {
+                Accept(await _api.CallAsync(new MessagesEditMessage { Peer = peer, Id = messageId, Message = text }, cancellation).ConfigureAwait(false));
+            }
+            catch (RpcException e) when (e.Type == "MESSAGE_NOT_MODIFIED")
+            {
+                // Текст остался прежним.
+            }
+        }
+
+        public async Task DeleteAsync(PeerId chat, int[] messageIds, bool forEveryone, CancellationToken cancellation)
+        {
+            UpdateBase update;
+            if (chat.IsChannel)
+            {
+                InputChannelBase channel;
+                lock (_sync)
+                    channel = _peers.InputChannel(chat);
+                var deleted = await _api.CallAsync(new ChannelsDeleteMessages { Channel = channel, Id = messageIds }, cancellation).ConfigureAwait(false);
+                update = new UpdateDeleteChannelMessages { ChannelId = chat.Id, Messages = messageIds, Pts = deleted.Pts, PtsCount = deleted.PtsCount };
+            }
+            else
+            {
+                var deleted = await _api.CallAsync(new MessagesDeleteMessages { Id = messageIds, Revoke = forEveryone }, cancellation).ConfigureAwait(false);
+                update = new UpdateDeleteMessages { Messages = messageIds, Pts = deleted.Pts, PtsCount = deleted.PtsCount };
+            }
+            // Самого обновления сервер не присылает, а в ответе есть всё, чтобы применить его в свою очередь.
+            lock (_sync)
+            {
+                _api.Closed.ThrowIfCancellationRequested();
+                _sequencer.Sequence(update);
+            }
+        }
+
+        public async Task ForwardAsync(PeerId from, int[] messageIds, PeerId to, CancellationToken cancellation)
+        {
+            MessagesForwardMessages request;
+            lock (_sync)
+                request = new MessagesForwardMessages
+                {
+                    FromPeer = InputPeer(from),
+                    ToPeer = InputPeer(to),
+                    Id = messageIds.OrderBy(id => id).ToArray(),
+                    RandomId = messageIds.Select(_ => _crypto.RandomInt64()).ToArray(),
+                };
+            Accept(await _api.CallAsync(request, cancellation).ConfigureAwait(false));
+        }
+
+        /// <summary>Сообщает собеседнику, что пользователь печатает. Это видно ему шесть секунд.</summary>
+        public void SendTyping(PeerId chat)
+        {
+            var peer = _peers.InputPeer(chat);
+            if (peer != null)
+                _api.Run(() => _api.CallAsync(new MessagesSetTyping { Peer = peer, Action = new SendMessageTypingAction() }));
+        }
+
+        private void Accept(UpdatesBase answer)
+        {
+            lock (_sync)
+            {
+                _api.Closed.ThrowIfCancellationRequested();
+                _sequencer.Process(answer);
+            }
+        }
+
         private int Now()
         {
             return (int)(_client.ServerTime - Epoch).TotalSeconds;
@@ -772,17 +845,6 @@ namespace Golub.Client
         }
 
         #endregion
-
-        public async Task<PeerId> ResolveUsernameAsync(string username, CancellationToken cancellation)
-        {
-            var answer = await _api.CallAsync(new ContactsResolveUsername { Username = username.TrimStart('@') }, cancellation).ConfigureAwait(false);
-            lock (_sync)
-            {
-                _api.Closed.ThrowIfCancellationRequested();
-                _handler.MergePeers(answer.Users, answer.Chats);
-            }
-            return PeerId.From(answer.Peer);
-        }
 
         public void MergeSelf(UserBase self)
         {
