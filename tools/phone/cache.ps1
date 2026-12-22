@@ -32,7 +32,7 @@ else {
         'Reference Assemblies\Microsoft\Framework\WindowsPhoneApp\v8.1\System.Runtime.dll', 'Windows Phone Kits\8.1\References') {
         if (-not (Test-Path "$root\$needed")) { throw "В архиве не хватает $needed. $errors" }
     }
-    Copy-Item "$package\lib\portable-net45+win8+wpa81\System.Threading.Tasks.Dataflow.dll" "$root\MSBuild\14.0\Bin\"
+    Get-ChildItem $package -Recurse -Filter System.Threading.Tasks.Dataflow.dll | Select-Object -First 1 | Copy-Item -Destination "$root\MSBuild\14.0\Bin\"
     Get-ChildItem "$root\MSBuild\Microsoft\GolubRegistry\*.reg" | ForEach-Object { reg.exe import $_.FullName 2>&1 | Out-Null }
 }
 $global:LASTEXITCODE = 0
