@@ -117,7 +117,7 @@ namespace Golub.Screens
                 answer = new string(answer.Where(char.IsDigit).ToArray());
             if (answer == "")
             {
-                Error = "Заполните поле.";
+                Error = Texts.FillIn;
                 return Task.FromResult(true);
             }
 
@@ -179,9 +179,7 @@ namespace Golub.Screens
 
         private async Task ScanQrAsync()
         {
-            Show(null, LoginInput.None, "вход по QR-коду",
-                "Откройте Telegram на другом устройстве: Настройки → Устройства → Подключить устройство. Наведите камеру на этот код.",
-                "войти по номеру телефона");
+            Show(null, LoginInput.None, Texts.QrTitle, Texts.QrExplanation, Texts.UsePhone);
             var stop = _work.Token;
             await RunAsync(_ => _client.Login.ScanQrAsync(link => OnUi(() =>
             {
@@ -218,7 +216,7 @@ namespace Golub.Screens
                 var error = e as RpcException;
                 if (error != null && error.Type.EndsWith("_EXPIRED", StringComparison.Ordinal) || Input == LoginInput.None)
                     ShowPhone();
-                Error = error == null ? e.Message : Texts.Explain(error);
+                Error = Texts.Explain(e);
             }
         }
 
@@ -235,33 +233,33 @@ namespace Golub.Screens
             else if (code != null)
             {
                 var isText = code.Kind == CodeKind.SmsWord || code.Kind == CodeKind.SmsPhrase;
-                Show(step, isText ? LoginInput.Text : LoginInput.Digits, "код", _phone + ". " + Texts.Describe(code) + ".", ResendText(code.Next));
+                Show(step, isText ? LoginInput.Text : LoginInput.Digits, Texts.CodeTitle, _phone + ". " + Texts.Describe(code) + ".", Texts.Resend(code.Next));
             }
             else if (step is EmailStep)
             {
-                Show(step, LoginInput.Email, "почта", "Сервер требует привязать к аккаунту почту: на неё будут приходить коды входа.", null);
+                Show(step, LoginInput.Email, Texts.EmailTitle, Texts.EmailExplanation, null);
             }
             else if (email != null)
             {
-                Show(step, LoginInput.Digits, "код из письма", "Письмо отправлено на " + email.Pattern + ".", null);
+                Show(step, LoginInput.Digits, Texts.EmailCodeTitle, Texts.EmailSent(email.Pattern), null);
             }
             else if (password != null)
             {
-                Show(step, LoginInput.Password, "облачный пароль",
-                    "Аккаунт защищён паролем." + (string.IsNullOrEmpty(password.Hint) ? "" : " Подсказка: " + password.Hint), null);
+                Show(step, LoginInput.Password, Texts.PasswordTitle,
+                    Texts.PasswordExplanation + (string.IsNullOrEmpty(password.Hint) ? "" : Texts.PasswordHint(password.Hint)), null);
             }
             else
             {
                 ShowPhone();
                 Error = ((LoginImpossibleStep)step).Problem == LoginProblem.NotRegistered
-                    ? "Аккаунта с этим номером нет. Создайте его в официальном приложении: здесь регистрации нет."
-                    : "Для этого номера сервер требует оплату кода. Войдите по QR-коду.";
+                    ? Texts.NotRegistered
+                    : Texts.PaymentRequired;
             }
         }
 
         private void ShowPhone()
         {
-            Show(null, LoginInput.Phone, "номер телефона", "Введите номер с кодом страны. Telegram пришлёт код.", "войти по QR-коду");
+            Show(null, LoginInput.Phone, Texts.PhoneTitle, Texts.PhoneExplanation, Texts.UseQr);
         }
 
         private void Show(LoginStep step, LoginInput input, string title, string explanation, string alternative)
@@ -278,25 +276,6 @@ namespace Golub.Screens
             Explanation = explanation;
             Alternative = alternative;
             StepChanged?.Invoke();
-        }
-
-        private static string ResendText(CodeKind? next)
-        {
-            switch (next)
-            {
-                case null:
-                    return null;
-                case CodeKind.Sms:
-                case CodeKind.SmsWord:
-                case CodeKind.SmsPhrase:
-                    return "не пришёл? прислать по SMS";
-                case CodeKind.Call:
-                case CodeKind.FlashCall:
-                case CodeKind.MissedCall:
-                    return "не пришёл? позвонить";
-                default:
-                    return "не пришёл? прислать иначе";
-            }
         }
     }
 }

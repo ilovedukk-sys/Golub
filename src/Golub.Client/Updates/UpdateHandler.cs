@@ -250,12 +250,12 @@ namespace Golub.Client
             Remember(chat, message);
 
             var sent = message.IsOutgoing() ? _outgoing.FindSent(chat, id) : null;
+            if (sent != null)
+                RemoveOutgoing(sent, message); // раньше остальных: тогда на экране меняется отметка, а не появляется вторая копия
             if (isNew)
                 _events.RaiseAdded(chat, message);
             else
                 _events.RaiseChanged(chat, message);
-            if (sent != null)
-                RemoveOutgoing(sent, message);
 
             var dialog = _dialogs.Find(chat);
             if (dialog == null)
@@ -282,10 +282,11 @@ namespace Golub.Client
         private void EditMessage(MessageBase message)
         {
             var chat = PeerId.Of(message);
-            if (!_history.Replace(chat, message))
-                return;
             Remember(chat, message);
-            OnChanged(chat, message);
+            if (_history.Replace(chat, message))
+                OnChanged(chat, message);
+            else
+                _events.RaiseChanged(chat, message); // в кэше его уже нет, но на экране оно может быть
         }
 
         private void Change(PeerId chat, int id, Action<Message> change)
@@ -330,6 +331,7 @@ namespace Golub.Client
                     foreach (var chat in _dialogs.WithUnseen(id))
                         DialogNeeded?.Invoke(chat);
                 }
+                _events.RaiseDeleted(default(PeerId), group.ToArray());
             }
             // Отправленное сообщение могли удалить с другого устройства раньше, чем мы о нём узнали.
             foreach (var sent in ids.Select(id => _outgoing.FindSent(id)).Where(m => m != null).ToList())

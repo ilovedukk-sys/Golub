@@ -258,6 +258,14 @@ namespace Golub.Client
             return Current().ForwardAsync(from, messageIds, to, cancellation);
         }
 
+        /// <summary>Запоминает недописанное сообщение. Прочитать его можно в <see cref="ChatItem.Draft"/>.</summary>
+        /// <param name="text">Пустая строка стирает черновик.</param>
+        public void SaveDraft(PeerId chat, string text)
+        {
+            lock (_sync)
+                _account?.SaveDraft(chat, text);
+        }
+
         /// <summary>Сообщает собеседнику, что пользователь печатает. Повторять каждые пять секунд, пока это так.</summary>
         public void SendTyping(PeerId chat)
         {

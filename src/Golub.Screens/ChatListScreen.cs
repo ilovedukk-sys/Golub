@@ -10,7 +10,7 @@ using Golub.TL.Api;
 namespace Golub.Screens
 {
     /// <summary>Строка списка чатов.</summary>
-    public sealed class ChatRow : Screen
+    public sealed class ChatRow : Observable
     {
         private string _title;
         private string _preview;
@@ -174,9 +174,9 @@ namespace Golub.Screens
             var message = chat.LastMessage;
             if (message == null)
                 return "";
-            var text = Texts.Describe(message).Replace('\n', ' ');
+            var text = Texts.Describe(_client, message);
             if (message.IsOutgoing())
-                return "Вы: " + text;
+                return Texts.You + ": " + text;
             // В личном чате и так ясно, кто пишет, а в канале пишет сам канал.
             var author = message.Author(_client.Self.Id);
             return chat.Id.IsUser || author == chat.Id ? text : Texts.Title(_client.GetTitle(author)) + ": " + text;

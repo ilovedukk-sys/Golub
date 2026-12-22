@@ -659,28 +659,20 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
         var time = DateTimeOffset.FromUnixTimeSeconds(message.Date()).ToLocalTime();
         var date = time.Date == DateTime.Today ? time.ToString("HH:mm") : time.ToString("dd.MM.yy HH:mm");
         var author = message.IsOutgoing() ? "Вы" : Title(client, message.Author(client.Self.Id));
-        var text = Text(message);
+        var text = Text(client, message);
         if (maxLength != int.MaxValue)
             text = text.ReplaceLineEndings(" ");
         return $"{date} {author}: {(text.Length > maxLength ? text[..maxLength] + "…" : text)}";
     }
 
-    static string Text(MessageBase message)
+    static string Text(TelegramClient client, MessageBase message)
     {
-        var text = Texts.Describe(message);
-        if (RemoteFile.Of(message) is not { } file || message is Message { Media: MessageMediaWebPage })
-            return text;
+        if (message is not Message { Media: not MessageMediaWebPage } ordinary || RemoteFile.Of(message) is not { } file)
+            return message is Message plain ? plain.MessageValue == "" ? Texts.Describe(client, message) : plain.MessageValue : Texts.Describe(client, message);
         // По номеру файл можно скачать командой save.
-        var caption = ((Message)message).MessageValue;
-        return $"[{(file.Name == null ? text.Split(',')[0] : $"файл «{file.Name}»")}, {SizeText(file.Size)}, №{message.Id()}] {caption}";
+        var kind = ordinary.Media is MessageMediaPhoto ? "фото" : file.Name == null ? "файл" : $"файл «{file.Name}»";
+        return $"[{kind}, {Texts.FileSize(file.Size)}, №{message.Id()}] {ordinary.MessageValue}";
     }
-
-    static string SizeText(long size) => size switch
-    {
-        < 1024 => size + " Б",
-        < 1024 * 1024 => (size / 1024.0).ToString("0.#") + " КБ",
-        _ => (size / 1024.0 / 1024).ToString("0.#") + " МБ",
-    };
 
     #endregion
 }

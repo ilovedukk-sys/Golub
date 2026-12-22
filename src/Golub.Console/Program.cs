@@ -1,7 +1,9 @@
 using System.Text;
 using Golub.ConsoleApp;
+using Golub.Screens;
 
 Console.OutputEncoding = Encoding.UTF8;
+Texts.IsRussian = true; // остальные тексты этой программы есть только на русском
 // Иначе Windows отдаёт ввод в старой кодировке консоли, и буквы, которых в ней нет, превращаются в «?».
 if (OperatingSystem.IsWindows() && !Console.IsInputRedirected)
     Console.InputEncoding = Encoding.Unicode;

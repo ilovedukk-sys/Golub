@@ -589,6 +589,8 @@ namespace Golub.Client
         public OutgoingMessage Send(PeerId chat, string text, int? replyTo)
         {
             InputPeer(chat); // ошибка сразу, а не после закрытия экрана
+            if (_dialogs.Find(chat)?.Draft is DraftMessage)
+                SetDraft(chat, ""); // на сервере его сотрёт сама отправка
             var message = _outgoing.Add(_crypto.RandomInt64(), chat, text, null, replyTo, Now());
             _events.RaiseOutgoing(message);
             StartSending(chat);
@@ -673,6 +675,23 @@ namespace Golub.Client
                     RandomId = messageIds.Select(_ => _crypto.RandomInt64()).ToArray(),
                 };
             Accept(await _api.CallAsync(request, cancellation).ConfigureAwait(false));
+        }
+
+        /// <summary>Запоминает недописанное сообщение; оно появится и на других устройствах.</summary>
+        public void SaveDraft(PeerId chat, string text)
+        {
+            var peer = _peers.InputPeer(chat);
+            var known = _dialogs.Find(chat)?.Draft as DraftMessage;
+            if (peer == null || (known?.Message ?? "") == text)
+                return;
+            SetDraft(chat, text);
+            _api.Run(() => _api.CallAsync(new MessagesSaveDraft { Peer = peer, Message = text }));
+        }
+
+        private void SetDraft(PeerId chat, string text)
+        {
+            var draft = text == "" ? (DraftMessageBase)new DraftMessageEmpty() : new DraftMessage { Message = text, Date = Now() };
+            _handler.Apply(new UpdateDraftMessage { Peer = chat.ToPeer(), Draft = draft });
         }
 
         /// <summary>Сообщает собеседнику, что пользователь печатает. Это видно ему шесть секунд.</summary>

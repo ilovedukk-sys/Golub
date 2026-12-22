@@ -6,67 +6,6 @@ using Golub.TL.Api.Methods;
 
 namespace Golub.Tests;
 
-/// <summary>Поток интерфейса: всё, что в нём запущено, выполняется по очереди.</summary>
-sealed class UiThread : SynchronizationContext, IDisposable
-{
-    readonly BlockingCollection<Action> _queue = [];
-    readonly Thread _thread;
-
-    public UiThread()
-    {
-        _thread = new Thread(() =>
-        {
-            SetSynchronizationContext(this);
-            foreach (var action in _queue.GetConsumingEnumerable())
-                action();
-        });
-        _thread.Start();
-    }
-
-    public ConcurrentQueue<Exception> Errors { get; } = [];
-
-    public override void Post(SendOrPostCallback callback, object state) => _queue.Add(() =>
-    {
-        try
-        {
-            callback(state);
-        }
-        catch (Exception e)
-        {
-            Errors.Enqueue(e);
-        }
-    });
-
-    public T Run<T>(Func<T> action)
-    {
-        var result = new TaskCompletionSource<T>();
-        _queue.Add(() =>
-        {
-            try
-            {
-                result.SetResult(action());
-            }
-            catch (Exception e)
-            {
-                result.SetException(e);
-            }
-        });
-        return result.Task.GetAwaiter().GetResult();
-    }
-
-    public void Run(Action action) => Run(() =>
-    {
-        action();
-        return true;
-    });
-
-    public void Dispose()
-    {
-        _queue.CompleteAdding();
-        _thread.Join();
-    }
-}
-
 public class ScreenTests : TelegramFixture
 {
     static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -247,11 +186,11 @@ public class ScreenTests : TelegramFixture
         var row = _ui.Run(() => screen.Rows[2]);
         Telegram.ReceiveDocument(anna, [1, 2, 3], "файл.txt");
         Telegram.Receive(PeerId.User(102), "кто я?");
-        await Until(() => Rows().SequenceEqual(["Удалённый аккаунт|кто я?|1", "Анна|файл|2", "Супергруппа|Вы: своё|", "Группа|Анна: всем привет|1"]));
+        await Until(() => Rows().SequenceEqual(["Удалённый аккаунт|кто я?|1", "Анна|файл.txt|2", "Супергруппа|Вы: своё|", "Группа|Анна: всем привет|1"]));
         Assert.Same(row, _ui.Run(() => screen.Rows[1])); // строка переехала, а не создана заново
         Telegram.Leave(channel);
         Telegram.ReadInbox(anna, 100);
-        await Until(() => Rows().SequenceEqual(["Удалённый аккаунт|кто я?|1", "Анна|файл|", "Группа|Анна: всем привет|1"]));
+        await Until(() => Rows().SequenceEqual(["Удалённый аккаунт|кто я?|1", "Анна|файл.txt|", "Группа|Анна: всем привет|1"]));
         await _ui.Run(screen.LoadMoreAsync);
         Assert.Null(screen.Error);
 

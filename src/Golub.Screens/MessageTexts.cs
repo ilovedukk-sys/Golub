@@ -1,0 +1,139 @@
+using System.Linq;
+using Golub.Client;
+using Golub.TL.Api;
+
+namespace Golub.Screens
+{
+    public static partial class Texts
+    {
+        internal static string You { get { return T("Вы", "You"); } }
+
+        /// <summary>Содержимое сообщения одной строкой: вложение и текст. Для списка чатов и ответов.</summary>
+        public static string Describe(TelegramClient client, MessageBase message)
+        {
+            var service = message as MessageService;
+            if (service != null)
+                return Describe(client, service);
+            var ordinary = message as Message;
+            if (ordinary == null)
+                return "";
+            var media = Describe(ordinary.Media);
+            var text = ordinary.MessageValue.Replace('\n', ' ');
+            return media == null ? text : text == "" ? media : media + ", " + text;
+        }
+
+        /// <returns>null, если вложения нет или это просто ссылка в тексте.</returns>
+        internal static string Describe(MessageMediaBase media)
+        {
+            if (media == null || media is MessageMediaEmpty || media is MessageMediaWebPage)
+                return null;
+            if (media is MessageMediaPhoto)
+                return T("фото", "photo");
+            var document = (media as MessageMediaDocument)?.Document as Document;
+            if (document != null)
+                return Describe(document);
+            if (media is MessageMediaDocument)
+                return T("файл удалён", "deleted file");
+            if (media is MessageMediaGeo || media is MessageMediaGeoLive)
+                return T("место на карте", "location");
+            var venue = media as MessageMediaVenue;
+            if (venue != null)
+                return venue.Title;
+            var contact = media as MessageMediaContact;
+            if (contact != null)
+                return T("контакт: ", "contact: ") + (contact.FirstName + " " + contact.LastName).Trim() + ", +" + contact.PhoneNumber.TrimStart('+');
+            var poll = media as MessageMediaPoll;
+            if (poll != null)
+                return T("опрос: ", "poll: ") + poll.Poll.Question.Text;
+            var dice = media as MessageMediaDice;
+            return dice != null ? dice.Emoticon + " " + dice.Value : T("вложение, которое приложение не показывает", "an attachment this app cannot show");
+        }
+
+        private static string Describe(Document document)
+        {
+            var sticker = document.Attributes.OfType<DocumentAttributeSticker>().FirstOrDefault();
+            if (sticker != null)
+                return (T("стикер ", "sticker ") + sticker.Alt).Trim();
+            if (document.Attributes.OfType<DocumentAttributeAnimated>().Any())
+                return "GIF";
+            var video = document.Attributes.OfType<DocumentAttributeVideo>().FirstOrDefault();
+            if (video != null)
+                return (video.RoundMessage ? T("видеосообщение ", "video message ") : T("видео ", "video ")) + Length(video.Duration);
+            var audio = document.Attributes.OfType<DocumentAttributeAudio>().FirstOrDefault();
+            if (audio != null && audio.Voice)
+                return T("голосовое ", "voice message ") + Length(audio.Duration);
+            var title = string.Join(" — ", new[] { audio?.Performer, audio?.Title }.Where(part => !string.IsNullOrEmpty(part)));
+            var name = document.Attributes.OfType<DocumentAttributeFilename>().FirstOrDefault()?.FileName;
+            return title != "" ? title : !string.IsNullOrEmpty(name) ? name : T("файл", "file");
+        }
+
+        // Пол человека неизвестен, поэтому события описаны в настоящем времени.
+        private static string Describe(TelegramClient client, MessageService message)
+        {
+            var author = message.Author(client.Self?.Id ?? 0);
+            var who = message.IsOutgoing() ? You : Title(client.GetTitle(author));
+            switch (message.Action.Constructor)
+            {
+                case MessageActionChatCreate.TLId:
+                    return who + T(" — новая группа «", " created the group “") + ((MessageActionChatCreate)message.Action).Title + T("»", "”");
+                case MessageActionChannelCreate.TLId:
+                    return T("Создано: «", "Created: “") + ((MessageActionChannelCreate)message.Action).Title + T("»", "”");
+                case MessageActionChatEditTitle.TLId:
+                    return who + T(" — новое название: «", " changed the title to “") + ((MessageActionChatEditTitle)message.Action).Title + T("»", "”");
+                case MessageActionChatEditPhoto.TLId:
+                    return who + T(" — новое фото группы", " changed the group photo");
+                case MessageActionChatDeletePhoto.TLId:
+                    return who + T(" — фото группы удалено", " removed the group photo");
+                case MessageActionChatAddUser.TLId:
+                    var added = ((MessageActionChatAddUser)message.Action).Users.Select(PeerId.User).ToArray();
+                    if (added.Length == 1 && added[0] == author)
+                        return T("В группе: ", "Joined the group: ") + who;
+                    return who + T(" — приглашение: ", " added ") + string.Join(", ", added.Select(id => Title(client.GetTitle(id))));
+                case MessageActionChatDeleteUser.TLId:
+                    var removed = PeerId.User(((MessageActionChatDeleteUser)message.Action).UserId);
+                    return removed == author
+                        ? T("Выход из группы: ", "Left the group: ") + who
+                        : who + T(" — исключение: ", " removed ") + Title(client.GetTitle(removed));
+                case MessageActionChatJoinedByLink.TLId:
+                case MessageActionChatJoinedByRequest.TLId:
+                    return T("В группе по ссылке: ", "Joined by link: ") + who;
+                case MessageActionChatMigrateTo.TLId:
+                case MessageActionChannelMigrateFrom.TLId:
+                    return T("Группа стала супергруппой", "The group became a supergroup");
+                case MessageActionPinMessage.TLId:
+                    return who + T(" — закреплено сообщение", " pinned a message");
+                case MessageActionHistoryClear.TLId:
+                    return T("История очищена", "History cleared");
+                case MessageActionPhoneCall.TLId:
+                    var call = (MessageActionPhoneCall)message.Action;
+                    return call.Duration == null
+                        ? message.IsOutgoing() ? T("Звонок без ответа", "Unanswered call") : T("Пропущенный звонок", "Missed call")
+                        : T("Звонок ", "Call ") + Length(call.Duration.Value);
+                case MessageActionScreenshotTaken.TLId:
+                    return who + T(" — снимок экрана", " took a screenshot");
+                case MessageActionContactSignUp.TLId:
+                    return who + T(" теперь в Telegram", " joined Telegram");
+                case MessageActionGroupCall.TLId:
+                case MessageActionInviteToGroupCall.TLId:
+                case MessageActionGroupCallScheduled.TLId:
+                    return T("Видеочат", "Video chat");
+                case MessageActionSetMessagesTTL.TLId:
+                    return T("Изменён срок автоудаления сообщений", "The auto-delete timer was changed");
+                case MessageActionCustomAction.TLId:
+                    return ((MessageActionCustomAction)message.Action).Message;
+                default:
+                    return T("Событие, которое приложение не показывает", "An event this app cannot show");
+            }
+        }
+
+        internal static string Edited { get { return T("изм. ", "edited "); } }
+        internal static string NewMessages { get { return T("новые сообщения", "new messages"); } }
+        internal static string Reply { get { return T("ответ: ", "reply to "); } }
+        internal static string Edit { get { return T("правка сообщения", "editing"); } }
+
+        internal static string ForwardedFrom(string name)
+        {
+            return T("переслано от: ", "forwarded from ") + name;
+        }
+    }
+}

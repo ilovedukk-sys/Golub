@@ -15,6 +15,7 @@ namespace Golub.Client
         private const int CopySize = 1 << 16;
 
         private readonly object _sync;
+        private readonly Database _database;
         private readonly ApiConnection _api;
         private readonly FileStore _store;
         private readonly FileCache _cache;
@@ -27,6 +28,7 @@ namespace Golub.Client
             Outgoing outgoing, ClientEvents events, ICrypto crypto)
         {
             _sync = sync;
+            _database = database;
             _api = api;
             _store = store;
             _cache = new FileCache(database, limit);
@@ -145,6 +147,8 @@ namespace Golub.Client
             var usage = file != null && file.Size == message.File.Size && !_cache.IsComplete(file.Key) ? _store.Use(message.FileName) : null;
             _api.Run(async () =>
             {
+                // Если приложение закроют раньше, чем запись попадёт на диск, сообщение вернётся в очередь и копия ещё понадобится.
+                await _database.FlushAsync().ConfigureAwait(false);
                 if (usage != null)
                     using (usage)
                         await KeepAsync(message.FileName, file).ConfigureAwait(false);

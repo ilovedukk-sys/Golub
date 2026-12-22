@@ -1,0 +1,285 @@
+using System;
+using System.Linq;
+using Golub.Client;
+using Golub.TL.Api;
+
+namespace Golub.Screens
+{
+    public enum MessageState
+    {
+        /// <summary>Чужое сообщение: отметок у него нет.</summary>
+        Received,
+
+        /// <summary>В очереди на отправку.</summary>
+        Sending,
+        Failed,
+        Sent,
+
+        /// <summary>Собеседник прочитал.</summary>
+        Read,
+    }
+
+    /// <summary>Одно сообщение на экране переписки.</summary>
+    public sealed class MessageRow : Observable
+    {
+        // Картинка вписывается в этот прямоугольник. Размер известен до загрузки, поэтому список при прокрутке не дёргается.
+        private const double MaxPictureWidth = 280;
+        private const double MaxPictureHeight = 340;
+        private const double MinPictureSide = 80;
+
+        // Уменьшенное изображение, которого хватит и плотным экранам: 280 точек разметки — это до 670 точек экрана.
+        private const int PreviewSide = 700;
+
+        private MessageBase _message;
+        private string _author;
+        private string _time;
+        private string _day;
+        private bool _startsUnread;
+        private MessageState _state;
+        private string _error;
+        private TextPart[] _text = new TextPart[0];
+        private string _replyTitle;
+        private string _replyText;
+        private RemoteFile _picture;
+        private string _fileName;
+        private string _fileInfo;
+        private double _progress;
+
+        internal MessageRow(MessageBase message)
+        {
+            _message = message;
+            Date = message.Date();
+            IsOutgoing = message.IsOutgoing();
+            IsService = message is MessageService;
+        }
+
+        internal MessageRow(OutgoingMessage outgoing)
+        {
+            Outgoing = outgoing;
+            Date = outgoing.Date;
+            IsOutgoing = true;
+        }
+
+        #region Для разметки
+
+        /// <summary>Событие: «Анна в группе по ссылке». Показывается посередине.</summary>
+        public bool IsService { get; }
+        public bool IsOutgoing { get; private set; }
+
+        /// <summary>Автор, если его нужно показать: в группах, над первым из его сообщений подряд.</summary>
+        public string Author
+        {
+            get { return _author; }
+            internal set { Set(ref _author, value); }
+        }
+
+        /// <summary>Время, а перед ним — отметка о правке и число просмотров.</summary>
+        public string Time
+        {
+            get { return _time; }
+            internal set { Set(ref _time, value); }
+        }
+
+        /// <summary>Дата над первым сообщением дня; для остальных null.</summary>
+        public string Day
+        {
+            get { return _day; }
+            internal set { Set(ref _day, value); }
+        }
+
+        /// <summary>Над этим сообщением — черта «новые сообщения».</summary>
+        public bool StartsUnread
+        {
+            get { return _startsUnread; }
+            internal set { Set(ref _startsUnread, value); }
+        }
+
+        public MessageState State
+        {
+            get { return _state; }
+            internal set { Set(ref _state, value); }
+        }
+
+        /// <summary>Почему сообщение не отправилось; null — ошибки нет.</summary>
+        public string Error
+        {
+            get { return _error; }
+            internal set { Set(ref _error, value); }
+        }
+
+        public TextPart[] Text
+        {
+            get { return _text; }
+            internal set { Set(ref _text, value); }
+        }
+
+        /// <summary>От кого переслано; null — не переслано.</summary>
+        public string Forwarded { get; internal set; }
+
+        /// <summary>Автор сообщения, на которое это отвечает; null — не ответ.</summary>
+        public string ReplyTitle
+        {
+            get { return _replyTitle; }
+            internal set { Set(ref _replyTitle, value); }
+        }
+
+        public string ReplyText
+        {
+            get { return _replyText; }
+            internal set { Set(ref _replyText, value); }
+        }
+
+        /// <summary>Картинка, которую нужно загрузить и показать, или null.</summary>
+        public RemoteFile Picture
+        {
+            get { return _picture; }
+            private set { Set(ref _picture, value); }
+        }
+
+        /// <summary>Размытая картинка в формате JPEG, пока не загрузится настоящая, или null.</summary>
+        public byte[] Placeholder { get; private set; }
+
+        public double PictureWidth { get; private set; }
+        public double PictureHeight { get; private set; }
+
+        /// <summary>Название файла, песни или вид записи; null — файла нет, а фото показывается само.</summary>
+        public string FileName
+        {
+            get { return _fileName; }
+            private set { Set(ref _fileName, value); }
+        }
+
+        /// <summary>Размер файла или ход загрузки.</summary>
+        public string FileInfo
+        {
+            get { return _fileInfo; }
+            internal set { Set(ref _fileInfo, value); }
+        }
+
+        /// <summary>Доля загруженного от 0 до 1; 0 — загрузка не идёт.</summary>
+        public double Progress
+        {
+            get { return _progress; }
+            internal set { Set(ref _progress, value); }
+        }
+
+        /// <summary>Название страницы, на которую ведёт ссылка в тексте, или null.</summary>
+        public string PageTitle { get; private set; }
+        public string PageText { get; private set; }
+
+        #endregion
+
+        /// <summary>Фото или файл целиком; null — скачивать нечего.</summary>
+        public RemoteFile File { get; private set; }
+
+        /// <summary>Номер сообщения; 0 — ещё не отправлено.</summary>
+        public int Id
+        {
+            get { return _message?.Id() ?? 0; }
+        }
+
+        /// <summary>Сообщение, на которое это отвечает; 0 — не ответ.</summary>
+        public int ReplyToId { get; private set; }
+
+        /// <summary>Просто текст, без оформления: для копирования и правки.</summary>
+        public string PlainText
+        {
+            get { return Outgoing != null ? Outgoing.Text : (_message as Message)?.MessageValue ?? ""; }
+        }
+
+        internal OutgoingMessage Outgoing { get; private set; }
+        internal int Date { get; private set; }
+        internal PeerId AuthorId { get; private set; }
+
+        internal MessageBase Message
+        {
+            get { return _message; }
+        }
+
+        /// <summary>Заполняет строку заново: сообщение новое, изменилось или дошло до сервера.</summary>
+        internal void Show(TelegramClient client, MessageBase message)
+        {
+            _message = message;
+            Outgoing = null;
+            Error = null;
+            Progress = 0;
+            Date = message.Date();
+            IsOutgoing = message.IsOutgoing();
+            AuthorId = message.Author(client.Self?.Id ?? 0);
+            if (IsService)
+            {
+                Text = Plain(Texts.Describe(client, message));
+                Time = "";
+                return;
+            }
+            var ordinary = message as Message;
+            if (ordinary == null)
+                return;
+
+            ReplyToId = (ordinary.ReplyTo as MessageReplyHeader)?.ReplyToMsgId ?? 0;
+            Forwarded = ForwardedFrom(client, ordinary.FwdFrom);
+            Time = (ordinary.Views == null ? "" : "👁 " + ordinary.Views + "  ") + (ordinary.EditDate != null && !ordinary.EditHide ? Texts.Edited : "") + Texts.Clock(Date);
+
+            var page = (ordinary.Media as MessageMediaWebPage)?.Webpage as WebPage;
+            PageTitle = page == null ? null : page.Title ?? page.SiteName;
+            PageText = page?.Description;
+            ShowMedia(client, ordinary);
+            // У вложения, которое показать нельзя, хотя бы видно, что оно было.
+            var note = Picture == null && FileName == null ? Texts.Describe(ordinary.Media) : null;
+            var parts = TextPart.Split(ordinary.MessageValue, ordinary.Entities);
+            Text = note == null ? parts : Plain(note + (parts.Length == 0 ? "" : "\n")).Concat(parts).ToArray();
+        }
+
+        /// <summary>Заполняет строку сообщением из очереди.</summary>
+        internal void Show(OutgoingMessage outgoing)
+        {
+            Text = Plain(outgoing.Text);
+            Time = Texts.Clock(Date);
+            ReplyToId = outgoing.ReplyTo ?? 0;
+            State = outgoing.Error == null ? MessageState.Sending : MessageState.Failed;
+            Error = outgoing.Error == null ? null : Texts.Explain(new MTProto.RpcException(400, outgoing.Error));
+            var file = outgoing.File;
+            if (file == null)
+                return;
+            FileName = file.IsPhoto ? Texts.Describe(new MessageMediaPhoto()) : file.Name;
+            Progress = file.IsUploaded || outgoing.Error != null ? 0 : Math.Max(0.01, (double)file.Uploaded / file.Size);
+            FileInfo = (Progress == 0 ? "" : Texts.FileSize(file.Uploaded) + " / ") + Texts.FileSize(file.Size);
+        }
+
+        private void ShowMedia(TelegramClient client, Message message)
+        {
+            var isSticker = ((message.Media as MessageMediaDocument)?.Document as Document)?.Attributes.Any(a => a is DocumentAttributeSticker) == true;
+            // Стикеры хранятся в форматах, которых телефон не знает, поэтому вместо них — подпись с эмодзи.
+            var picture = isSticker ? null : RemoteFile.PreviewOf(message, PreviewSide);
+            Placeholder = isSticker ? null : RemoteFile.PlaceholderOf(message);
+            if (picture != null && picture.Width > 0 && picture.Height > 0)
+            {
+                var scale = Math.Min(MaxPictureWidth / picture.Width, MaxPictureHeight / picture.Height);
+                PictureWidth = Math.Max(MinPictureSide, Math.Round(picture.Width * scale));
+                PictureHeight = Math.Max(MinPictureSide, Math.Round(picture.Height * scale));
+            }
+            else
+            {
+                PictureWidth = PictureHeight = MaxPictureWidth;
+            }
+            Picture = picture;
+            File = isSticker || message.Media is MessageMediaWebPage ? null : RemoteFile.Of(message);
+            var hasName = File != null && !(message.Media is MessageMediaPhoto);
+            FileName = hasName ? Texts.Describe(message.Media) : null;
+            FileInfo = hasName ? Texts.FileSize(File.Size) : null;
+        }
+
+        private static string ForwardedFrom(TelegramClient client, MessageFwdHeader header)
+        {
+            if (header == null)
+                return null;
+            var from = PeerId.From(header.FromId);
+            return Texts.ForwardedFrom(from.IsEmpty ? Texts.Title(header.FromName) : Texts.Title(client.GetTitle(from)));
+        }
+
+        private static TextPart[] Plain(string text)
+        {
+            return TextPart.Split(text, null);
+        }
+    }
+}

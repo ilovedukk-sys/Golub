@@ -1,0 +1,733 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Golub.Client;
+using Golub.TL.Api;
+
+namespace Golub.Screens
+{
+    /// <summary>
+    /// Переписка. На экране всегда непрерывный кусок истории до самого нового сообщения; при прокрутке вверх
+    /// он растёт. После отправленных сообщений стоят те, что ещё ждут отправки.
+    /// </summary>
+    public sealed class ChatScreen : Screen
+    {
+        private const int FirstPage = 40;
+        private const int NextPage = 60;
+        private const int MaxPage = 100;
+
+        private static readonly TimeSpan TypingShown = TimeSpan.FromSeconds(6);
+        private static readonly TimeSpan TypingSent = TimeSpan.FromSeconds(5);
+
+        private readonly TelegramClient _client;
+        private readonly CancellationTokenSource _closing = new CancellationTokenSource();
+
+        // Что случилось, пока грузилась страница: в ней этих изменений может ещё не быть.
+        private readonly HashSet<int> _deletedWhileLoading = new HashSet<int>();
+        private readonly Dictionary<int, MessageBase> _changedWhileLoading = new Dictionary<int, MessageBase>();
+        private Task _loading;
+        private bool _isLost;
+
+        private readonly int _readAtStart;
+        private int _seen;
+        private int _readByOther;
+        private DateTime _typingSentAt;
+        private int _typingShown;
+        private string _typing;
+        private string _membersText;
+
+        private string _title;
+        private string _status;
+        private string _error;
+        private bool _isLoading;
+        private bool _canWrite;
+        private MessageRow _target;
+        private bool _isEditing;
+
+        public ChatScreen(TelegramClient client, PeerId chat)
+        {
+            _client = client;
+            Chat = chat;
+            Rows = new ObservableCollection<MessageRow>();
+            HasMore = true;
+
+            var item = client.GetChat(chat);
+            _readAtStart = item?.ReadInboxMaxId ?? 0;
+            _seen = _readAtStart;
+            Draft = item?.Draft?.Message ?? "";
+
+            client.Events.MessageAdded += OnMessage;
+            client.Events.MessageChanged += OnChanged;
+            client.Events.MessagesDeleted += OnDeleted;
+            client.Events.HistoryLost += OnHistoryLost;
+            client.Events.OutgoingChanged += OnOutgoing;
+            client.Events.OutgoingRemoved += OnOutgoingRemoved;
+            client.Events.ChatChanged += OnPeerChanged;
+            client.Events.PeerChanged += OnPeerChanged;
+            client.Events.Typing += OnTyping;
+            client.OpenChat(chat);
+
+            RefreshHeader();
+            foreach (var message in client.GetCachedHistory(chat, FirstPage).Messages)
+                Put(message);
+            foreach (var outgoing in client.GetOutgoing(chat))
+                Put(outgoing);
+            MarkUnread();
+            LoadProfile();
+        }
+
+        #region Для разметки
+
+        public PeerId Chat { get; }
+
+        /// <summary>Сообщения от старых к новым.</summary>
+        public ObservableCollection<MessageRow> Rows { get; }
+
+        /// <summary>Недописанное сообщение: его нужно вернуть в поле ввода.</summary>
+        public string Draft { get; }
+
+        public string Title
+        {
+            get { return _title; }
+            private set { Set(ref _title, value); }
+        }
+
+        /// <summary>Печатает, в сети, сколько участников.</summary>
+        public string Status
+        {
+            get { return _status; }
+            private set { Set(ref _status, value); }
+        }
+
+        public string Error
+        {
+            get { return _error; }
+            private set { Set(ref _error, value); }
+        }
+
+        /// <summary>Загружаются сообщения старше тех, что на экране.</summary>
+        public bool IsLoading
+        {
+            get { return _isLoading; }
+            private set { Set(ref _isLoading, value); }
+        }
+
+        public bool CanWrite
+        {
+            get { return _canWrite; }
+            private set { Set(ref _canWrite, value); }
+        }
+
+        /// <summary>Сообщение, на которое пользователь отвечает или которое правит; null — пишет новое.</summary>
+        public MessageRow Target
+        {
+            get { return _target; }
+            private set { Set(ref _target, value); }
+        }
+
+        public bool IsEditing
+        {
+            get { return _isEditing; }
+            private set { Set(ref _isEditing, value); }
+        }
+
+        #endregion
+
+        /// <summary>false — загружено всё до начала переписки.</summary>
+        public bool HasMore { get; private set; }
+
+        /// <summary>С этого сообщения начинается непрочитанное: сюда нужно прокрутить список. null — всё прочитано.</summary>
+        public MessageRow FirstUnread { get; private set; }
+
+        #region Загрузка
+
+        /// <summary>Загружает новейшие сообщения, если в кэше не всё. Без связи ждёт её.</summary>
+        public Task OpenAsync()
+        {
+            var unread = _client.GetChat(Chat)?.UnreadCount ?? 0;
+            return LoadAsync(true, Math.Min(MaxPage, Math.Max(FirstPage, unread + FirstPage / 4)));
+        }
+
+        /// <summary>Список прокрутили почти до верха.</summary>
+        public Task LoadOlderAsync()
+        {
+            return HasMore ? LoadAsync(false, NextPage) : Task.FromResult(true);
+        }
+
+        private Task LoadAsync(bool isNewest, int limit)
+        {
+            if (_loading == null || _loading.IsCompleted)
+                _loading = RunLoadAsync(isNewest, limit);
+            return _loading;
+        }
+
+        private async Task RunLoadAsync(bool isNewest, int limit)
+        {
+            IsLoading = true;
+            try
+            {
+                do
+                {
+                    _isLost = false;
+                    _deletedWhileLoading.Clear();
+                    _changedWhileLoading.Clear();
+                    var before = isNewest ? 0 : Rows.FirstOrDefault(row => row.Id != 0)?.Id ?? 0;
+                    var page = await _client.GetHistoryAsync(Chat, before, limit, _closing.Token);
+                    if (_closing.IsCancellationRequested)
+                        return;
+                    Merge(page, before);
+                    isNewest = true; // если за это время часть истории потерялась, начать нужно с новейших
+                }
+                while (_isLost);
+                Error = null;
+                MarkUnread();
+            }
+            catch (OperationCanceledException)
+            {
+                // Экран закрыли или вышли из аккаунта.
+            }
+            catch (Exception e)
+            {
+                Error = Texts.Explain(e);
+            }
+            finally
+            {
+                IsLoading = false;
+            }
+        }
+
+        private void Merge(HistoryPage page, int before)
+        {
+            var ids = new HashSet<int>(page.Messages.Select(message => message.Id()));
+            var known = Rows.Where(row => row.Id != 0).ToList();
+            if (before == 0 && ids.Count > 0)
+            {
+                // Между прежними сообщениями и этой страницей мог остаться пропуск. Тогда прежние убираем: они загрузятся снова.
+                var oldest = ids.Min();
+                var newest = ids.Max();
+                var isTouching = known.Any(row => ids.Contains(row.Id));
+                foreach (var row in known.Where(row => row.Id >= oldest && row.Id <= newest && !ids.Contains(row.Id) || row.Id < oldest && !isTouching))
+                    Remove(row);
+                if (!isTouching)
+                    HasMore = true;
+            }
+            foreach (var message in page.Messages)
+            {
+                MessageBase newer;
+                if (!_deletedWhileLoading.Contains(message.Id()))
+                    Put(_changedWhileLoading.TryGetValue(message.Id(), out newer) ? newer : message);
+            }
+            // Совсем новое пришло уже после того, как сервер собрал страницу, и на пустой экран его не пустили.
+            if (before == 0)
+                foreach (var message in _changedWhileLoading.Values.Where(m => m.Id() > ids.DefaultIfEmpty().Max() && !_deletedWhileLoading.Contains(m.Id())).ToList())
+                    Put(message);
+            var first = Rows.FirstOrDefault(row => row.Id != 0);
+            if (page.HasStart && (first == null || ids.Count == 0 || ids.Contains(first.Id)))
+                HasMore = false;
+        }
+
+        #endregion
+
+        #region Действия
+
+        /// <summary>Сообщение появилось на экране.</summary>
+        public void Seen(MessageRow row)
+        {
+            if (row.Id <= _seen)
+                return;
+            _seen = row.Id;
+            _client.MarkRead(Chat, row.Id);
+        }
+
+        /// <summary>Пользователь изменил текст в поле ввода.</summary>
+        public void Typed(string text)
+        {
+            if (text == "" || IsEditing || DateTime.UtcNow - _typingSentAt < TypingSent)
+                return;
+            _typingSentAt = DateTime.UtcNow;
+            _client.SendTyping(Chat);
+        }
+
+        /// <summary>Отправляет текст или сохраняет правку.</summary>
+        /// <returns>false — не вышло, текст нужно оставить в поле ввода.</returns>
+        public async Task<bool> SubmitAsync(string text)
+        {
+            text = text.Trim();
+            if (text == "")
+                return false;
+            Error = null;
+            var target = Target;
+            if (!IsEditing)
+            {
+                Target = null;
+                _typingSentAt = default(DateTime);
+                ForgetUnread();
+                _client.SendMessage(Chat, text, target?.Id);
+                return true;
+            }
+            if (!await TryAsync(() => _client.EditMessageAsync(Chat, target.Id, text, _closing.Token)))
+                return false;
+            StopTargeting();
+            return true;
+        }
+
+        /// <summary>Отправляет фото или файл. Содержимое копируется сразу.</summary>
+        public Task<bool> SendFileAsync(Stream content, string name, string mimeType, bool isPhoto, string caption)
+        {
+            var target = IsEditing ? null : Target;
+            StopTargeting();
+            ForgetUnread();
+            return TryAsync(() => _client.SendFileAsync(Chat, content, name, mimeType, isPhoto, caption.Trim(), target?.Id, _closing.Token));
+        }
+
+        /// <summary>Экран закрывается: недописанное не пропадёт.</summary>
+        public void SaveDraft(string text)
+        {
+            if (!IsEditing)
+                _client.SaveDraft(Chat, text.Trim());
+        }
+
+        public void Reply(MessageRow row)
+        {
+            IsEditing = false;
+            Target = row;
+        }
+
+        public void Edit(MessageRow row)
+        {
+            IsEditing = true;
+            Target = row;
+        }
+
+        public void StopTargeting()
+        {
+            Target = null;
+            IsEditing = false;
+        }
+
+        public bool CanReply(MessageRow row)
+        {
+            return CanWrite && row.Id != 0 && !row.IsService;
+        }
+
+        public bool CanForward(MessageRow row)
+        {
+            return row.Id != 0 && !row.IsService && !((Message)row.Message).Noforwards && !IsProtected();
+        }
+
+        public bool CanEdit(MessageRow row)
+        {
+            var message = row.Message as Message;
+            return message != null && message.Out && message.FwdFrom == null && message.ViaBotId == null && !(message.Media is MessageMediaPoll);
+        }
+
+        public bool CanDelete(MessageRow row)
+        {
+            if (row.Id == 0)
+                return true;
+            var channel = _client.GetGroup(Chat) as Channel;
+            return channel == null || row.IsOutgoing || channel.Creator || channel.AdminRights != null && channel.AdminRights.DeleteMessages;
+        }
+
+        /// <summary>Можно выбрать, удалять ли сообщение у собеседника.</summary>
+        public bool CanDeleteForEveryone(MessageRow row)
+        {
+            return row.Id != 0 && !Chat.IsChannel && Chat.Id != _client.Self?.Id && (Chat.IsUser || row.IsOutgoing);
+        }
+
+        /// <summary>Удаляет сообщение, а неотправленное убирает из очереди.</summary>
+        public Task<bool> DeleteAsync(MessageRow row, bool forEveryone)
+        {
+            if (row.Outgoing != null)
+            {
+                _client.Cancel(row.Outgoing);
+                return Task.FromResult(true);
+            }
+            return TryAsync(() => _client.DeleteMessagesAsync(Chat, new[] { row.Id }, forEveryone, _closing.Token));
+        }
+
+        public Task<bool> ForwardAsync(MessageRow row, PeerId to)
+        {
+            return TryAsync(() => _client.ForwardMessagesAsync(Chat, new[] { row.Id }, to, _closing.Token));
+        }
+
+        /// <summary>Повторяет отправку после ошибки.</summary>
+        public void Resend(MessageRow row)
+        {
+            if (row.State == MessageState.Failed)
+                _client.Resend(row.Outgoing);
+        }
+
+        /// <summary>Скачивает файл сообщения и открывает его.</summary>
+        /// <returns>null, если не вышло: причина в <see cref="Error"/>.</returns>
+        public async Task<Stream> OpenFileAsync(MessageRow row)
+        {
+            Stream stream = null;
+            var progress = new FileProgress(loaded => OnUi(() => ShowProgress(row, loaded)));
+            if (!_client.IsFileLoaded(row.File))
+                ShowProgress(row, 0);
+            await TryAsync(async () => stream = await _client.OpenFileAsync(row.File, progress, _closing.Token));
+            row.Progress = 0;
+            if (row.FileName != null)
+                row.FileInfo = Texts.FileSize(row.File.Size);
+            return stream;
+        }
+
+        /// <summary>Чат, на который ведёт упоминание или ссылка.</summary>
+        /// <returns>Пустой адрес, если такого нет.</returns>
+        public async Task<PeerId> FindMentionedAsync(TextPart part)
+        {
+            var found = part.Person;
+            if (part.Username != null)
+                await TryAsync(async () => found = await _client.ResolveUsernameAsync(part.Username, _closing.Token));
+            return found;
+        }
+
+        private async Task<bool> TryAsync(Func<Task> action)
+        {
+            try
+            {
+                await action();
+                return true;
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+            catch (Exception e)
+            {
+                Error = Texts.Explain(e);
+                return false;
+            }
+        }
+
+        private static void ShowProgress(MessageRow row, long loaded)
+        {
+            row.Progress = row.File.Size == 0 ? 0.01 : Math.Max(0.01, (double)loaded / row.File.Size);
+            if (row.FileName != null)
+                row.FileInfo = Texts.FileSize(loaded) + " / " + Texts.FileSize(row.File.Size);
+        }
+
+        #endregion
+
+        #region Изменения
+
+        protected override void OnClosed()
+        {
+            _closing.Cancel();
+            _client.CloseChat();
+            _client.Events.MessageAdded -= OnMessage;
+            _client.Events.MessageChanged -= OnChanged;
+            _client.Events.MessagesDeleted -= OnDeleted;
+            _client.Events.HistoryLost -= OnHistoryLost;
+            _client.Events.OutgoingChanged -= OnOutgoing;
+            _client.Events.OutgoingRemoved -= OnOutgoingRemoved;
+            _client.Events.ChatChanged -= OnPeerChanged;
+            _client.Events.PeerChanged -= OnPeerChanged;
+            _client.Events.Typing -= OnTyping;
+        }
+
+        private void OnMessage(PeerId chat, MessageBase message)
+        {
+            if (chat != Chat)
+                return;
+            OnUi(() =>
+            {
+                _changedWhileLoading[message.Id()] = message;
+                StopTypingOf(message);
+                // На пустой экран страница придёт целиком, а новое сообщение раньше неё скрыло бы пропуск между ними.
+                if (Rows.Any(row => row.Id != 0) || _loading == null || _loading.IsCompleted)
+                    Put(message);
+            });
+        }
+
+        private void OnChanged(PeerId chat, MessageBase message)
+        {
+            if (chat != Chat)
+                return;
+            OnUi(() =>
+            {
+                _changedWhileLoading[message.Id()] = message;
+                // Старые сообщения, до которых не долистали, придут со своей страницей уже исправленными. А сообщение новее
+                // всех на экране для ядра не новое: оно успело попасть в кэш с какой-то страницей истории.
+                var last = Rows.LastOrDefault(row => row.Id != 0);
+                if (last != null && (message.Id() > last.Id || Find(message.Id()) != null))
+                    Put(message);
+            });
+        }
+
+        private void OnDeleted(PeerId chat, int[] ids)
+        {
+            if (chat != Chat && !(chat.IsEmpty && !Chat.IsChannel))
+                return;
+            OnUi(() =>
+            {
+                foreach (var id in ids)
+                {
+                    _deletedWhileLoading.Add(id);
+                    var row = Find(id);
+                    if (row != null)
+                        Remove(row);
+                }
+            });
+        }
+
+        private void OnHistoryLost(PeerId chat)
+        {
+            if (chat != Chat)
+                return;
+            OnUi(() =>
+            {
+                _isLost = true;
+                if (_loading == null || _loading.IsCompleted)
+                    OpenAsync();
+            });
+        }
+
+        private void OnOutgoing(OutgoingMessage outgoing)
+        {
+            if (outgoing.Chat == Chat)
+                OnUi(() =>
+                {
+                    if (_client.GetOutgoing(Chat).Contains(outgoing)) // пока событие шло, сообщение могли отменить или доставить
+                        Put(outgoing);
+                });
+        }
+
+        private void OnOutgoingRemoved(OutgoingMessage outgoing, MessageBase sent)
+        {
+            if (outgoing.Chat != Chat)
+                return;
+            OnUi(() =>
+            {
+                var row = Rows.LastOrDefault(r => r.Outgoing == outgoing);
+                if (row == null)
+                    return;
+                // Строка остаётся на экране и лишь меняет отметку. Но если доставленное уже показано, она лишняя.
+                if (sent == null || Find(sent.Id()) != null || _deletedWhileLoading.Contains(sent.Id()))
+                {
+                    Remove(row);
+                    return;
+                }
+                var from = Rows.IndexOf(row);
+                row.Show(_client, sent);
+                var to = PlaceOf(row.Id, row);
+                if (from != to)
+                    Rows.Move(from, to);
+                Arrange(Math.Min(from, to), Math.Max(from, to) + 1);
+            });
+        }
+
+        private void OnPeerChanged(PeerId peer)
+        {
+            if (peer == Chat)
+                OnUi(RefreshHeader);
+        }
+
+        private void OnTyping(PeerId chat, PeerId who, SendMessageActionBase action)
+        {
+            if (chat != Chat)
+                return;
+            OnUi(async () =>
+            {
+                var number = ++_typingShown;
+                _typing = action is SendMessageCancelAction ? null : Texts.Typing(Chat.IsUser ? null : Texts.Title(_client.GetTitle(who)), action);
+                RefreshHeader();
+                await Task.Delay(TypingShown);
+                if (number != _typingShown || _closing.IsCancellationRequested)
+                    return;
+                _typing = null;
+                RefreshHeader();
+            });
+        }
+
+        private void StopTypingOf(MessageBase message)
+        {
+            if (_typing == null || message.IsOutgoing())
+                return;
+            _typing = null;
+            _typingShown++;
+            RefreshHeader();
+        }
+
+        #endregion
+
+        #region Строки
+
+        private MessageRow Find(int id)
+        {
+            var index = PlaceOf(id, null);
+            return index < Rows.Count && Rows[index].Id == id ? Rows[index] : null;
+        }
+
+        /// <summary>Место сообщения с этим номером. Строки упорядочены по номеру, неотправленные — в конце.</summary>
+        /// <param name="except">Строка, которую при поиске не считать.</param>
+        private int PlaceOf(int id, MessageRow except)
+        {
+            // Почти всегда это конец списка.
+            var place = Rows.Count;
+            while (place > 0 && (Rows[place - 1] == except || Rows[place - 1].Id == 0 || Rows[place - 1].Id >= id))
+                place--;
+            // Перед найденным местом может стоять сама пропущенная строка: тогда без неё всё сдвинется на одну.
+            var index = except == null ? -1 : Rows.IndexOf(except);
+            return index >= 0 && index < place ? place - 1 : place;
+        }
+
+        private void Put(MessageBase message)
+        {
+            if (message is MessageEmpty)
+                return;
+            var row = Find(message.Id());
+            if (row != null)
+            {
+                row.Show(_client, message);
+                Arrange(Rows.IndexOf(row), Rows.IndexOf(row) + 1);
+                return;
+            }
+            row = new MessageRow(message);
+            row.Show(_client, message);
+            var place = PlaceOf(message.Id(), null);
+            Rows.Insert(place, row);
+            Arrange(place, place + 1);
+        }
+
+        private void Put(OutgoingMessage outgoing)
+        {
+            var row = Rows.LastOrDefault(r => r.Outgoing == outgoing);
+            if (row != null)
+            {
+                row.Show(outgoing);
+                return;
+            }
+            row = new MessageRow(outgoing);
+            row.Show(outgoing);
+            Rows.Add(row);
+            Arrange(Rows.Count - 1, Rows.Count - 1);
+        }
+
+        private void Remove(MessageRow row)
+        {
+            if (Target == row)
+                StopTargeting();
+            if (FirstUnread == row)
+                FirstUnread = null;
+            var index = Rows.IndexOf(row);
+            Rows.RemoveAt(index);
+            Arrange(index, index);
+        }
+
+        /// <summary>Обновляет то, что зависит от соседей: дату, автора, цитату, отметку о прочтении.</summary>
+        private void Arrange(int from, int to)
+        {
+            for (var i = Math.Max(0, from); i <= to && i < Rows.Count; i++)
+            {
+                var row = Rows[i];
+                var previous = i == 0 ? null : Rows[i - 1];
+                var isNewDay = previous == null || Texts.ToLocal(previous.Date).Date != Texts.ToLocal(row.Date).Date;
+                row.Day = isNewDay ? Texts.Day(row.Date, DateTime.Now) : null;
+                var isSameAuthor = !isNewDay && !previous.IsService && previous.AuthorId == row.AuthorId;
+                row.Author = Chat.IsUser || row.IsOutgoing || row.IsService || row.AuthorId == Chat || isSameAuthor ? null : Texts.Title(_client.GetTitle(row.AuthorId));
+                ShowReply(row);
+                ShowState(row);
+            }
+        }
+
+        private void ShowReply(MessageRow row)
+        {
+            if (row.ReplyToId == 0)
+                return;
+            var original = Find(row.ReplyToId)?.Message;
+            var quote = ((row.Message as Message)?.ReplyTo as MessageReplyHeader)?.QuoteText;
+            row.ReplyTitle = original == null ? Texts.Message : original.IsOutgoing() ? Texts.You : Texts.Title(_client.GetTitle(original.Author(_client.Self?.Id ?? 0)));
+            row.ReplyText = quote ?? (original == null ? "" : Texts.Describe(_client, original));
+        }
+
+        private void ShowState(MessageRow row)
+        {
+            if (row.Id != 0)
+                row.State = !row.IsOutgoing || row.IsService ? MessageState.Received : row.Id <= _readByOther ? MessageState.Read : MessageState.Sent;
+        }
+
+        private void MarkUnread()
+        {
+            if (FirstUnread != null || _readAtStart == 0)
+                return;
+            var index = Rows.TakeWhile(row => row.Id == 0 || row.Id <= _readAtStart || row.IsOutgoing).Count();
+            // Черта нужна, только если выше неё есть прочитанное: иначе неизвестно, где началось новое.
+            if (index == 0 || index == Rows.Count)
+                return;
+            FirstUnread = Rows[index];
+            FirstUnread.StartsUnread = true;
+        }
+
+        private void ForgetUnread()
+        {
+            if (FirstUnread != null)
+                FirstUnread.StartsUnread = false;
+        }
+
+        #endregion
+
+        #region Заголовок
+
+        private void RefreshHeader()
+        {
+            Title = Chat.Id == _client.Self?.Id && Chat.IsUser ? Texts.SavedMessages : Texts.Title(_client.GetTitle(Chat));
+            CanWrite = Rights.CanWrite(_client, Chat);
+            Status = _typing ?? Texts.Status(_client, Chat, DateTime.UtcNow) ?? _membersText;
+
+            var read = _client.GetChat(Chat)?.ReadOutboxMaxId ?? 0;
+            if (read == _readByOther)
+                return;
+            _readByOther = read;
+            foreach (var row in Rows)
+                ShowState(row);
+        }
+
+        // Сколько в канале подписчиков, сервер сообщает только в подробностях о нём.
+        private async void LoadProfile()
+        {
+            if (!Chat.IsChannel || Texts.Status(_client, Chat, DateTime.UtcNow) != null)
+                return;
+            try
+            {
+                var profile = await _client.GetProfileAsync(Chat, _closing.Token);
+                if (profile.MembersCount == null || _closing.IsCancellationRequested)
+                    return;
+                _membersText = Texts.Members(profile.MembersCount.Value, (_client.GetGroup(Chat) as Channel)?.Broadcast == true);
+                RefreshHeader();
+            }
+            catch (Exception)
+            {
+                // Число участников — мелочь, без него можно обойтись.
+            }
+        }
+
+        private bool IsProtected()
+        {
+            var group = _client.GetGroup(Chat);
+            return (group as Channel)?.Noforwards ?? (group as Chat)?.Noforwards ?? false;
+        }
+
+        #endregion
+
+        private sealed class FileProgress : IProgress<long>
+        {
+            private readonly Action<long> _report;
+
+            public FileProgress(Action<long> report)
+            {
+                _report = report;
+            }
+
+            public void Report(long value)
+            {
+                _report(value);
+            }
+        }
+    }
+}
