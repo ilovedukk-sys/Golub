@@ -27,7 +27,7 @@ jobs:
           Report 'Части Windows' ($items | Where-Object { $_.FriendlyName -match 'Phone|Windows|Store|Emul|Silver|Universal' } | ForEach-Object { "$($_.Id) | $($_.Selected) | $($_.Hidden) | $($_.FriendlyName)" })
           Report 'Начало файла' ((Get-Content admin.xml -TotalCount 8) -join "`n")
           $parent = $xml.AdminDeploymentCustomizations.SelectableItemCustomizations
-          $wanted = $items | Where-Object { $_.FriendlyName -match 'Windows Phone 8|Windows 8\.1' -and $_.FriendlyName -notmatch 'Emulator' }
+          $wanted = $items | Where-Object { $_.Id -eq 'ToolsForWin81_WP80_WP81V1' }
           foreach ($i in $items) { if ($i.Hidden -eq 'no') { $i.Selected = 'no' } }
           foreach ($i in $wanted) { $i.Selected = 'yes'; $null = $parent.RemoveChild($i); $null = $parent.AppendChild($i) }
           $xml.Save("$pwd\admin2.xml")
@@ -36,7 +36,14 @@ jobs:
           $p = Start-Process .\vs2015.exe -ArgumentList '/AdminFile', "$pwd\admin2.xml", '/quiet', '/norestart', '/Log', "$pwd\vs.log" -PassThru
           $done = $p.WaitForExit(100 * 60000)
           Report 'Итог установки' "завершено: $done, код: $(if ($done) { $p.ExitCode }), минут: $([int]((Get-Date) - $t).TotalMinutes)"
-          Report 'Ошибки в журнале' (Get-ChildItem vs*.log | Select-String -Pattern 'e000|Error 0x|failed' | Select-Object -Last 25 | ForEach-Object { $_.Line.Substring(0, [Math]::Min(300, $_.Line.Length)) })
+          $logs = Get-ChildItem vs*.log
+          Report 'Журналы' ($logs | ForEach-Object { "$($_.Name) $($_.Length)" })
+          Report 'Ошибки в журнале' ($logs | Select-String -Pattern '\]e\d{3}:|result: 0x[^0]|non-success|Error 0x|returned 1603|MUX:  (Exit|Go to Finish)' | ForEach-Object { "$($_.Filename): " + $_.Line.Substring(0, [Math]::Min(420, $_.Line.Length)) } | Select-Object -First 40)
+          Report 'Поставлено' ($logs | Select-String -Pattern 'Applied execute package: ([^,]+), result: (0x\w+)' | ForEach-Object { $_.Matches[0].Groups[1].Value + ' ' + $_.Matches[0].Groups[2].Value } | Select-Object -Last 120)
+          foreach ($l in $logs | Where-Object { $_.Length -gt 0 }) {
+            $m = Select-String -Path $l.FullName -Pattern 'Return value 3|Error \d{4}\.' | Select-Object -First 1
+            if ($m) { Report "Сбой в $($l.Name)" ((Get-Content $l.FullName)[([Math]::Max(0, $m.LineNumber - 25))..($m.LineNumber + 2)] -join "`n") }
+          }
       - name: Что появилось
         continue-on-error: true
         shell: pwsh
