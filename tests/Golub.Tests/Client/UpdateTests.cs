@@ -296,6 +296,35 @@ public class UpdateTests : TelegramFixture
         await Synced(client);
     }
 
+    /// <summary>Сервер прислал снимок чата с сообщениями, обновления о которых ещё идут, а о прочитанном здесь он не знает.</summary>
+    [Fact]
+    public async Task Snapshot_ahead_of_updates_does_not_hide_unread_messages()
+    {
+        ClientTimings.Idle = TimeSpan.FromMinutes(10);
+        var first = Telegram.Receive(_group, "раз", from: 102);
+        Telegram.Receive(_group, "два", from: 102);
+        Telegram.Pin(_group, true);
+        var client = await LogInAsync();
+        await client.GetHistoryAsync(_group, 0, 100, Token);
+        var isAsked = false;
+        Telegram.Override = call =>
+        {
+            if (call.Method != MessagesGetPinnedDialogs.TLId || isAsked)
+                return null;
+            isAsked = true;
+            Telegram.HoldUpdates = true;
+            Telegram.Receive(_group, "три", from: 102);
+            Telegram.Receive(_group, "Вас зовут", from: 102, mentioned: true);
+            client.MarkRead(_group, first.Id);
+            return null;
+        };
+        Server.SendUpdate(new UpdateShort { Update = new UpdatePinnedDialogs() });
+        await Until(() => Count(MessagesReadHistory.TLId) == 1);
+        Telegram.Release(count => Enumerable.Range(0, count));
+        await Synced(client);
+        Assert.Equal((3, 1), (client.GetChat(_group).UnreadCount, client.GetChat(_group).UnreadMentionsCount));
+    }
+
     [Fact]
     public async Task Mention_seen_here_stays_seen_while_the_server_does_not_know()
     {
