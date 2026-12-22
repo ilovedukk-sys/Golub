@@ -62,6 +62,28 @@ sealed partial class FakeTelegram
     public int Pts => _common.Pts;
     public List<uint> Methods { get; } = [];
 
+    /// <summary>Общие настройки уведомлений: люди, группы, каналы.</summary>
+    public PeerNotifySettings[] NotifyDefaults { get; } = [new(), new(), new()];
+
+    public DialogFilterBase[] Folders { get; private set; } = [];
+
+    /// <summary>Папки настроили на другом устройстве.</summary>
+    public void SetFolders(params DialogFilterBase[] folders) => _server.Locked(() =>
+    {
+        Folders = folders;
+        Send(new UpdateDialogFilters(), ordered: false);
+    });
+
+    /// <summary>Как к этому собеседнику обращается клиент.</summary>
+    public InputPeerBase Input(PeerId id) => id.Id == SelfId && id.IsUser ? new InputPeerSelf() : id.IsUser ? new InputPeerUser { UserId = id.Id, AccessHash = id.Id * 7 }
+        : id.IsChannel ? new InputPeerChannel { ChannelId = id.Id, AccessHash = id.Id * 11 } : new InputPeerChat { ChatId = id.Id };
+
+    public void SetNotifyDefaults(NotifyPeerBase scope, PeerNotifySettings settings) => _server.Locked(() =>
+    {
+        NotifyDefaults[scope switch { NotifyUsers => 0, NotifyChats => 1, _ => 2 }] = settings;
+        Send(new UpdateNotifySettings { Peer = scope, NotifySettings = settings }, ordered: false);
+    });
+
     public FakeChat this[PeerId id] => _chats[id];
     public IEnumerable<FakeChat> Chats => _chats.Values;
 
@@ -418,6 +440,8 @@ sealed partial class FakeTelegram
             case MessagesGetPinnedDialogs.TLId:
                 var pinned = _chats.Values.Where(c => c.PinOrder > 0 && !c.IsLeft).OrderBy(c => c.PinOrder).ToList();
                 return PeerDialogs(MessagesGetPinnedDialogs.ReadBody(call.Body).FolderId == 0 ? pinned : []);
+            case MessagesGetDialogFilters.TLId:
+                return new MessagesDialogFilters { Filters = Folders };
             case MessagesGetPeerDialogs.TLId:
                 var asked = MessagesGetPeerDialogs.ReadBody(call.Body).Peers.Select(p => ChatOf(((InputDialogPeer)p).Peer)).ToList();
                 return asked.Any(c => c.IsLeft) ? Error(400, "CHANNEL_PRIVATE") : PeerDialogs(asked);
@@ -526,9 +550,8 @@ sealed partial class FakeTelegram
 
     TLObject Dialogs(MessagesGetDialogs request)
     {
-        Assert.True(request.ExcludePinned);
-        var all = _chats.Values.Where(c => c.Top != null && c.PinOrder == 0 && !c.IsLeft && c.FolderId == (request.FolderId ?? 0))
-            .OrderByDescending(c => c.Top.Date()).ThenByDescending(c => c.Top.Id()).ToList();
+        var all = _chats.Values.Where(c => c.Top != null && (c.PinOrder == 0 || !request.ExcludePinned) && !c.IsLeft && c.FolderId == (request.FolderId ?? 0))
+            .OrderBy(c => c.PinOrder == 0).ThenBy(c => c.PinOrder).ThenByDescending(c => c.Top.Date()).ThenByDescending(c => c.Top.Id()).ToList();
         var offset = request.OffsetDate == 0 ? 0 : all.TakeWhile(c => c.Top.Date() >= request.OffsetDate && (c.Top.Date() > request.OffsetDate || c.Top.Id() >= request.OffsetId)).Count();
         var page = all.Skip(offset).Take(request.Limit).ToList();
         if (offset == 0 && page.Count == all.Count)

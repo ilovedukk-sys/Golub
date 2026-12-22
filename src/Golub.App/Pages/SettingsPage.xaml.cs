@@ -20,6 +20,10 @@ namespace Golub.App
             TitleText.Text = Texts.Settings;
             FilesTitleText.Text = Texts.DownloadedFiles;
             ClearButton.Content = Texts.Clear;
+            CheckSwitch.Header = Texts.CheckSwitch;
+            CheckSwitch.OnContent = Texts.On;
+            CheckSwitch.OffContent = Texts.Off;
+            CheckSwitch.IsOn = BackgroundCheck.IsEnabled;
             SpeedButton.Content = Texts.PhoneSpeed;
             LogOutButton.Content = Texts.LogOut;
             var version = Package.Current.Id.Version;
@@ -33,6 +37,7 @@ namespace Golub.App
             NameText.Text = _screen.Name;
             PhoneText.Text = _screen.Phone + (_screen.Username == null ? "" : "\n" + _screen.Username);
             Refresh();
+            ShowCheck(true);
         }
 
         protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -51,6 +56,21 @@ namespace Golub.App
             ErrorText.Text = _screen.Error ?? "";
             Progress.Visibility = _screen.IsBusy ? Visibility.Visible : Visibility.Collapsed;
             ClearButton.IsEnabled = LogOutButton.IsEnabled = !_screen.IsBusy;
+        }
+
+        private async void OnCheckToggled(object sender, RoutedEventArgs e)
+        {
+            if (CheckSwitch.IsOn == BackgroundCheck.IsEnabled)
+                return; // так выглядит и первая установка переключателя
+            BackgroundCheck.IsEnabled = CheckSwitch.IsOn;
+            ShowCheck(await BackgroundCheck.UpdateAsync());
+        }
+
+        private void ShowCheck(bool isAllowed)
+        {
+            var report = CheckReport.Read();
+            CheckText.Text = !isAllowed ? Texts.CheckDenied
+                : BackgroundCheck.IsEnabled ? Texts.CheckNote + "\n" + Texts.LastCheck(report.Time, report.Error, DateTime.Now) : Texts.CheckNote;
         }
 
         private async void OnClear(object sender, RoutedEventArgs e)

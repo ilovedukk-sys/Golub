@@ -2847,6 +2847,9 @@ namespace Golub.TL.Api
                 case UpdateFolderPeers.TLId: result = UpdateFolderPeers.ReadBody(r); break;
                 case UpdatePeerSettings.TLId: result = UpdatePeerSettings.ReadBody(r); break;
                 case UpdateLoginToken.TLId: result = UpdateLoginToken.ReadBody(r); break;
+                case UpdateDialogFilter.TLId: result = UpdateDialogFilter.ReadBody(r); break;
+                case UpdateDialogFilterOrder.TLId: result = UpdateDialogFilterOrder.ReadBody(r); break;
+                case UpdateDialogFilters.TLId: result = UpdateDialogFilters.ReadBody(r); break;
                 case UpdateChannelMessageForwards.TLId: result = UpdateChannelMessageForwards.ReadBody(r); break;
                 case UpdatePeerBlocked.TLId: result = UpdatePeerBlocked.ReadBody(r); break;
                 case UpdateChannelUserTyping.TLId: result = UpdateChannelUserTyping.ReadBody(r); break;
@@ -4094,6 +4097,64 @@ namespace Golub.TL.Api
         public static UpdateLoginToken ReadBody(TLReader r)
         {
             var o = new UpdateLoginToken();
+            return o;
+        }
+    }
+
+    /// <summary>updateDialogFilter</summary>
+    public sealed class UpdateDialogFilter : UpdateBase
+    {
+        public const uint TLId = 0x26ffde7d;
+        public override uint Constructor { get { return TLId; } }
+        public int Id;
+        public DialogFilterBase Filter;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (Filter != null) flags |= 0x1;
+            w.WriteInt32(flags);
+            w.WriteInt32(Id);
+            if ((flags & 0x1) != 0) w.WriteObject(Filter, "filter");
+        }
+        public static UpdateDialogFilter ReadBody(TLReader r)
+        {
+            var o = new UpdateDialogFilter();
+            var flags = r.ReadInt32();
+            o.Id = r.ReadInt32();
+            if ((flags & 0x1) != 0) o.Filter = Api.DialogFilterBase.Read(r);
+            return o;
+        }
+    }
+
+    /// <summary>updateDialogFilterOrder</summary>
+    public sealed class UpdateDialogFilterOrder : UpdateBase
+    {
+        public const uint TLId = 0xa5d72105;
+        public override uint Constructor { get { return TLId; } }
+        public int[] Order;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteVector(Order, "order");
+        }
+        public static UpdateDialogFilterOrder ReadBody(TLReader r)
+        {
+            var o = new UpdateDialogFilterOrder();
+            o.Order = r.ReadVector(TLReader.ReadInt32);
+            return o;
+        }
+    }
+
+    /// <summary>updateDialogFilters</summary>
+    public sealed class UpdateDialogFilters : UpdateBase
+    {
+        public const uint TLId = 0x3504914f;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static UpdateDialogFilters ReadBody(TLReader r)
+        {
+            var o = new UpdateDialogFilters();
             return o;
         }
     }
@@ -9066,6 +9127,187 @@ namespace Golub.TL.Api
             if ((flags & 0x100) != 0) o.SuggestedPost = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 182));
             if ((flags & 0x200) != 0) o.RichMessage = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 151));
             if ((flags & 0x400) != 0) o.AiStyle = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 65));
+            return o;
+        }
+    }
+
+    /// <summary>messages.dialogFilters</summary>
+    public sealed class MessagesDialogFilters : TLObject
+    {
+        public const uint TLId = 0x2ad93719;
+        public override uint Constructor { get { return TLId; } }
+        public bool TagsEnabled;
+        public DialogFilterBase[] Filters;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (TagsEnabled) flags |= 0x1;
+            w.WriteInt32(flags);
+            w.WriteVector(Filters, "filters");
+        }
+        public static MessagesDialogFilters ReadBody(TLReader r)
+        {
+            var o = new MessagesDialogFilters();
+            var flags = r.ReadInt32();
+            o.TagsEnabled = (flags & 0x1) != 0;
+            o.Filters = r.ReadVector(Api.DialogFilterBase.Read);
+            return o;
+        }
+        public static MessagesDialogFilters Read(TLReader r)
+        {
+            r.Enter();
+            var id = r.ReadUInt32();
+            if (id != TLId)
+                throw r.Unexpected(id, "messages.DialogFilters");
+            var result = ReadBody(r);
+            r.Leave();
+            return result;
+        }
+    }
+
+    /// <summary>DialogFilter</summary>
+    public abstract class DialogFilterBase : TLObject
+    {
+        public static DialogFilterBase Read(TLReader r)
+        {
+            r.Enter();
+            var id = r.ReadUInt32();
+            DialogFilterBase result;
+            switch (id)
+            {
+                case DialogFilter.TLId: result = DialogFilter.ReadBody(r); break;
+                case DialogFilterDefault.TLId: result = DialogFilterDefault.ReadBody(r); break;
+                case DialogFilterChatlist.TLId: result = DialogFilterChatlist.ReadBody(r); break;
+                default: throw r.Unexpected(id, "DialogFilter");
+            }
+            r.Leave();
+            return result;
+        }
+    }
+
+    /// <summary>dialogFilter</summary>
+    public sealed class DialogFilter : DialogFilterBase
+    {
+        public const uint TLId = 0xaa472651;
+        public override uint Constructor { get { return TLId; } }
+        public bool Contacts;
+        public bool NonContacts;
+        public bool Groups;
+        public bool Broadcasts;
+        public bool Bots;
+        public bool ExcludeMuted;
+        public bool ExcludeRead;
+        public bool ExcludeArchived;
+        public bool TitleNoanimate;
+        public int Id;
+        public TextWithEntities Title;
+        public string Emoticon;
+        public int? Color;
+        public InputPeerBase[] PinnedPeers;
+        public InputPeerBase[] IncludePeers;
+        public InputPeerBase[] ExcludePeers;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (Contacts) flags |= 0x1;
+            if (NonContacts) flags |= 0x2;
+            if (Groups) flags |= 0x4;
+            if (Broadcasts) flags |= 0x8;
+            if (Bots) flags |= 0x10;
+            if (ExcludeMuted) flags |= 0x800;
+            if (ExcludeRead) flags |= 0x1000;
+            if (ExcludeArchived) flags |= 0x2000;
+            if (TitleNoanimate) flags |= 0x10000000;
+            if (Emoticon != null) flags |= 0x2000000;
+            if (Color != null) flags |= 0x8000000;
+            w.WriteInt32(flags);
+            w.WriteInt32(Id);
+            w.WriteObject(Title, "title");
+            if ((flags & 0x2000000) != 0) w.WriteString(Emoticon, "emoticon");
+            if ((flags & 0x8000000) != 0) w.WriteInt32(Color, "color");
+            w.WriteVector(PinnedPeers, "pinned_peers");
+            w.WriteVector(IncludePeers, "include_peers");
+            w.WriteVector(ExcludePeers, "exclude_peers");
+        }
+        public static DialogFilter ReadBody(TLReader r)
+        {
+            var o = new DialogFilter();
+            var flags = r.ReadInt32();
+            o.Contacts = (flags & 0x1) != 0;
+            o.NonContacts = (flags & 0x2) != 0;
+            o.Groups = (flags & 0x4) != 0;
+            o.Broadcasts = (flags & 0x8) != 0;
+            o.Bots = (flags & 0x10) != 0;
+            o.ExcludeMuted = (flags & 0x800) != 0;
+            o.ExcludeRead = (flags & 0x1000) != 0;
+            o.ExcludeArchived = (flags & 0x2000) != 0;
+            o.TitleNoanimate = (flags & 0x10000000) != 0;
+            o.Id = r.ReadInt32();
+            o.Title = Api.TextWithEntities.Read(r);
+            if ((flags & 0x2000000) != 0) o.Emoticon = r.ReadString();
+            if ((flags & 0x8000000) != 0) o.Color = r.ReadInt32();
+            o.PinnedPeers = r.ReadVector(Api.InputPeerBase.Read);
+            o.IncludePeers = r.ReadVector(Api.InputPeerBase.Read);
+            o.ExcludePeers = r.ReadVector(Api.InputPeerBase.Read);
+            return o;
+        }
+    }
+
+    /// <summary>dialogFilterDefault</summary>
+    public sealed class DialogFilterDefault : DialogFilterBase
+    {
+        public const uint TLId = 0x363293ae;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static DialogFilterDefault ReadBody(TLReader r)
+        {
+            var o = new DialogFilterDefault();
+            return o;
+        }
+    }
+
+    /// <summary>dialogFilterChatlist</summary>
+    public sealed class DialogFilterChatlist : DialogFilterBase
+    {
+        public const uint TLId = 0x96537bd7;
+        public override uint Constructor { get { return TLId; } }
+        public bool HasMyInvites;
+        public bool TitleNoanimate;
+        public int Id;
+        public TextWithEntities Title;
+        public string Emoticon;
+        public int? Color;
+        public InputPeerBase[] PinnedPeers;
+        public InputPeerBase[] IncludePeers;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (HasMyInvites) flags |= 0x4000000;
+            if (TitleNoanimate) flags |= 0x10000000;
+            if (Emoticon != null) flags |= 0x2000000;
+            if (Color != null) flags |= 0x8000000;
+            w.WriteInt32(flags);
+            w.WriteInt32(Id);
+            w.WriteObject(Title, "title");
+            if ((flags & 0x2000000) != 0) w.WriteString(Emoticon, "emoticon");
+            if ((flags & 0x8000000) != 0) w.WriteInt32(Color, "color");
+            w.WriteVector(PinnedPeers, "pinned_peers");
+            w.WriteVector(IncludePeers, "include_peers");
+        }
+        public static DialogFilterChatlist ReadBody(TLReader r)
+        {
+            var o = new DialogFilterChatlist();
+            var flags = r.ReadInt32();
+            o.HasMyInvites = (flags & 0x4000000) != 0;
+            o.TitleNoanimate = (flags & 0x10000000) != 0;
+            o.Id = r.ReadInt32();
+            o.Title = Api.TextWithEntities.Read(r);
+            if ((flags & 0x2000000) != 0) o.Emoticon = r.ReadString();
+            if ((flags & 0x8000000) != 0) o.Color = r.ReadInt32();
+            o.PinnedPeers = r.ReadVector(Api.InputPeerBase.Read);
+            o.IncludePeers = r.ReadVector(Api.InputPeerBase.Read);
             return o;
         }
     }

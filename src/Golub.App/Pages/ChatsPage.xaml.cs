@@ -1,5 +1,7 @@
-using System.ComponentModel;
+using System.Collections.Specialized;
+using System.Linq;
 using System.Threading.Tasks;
+using Golub.Client;
 using Golub.Screens;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -19,26 +21,23 @@ namespace Golub.App
             _row = row;
         }
 
-        public Task<bool> SendAsync(Client.PeerId to)
+        public Task<bool> SendAsync(PeerId to)
         {
             return _from.ForwardAsync(_row, to);
         }
     }
 
-    /// <summary>Список чатов. Он же показывает архив и помогает выбрать, кому переслать сообщение.</summary>
+    /// <summary>Чаты по папкам. Эта же страница показывает архив и помогает выбрать, кому переслать сообщение.</summary>
     public sealed partial class ChatsPage : Page
     {
         /// <summary>Параметр перехода: открыть архив.</summary>
         internal const string Archive = "archive";
 
-        // За сколько строк до конца загружать следующую часть списка.
-        private const int LoadAhead = 10;
-
-        private ChatListScreen _screen;
+        private FoldersScreen _screen;
         private StatusLine _status;
         private ForwardRequest _forward;
         private object _parameter;
-        private bool _isLoading;
+        private bool _isRebuilding;
 
         public ChatsPage()
         {
@@ -50,68 +49,108 @@ namespace Golub.App
             SettingsButton.Label = Texts.Settings;
         }
 
-        protected override async void OnNavigatedTo(NavigationEventArgs e)
+        private ChatList Current
+        {
+            get { return (Folders.SelectedItem as PivotItem)?.Content as ChatList; }
+        }
+
+        protected override void OnNavigatedTo(NavigationEventArgs e)
         {
             _status = new StatusLine(App.Client);
-            if (e.NavigationMode == NavigationMode.Back && _screen != null && Equals(_parameter, e.Parameter))
+            if (e.NavigationMode == NavigationMode.Back && Folders.Items.Count > 0 && Equals(_parameter, e.Parameter))
+            {
+                if (_screen != null)
+                    _screen.IsHidden = false;
+                Current?.Show();
                 return;
-            _screen?.Dispose();
+            }
+            Close();
             _parameter = e.Parameter;
-            _isLoading = false;
-            var isArchive = e.Parameter as string == Archive;
             _forward = e.Parameter as ForwardRequest;
-            TitleText.Text = _forward != null ? Texts.ForwardTo : isArchive ? Texts.Archive : Texts.Chats;
+            var isArchive = e.Parameter as string == Archive;
+            TitleText.Text = _forward == null ? "" : Texts.ForwardTo;
+            TitleText.Visibility = _forward == null ? Visibility.Collapsed : Visibility.Visible;
             Commands.Visibility = isArchive || _forward != null ? Visibility.Collapsed : Visibility.Visible;
-            _screen = new ChatListScreen(App.Client, isArchive);
-            _screen.PropertyChanged += OnScreenChanged;
-            List.ItemsSource = _screen.Rows;
-            Refresh();
-            if (_screen.Rows.Count == 0)
-                await LoadMoreAsync();
+            if (isArchive)
+            {
+                Folders.Items.Add(NewItem(FolderTab.Archive));
+                Current?.Show();
+                return;
+            }
+            _screen = new FoldersScreen(App.Client);
+            _screen.Tabs.CollectionChanged += OnTabsChanged;
+            Rebuild();
         }
 
         protected override void OnNavigatedFrom(NavigationEventArgs e)
         {
             _status.Dispose();
-            if (e.NavigationMode != NavigationMode.Back)
+            if (e.NavigationMode == NavigationMode.Back)
+            {
+                Close();
                 return;
-            _screen.Dispose();
+            }
+            // Пока открыт чат, список не тратит время на обновления.
+            Current?.Hide();
+            if (_screen != null)
+                _screen.IsHidden = true;
+        }
+
+        private void Close()
+        {
+            _screen?.Dispose();
             _screen = null;
+            foreach (PivotItem item in Folders.Items)
+                ((ChatList)item.Content).Close();
+            _isRebuilding = true;
+            Folders.Items.Clear();
+            _isRebuilding = false;
         }
 
-        private void OnScreenChanged(object sender, PropertyChangedEventArgs e)
+        private void OnTabsChanged(object sender, NotifyCollectionChangedEventArgs e)
         {
-            if (sender == _screen) // последние изменения приходят и после закрытия
-                Refresh();
+            Rebuild();
         }
 
-        private void Refresh()
+        // Папки меняются редко, поэтому вкладки проще расставить заново. Открытые списки при этом остаются.
+        private void Rebuild()
         {
-            NoteText.Text = _screen.Error ?? _screen.Note ?? "";
-            NoteText.Visibility = NoteText.Text == "" ? Visibility.Collapsed : Visibility.Visible;
-        }
-
-        private async void OnRowShown(ListViewBase sender, ContainerContentChangingEventArgs e)
-        {
-            if (_screen != null && !e.InRecycleQueue && e.ItemIndex >= _screen.Rows.Count - LoadAhead)
-                await LoadMoreAsync();
-        }
-
-        private async Task LoadMoreAsync()
-        {
-            if (_isLoading)
+            if (_screen == null)
                 return;
-            _isLoading = true;
-            var screen = _screen;
-            var count = screen.Rows.Count;
-            await screen.LoadMoreAsync();
-            // Если ничего не добавилось, список кончился, и спрашивать снова незачем.
-            _isLoading = screen == _screen && screen.Error == null && screen.Rows.Count == count;
+            var known = Folders.Items.Cast<PivotItem>().ToDictionary(item => ((FolderTab)item.Header).Id);
+            var selected = Folders.SelectedItem;
+            var wanted = _screen.Tabs.Select(tab => known.ContainsKey(tab.Id) ? known[tab.Id] : NewItem(tab)).ToList();
+            _isRebuilding = true;
+            foreach (var item in known.Values.Where(item => !wanted.Contains(item)))
+                ((ChatList)item.Content).Close();
+            Folders.Items.Clear();
+            foreach (var item in wanted)
+                Folders.Items.Add(item);
+            var current = wanted.Contains(selected) ? selected : wanted.First(item => ((FolderTab)item.Header).Id == ChatListScreen.All);
+            if (Folders.SelectedItem != current)
+                Folders.SelectedItem = current;
+            _isRebuilding = false;
+            Current?.Show();
         }
 
-        private async void OnChatClicked(object sender, ItemClickEventArgs e)
+        private PivotItem NewItem(FolderTab tab)
         {
-            var chat = ((ChatRow)e.ClickedItem).Id;
+            var list = new ChatList(tab.Id);
+            list.ChatChosen += OnChatChosen;
+            return new PivotItem { Header = tab, Content = list, Margin = new Thickness(0) };
+        }
+
+        private void OnFolderChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_isRebuilding)
+                return;
+            foreach (PivotItem item in e.RemovedItems)
+                ((ChatList)item.Content).Hide();
+            Current?.Show();
+        }
+
+        private async void OnChatChosen(PeerId chat)
+        {
             if (_forward == null)
             {
                 Frame.Navigate(typeof(ChatPage), new ChatAddress(chat));

@@ -23,6 +23,9 @@ namespace Golub.Client
         /// <summary>Строка чата изменилась: последнее сообщение, счётчик, закрепление. Чат мог появиться или исчезнуть.</summary>
         public event Action<PeerId> ChatChanged;
 
+        /// <summary>Папки добавили, удалили, переставили или изменили их правила.</summary>
+        public event Action FoldersChanged;
+
         /// <summary>Изменились имя, фото, права или состояние «в сети».</summary>
         public event Action<PeerId> PeerChanged;
 
@@ -78,6 +81,11 @@ namespace Golub.Client
         internal void RaiseChat(PeerId chat)
         {
             Add(() => ChatChanged?.Invoke(chat));
+        }
+
+        internal void RaiseFolders()
+        {
+            Add(() => FoldersChanged?.Invoke());
         }
 
         internal void RaisePeer(PeerId peer)

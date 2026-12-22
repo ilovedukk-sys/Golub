@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="14.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Фоновая задача: система запускает её отдельно от приложения. Собирается вместе с ним. -->
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">ARM</Platform>
+    <ProjectGuid>{3D0F2B8A-7C51-4E6E-9A43-1B8E5D7C2F60}</ProjectGuid>
+    <OutputType>winmdobj</OutputType>
+    <AppDesignerFolder>Properties</AppDesignerFolder>
+    <RootNamespace>Golub.Background</RootNamespace>
+    <AssemblyName>Golub.Background</AssemblyName>
+    <DefaultLanguage>ru-RU</DefaultLanguage>
+    <TargetPlatformVersion>8.1</TargetPlatformVersion>
+    <MinimumVisualStudioVersion>12</MinimumVisualStudioVersion>
+    <FileAlignment>512</FileAlignment>
+    <ProjectTypeGuids>{76F1466A-8B6D-4E39-A767-685A06062A39};{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}</ProjectTypeGuids>
+    <DefineConstants>TRACE;NETFX_CORE;WINDOWS_PHONE_APP</DefineConstants>
+    <NoWarn>;2008</NoWarn>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PlatformTarget>$(Platform)</PlatformTarget>
+    <OutputPath>bin\$(Platform)\$(Configuration)\</OutputPath>
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <UseVSHostingProcess>false</UseVSHostingProcess>
+    <ErrorReport>prompt</ErrorReport>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <DefineConstants>DEBUG;$(DefineConstants)</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="..\Golub.Screens\bin\Release\netstandard1.2\Golub.*.dll" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="CheckTask.cs" />
+    <!-- Общее с приложением. Библиотекой это сделать нельзя: наружу фоновая задача может отдавать только типы Windows Runtime. -->
+    <Compile Include="..\Golub.App\Platform\AppPresence.cs">
+      <Link>AppPresence.cs</Link>
+    </Compile>
+    <Compile Include="..\Golub.App\Platform\CheckReport.cs">
+      <Link>CheckReport.cs</Link>
+    </Compile>
+    <Compile Include="..\Golub.App\Platform\LiveTile.cs">
+      <Link>LiveTile.cs</Link>
+    </Compile>
+    <Compile Include="..\Golub.App\Platform\PhoneCrypto.cs">
+      <Link>PhoneCrypto.cs</Link>
+    </Compile>
+    <Compile Include="..\Golub.App\Platform\PhoneOptions.cs">
+      <Link>PhoneOptions.cs</Link>
+    </Compile>
+    <Compile Include="..\Golub.App\Platform\PhoneSockets.cs">
+      <Link>PhoneSockets.cs</Link>
+    </Compile>
+    <Compile Include="..\Golub.App\Platform\PhoneStorage.cs">
+      <Link>PhoneStorage.cs</Link>
+    </Compile>
+    <Compile Include="..\Golub.App\Platform\ProtectedStorage.cs">
+      <Link>ProtectedStorage.cs</Link>
+    </Compile>
+    <Compile Include="..\Golub.App\Properties\AssemblyInfo.cs">
+      <Link>AssemblyInfo.cs</Link>
+    </Compile>
+  </ItemGroup>
+  <PropertyGroup Condition=" '$(VisualStudioVersion)' == '' or '$(VisualStudioVersion)' &lt; '12.0' ">
+    <VisualStudioVersion>12.0</VisualStudioVersion>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(TargetPlatformIdentifier)' == '' ">
+    <TargetPlatformIdentifier>WindowsPhoneApp</TargetPlatformIdentifier>
+  </PropertyGroup>
+  <Import Project="$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.CSharp.targets" />
+  <Import Project="..\Golub.App\ApiKey.targets" />
+</Project>

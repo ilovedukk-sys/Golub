@@ -15,7 +15,7 @@ namespace Golub.Client
     /// Клиент Telegram: вход, чаты и сообщения. Методы можно вызывать из любого потока. Те, что возвращают данные
     /// сразу, читают кэш и не ждут сети; объекты API из него менять нельзя.
     /// </summary>
-    public sealed class TelegramClient
+    public sealed class TelegramClient : IPeerNames
     {
         private static readonly DbKey OwnerKey = new DbKey(Table.Common, 1);
 
@@ -87,6 +87,11 @@ namespace Golub.Client
             get { return Read(account => account.Peers.User(account.Peers.SelfId)); }
         }
 
+        long IPeerNames.SelfId
+        {
+            get { return Read(account => account.Peers.SelfId); }
+        }
+
         /// <summary>Время по часам сервера, UTC.</summary>
         public DateTime ServerTime
         {
@@ -120,10 +125,16 @@ namespace Golub.Client
         #region Чаты и собеседники
 
         /// <summary>Загруженная часть списка чатов, по порядку.</summary>
-        /// <param name="folderId">0 — основной список, 1 — архив.</param>
+        /// <param name="folderId">0 — все чаты, 1 — архив, остальное — <see cref="ChatFolder.Id"/>.</param>
         public IReadOnlyList<ChatItem> GetChats(int folderId = 0)
         {
-            return Read(account => account.Dialogs.List(folderId)) ?? new List<ChatItem>();
+            return Read(account => account.ChatsOf(folderId)) ?? new List<ChatItem>();
+        }
+
+        /// <summary>Папки, как их расставил пользователь. Если он их не создавал, здесь одна — «все чаты».</summary>
+        public IReadOnlyList<ChatFolder> GetFolders()
+        {
+            return Read(account => account.Folders.All) ?? new List<ChatFolder> { new ChatFolder(0, null) };
         }
 
         /// <returns>null, если такого чата в списке нет.</returns>
@@ -132,11 +143,18 @@ namespace Golub.Client
             return Read(account => account.Dialogs.Item(chat));
         }
 
+        /// <summary>Непрочитанное в известных чатах: для плитки и папок.</summary>
+        public Unread GetUnread(int folderId = 0)
+        {
+            return new Unread(Read(account => account.ChatsOf(folderId, true)) ?? new List<ChatItem>(), this, ServerTime);
+        }
+
         /// <summary>Загружает следующую часть списка чатов.</summary>
         /// <returns>false, если список загружен целиком.</returns>
         public Task<bool> LoadMoreChatsAsync(int folderId = 0, CancellationToken cancellation = default(CancellationToken))
         {
-            return Current().LoadMoreChatsAsync(folderId, cancellation);
+            return folderId <= Dialogs.ArchiveFolder ? Current().LoadMoreChatsAsync(folderId, cancellation)
+                : Current().LoadMoreOfFolderAsync(folderId, cancellation);
         }
 
         public User GetUser(long id)
@@ -154,6 +172,12 @@ namespace Golub.Client
         public string GetTitle(PeerId id)
         {
             return Read(account => account.Peers.Title(id));
+        }
+
+        /// <summary>К этому собеседнику уже можно обращаться. О новом чате фоновая проверка узнаёт раньше приложения.</summary>
+        public bool CanReach(PeerId id)
+        {
+            return Read(account => account.Peers.InputPeer(id) != null);
         }
 
         /// <summary>Находит человека, группу или канал по имени пользователя.</summary>

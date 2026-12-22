@@ -14,6 +14,9 @@
             <TextBlock x:Name="FilesText" FontSize="17" Foreground="{ThemeResource PhoneMidBrush}" />
             <Button x:Name="ClearButton" Click="OnClear" Margin="0,0,0,18" />
 
+            <ToggleSwitch x:Name="CheckSwitch" Toggled="OnCheckToggled" />
+            <TextBlock x:Name="CheckText" FontSize="16" TextWrapping="Wrap" Foreground="{ThemeResource PhoneMidBrush}" Margin="0,0,0,18" />
+
             <ProgressBar x:Name="Progress" IsIndeterminate="True" />
             <TextBlock x:Name="ErrorText" FontSize="16" TextWrapping="Wrap" Foreground="#FFE51400" Margin="0,6" />
 

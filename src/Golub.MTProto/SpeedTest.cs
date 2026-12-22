@@ -5,6 +5,25 @@ using System.Numerics;
 
 namespace Golub.MTProto
 {
+    /// <summary>Что измеряется.</summary>
+    public enum SpeedTestKind
+    {
+        /// <summary>AES-IGE: им шифруются сообщения и файлы.</summary>
+        Messages,
+
+        /// <summary>AES-CTR: маскировка всего потока.</summary>
+        Obfuscation,
+
+        /// <summary>SHA-256: проверка каждого пакета.</summary>
+        Hash,
+
+        /// <summary>Создание ключа при первом запуске.</summary>
+        KeyExchange,
+
+        /// <summary>PBKDF2: вход с облачным паролем.</summary>
+        Password,
+    }
+
     /// <summary>
     /// Замеряет расчёты, от которых зависит скорость на телефоне: на компьютере они в десятки раз быстрее,
     /// и по нему ничего не поймёшь.
@@ -17,15 +36,15 @@ namespace Golub.MTProto
         private const string Pq = "17ED48941A08F981";
 
         /// <summary>Названия замеров и сами расчёты. Каждый занимает от долей секунды до нескольких секунд.</summary>
-        public static IEnumerable<KeyValuePair<string, Action>> Tests(ICrypto crypto)
+        public static IEnumerable<KeyValuePair<SpeedTestKind, Action>> Tests(ICrypto crypto)
         {
             var data = crypto.RandomBytes(Size);
             var key = crypto.RandomBytes(32);
-            yield return Test("Сообщения и файлы, 1 МБ (AES-IGE)", () => AesIge.Decrypt(data, 0, Size, key, crypto.RandomBytes(32)));
-            yield return Test("Маскировка потока, 1 МБ (AES-CTR)", () => new AesCtr(key, crypto.RandomBytes(16)).Transform(data, 0, Size));
-            yield return Test("Проверка данных, 1 МБ (SHA-256)", () => crypto.Sha256(data, 0, Size));
-            yield return Test("Создание ключа (Диффи — Хеллман)", () => CreateKey(crypto));
-            yield return Test("Облачный пароль (PBKDF2)", () => crypto.Pbkdf2Sha512(key, key, 100000));
+            yield return Test(SpeedTestKind.Messages, () => AesIge.Decrypt(data, 0, Size, key, crypto.RandomBytes(32)));
+            yield return Test(SpeedTestKind.Obfuscation, () => new AesCtr(key, crypto.RandomBytes(16)).Transform(data, 0, Size));
+            yield return Test(SpeedTestKind.Hash, () => crypto.Sha256(data, 0, Size));
+            yield return Test(SpeedTestKind.KeyExchange, () => CreateKey(crypto));
+            yield return Test(SpeedTestKind.Password, () => crypto.Pbkdf2Sha512(key, key, 100000));
         }
 
         /// <summary>Сколько времени занимает расчёт.</summary>
@@ -36,9 +55,9 @@ namespace Golub.MTProto
             return time.Elapsed;
         }
 
-        private static KeyValuePair<string, Action> Test(string name, Action action)
+        private static KeyValuePair<SpeedTestKind, Action> Test(SpeedTestKind kind, Action action)
         {
-            return new KeyValuePair<string, Action>(name, action);
+            return new KeyValuePair<SpeedTestKind, Action>(kind, action);
         }
 
         // То же, что при создании ключа, но без ожидания сервера.

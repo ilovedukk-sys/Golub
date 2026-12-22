@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ключи приложения с my.telegram.org вшиваются при сборке, как в ilvtg: из переменных окружения или файла secrets.local.props. -->
+<Project ToolsVersion="14.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="..\..\secrets.local.props" Condition="Exists('..\..\secrets.local.props')" />
+  <PropertyGroup>
+    <ApiKeyFile>$(IntermediateOutputPath)ApiKey.g.cs</ApiKeyFile>
+    <TELEGRAM_API_ID Condition=" '$(TELEGRAM_API_ID)' == '' ">0</TELEGRAM_API_ID>
+  </PropertyGroup>
+  <!-- До первого прохода компилятора: ради разметки код собирается дважды. -->
+  <Target Name="WriteApiKey" BeforeTargets="PrepareForBuild">
+    <Warning Condition=" '$(TELEGRAM_API_ID)' == '0' " Text="TELEGRAM_API_ID и TELEGRAM_API_HASH не заданы: приложение соберётся, но войти не сможет" />
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <WriteLinesToFile File="$(ApiKeyFile)" Overwrite="true" Lines="namespace Golub.App { internal static class ApiKey { public const int Id = $(TELEGRAM_API_ID)%3B public const string Hash = &quot;$(TELEGRAM_API_HASH)&quot;%3B } }" />
+    <ItemGroup>
+      <Compile Include="$(ApiKeyFile)" />
+      <FileWrites Include="$(ApiKeyFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

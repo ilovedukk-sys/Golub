@@ -28,7 +28,7 @@ contacts.search contacts.resolveUsername contacts.block contacts.unblock contact
 
 # Список чатов
 messages.getDialogs messages.getPinnedDialogs messages.getPeerDialogs messages.toggleDialogPin
-messages.markDialogUnread messages.saveDraft folders.editPeerFolders
+messages.markDialogUnread messages.saveDraft folders.editPeerFolders messages.getDialogFilters
 
 # Сообщения
 messages.getHistory messages.getMessages channels.getMessages messages.search messages.searchGlobal
@@ -108,6 +108,7 @@ Update:
   updateChatParticipants updateChatParticipantAdd updateChatParticipantDelete updateChatParticipantAdmin
   updateChatDefaultBannedRights updateChannelAvailableMessages
   updateDialogPinned updatePinnedDialogs updateDialogUnreadMark updateDraftMessage
+  updateDialogFilter updateDialogFilterOrder updateDialogFilters
   updateNotifySettings updatePeerSettings updatePeerBlocked
   updateChannelMessageViews updateChannelMessageForwards updateMessageReactions updateMessagePoll
   updateDcOptions updateConfig updateLoginToken updateNewAuthorization updateServiceNotification
@@ -172,6 +173,8 @@ FolderPeer: *
 InputDialogPeer: inputDialogPeer inputDialogPeerFolder
 DialogPeer: dialogPeer dialogPeerFolder
 DraftMessage: *
+messages.DialogFilters: *
+DialogFilter: *
 
 # Сообщения
 messages.Messages: *

@@ -5,13 +5,13 @@ namespace Golub.Client
     /// <summary>Строка списка чатов. Снимок: при изменениях приходит событие, и строку нужно запросить снова.</summary>
     public sealed class ChatItem
     {
-        internal ChatItem(PeerId id, string title, Dialog dialog, MessageBase lastMessage, int date)
+        internal ChatItem(PeerId id, string title, Dialog dialog, MessageBase lastMessage, int date, PeerNotifySettings defaults, bool isPinned)
         {
             Id = id;
             Title = title;
             LastMessage = lastMessage;
             Date = date;
-            IsPinned = dialog.Pinned;
+            IsPinned = isPinned;
             FolderId = dialog.FolderId ?? 0;
             UnreadCount = dialog.UnreadCount;
             UnreadMentionsCount = dialog.UnreadMentionsCount;
@@ -19,7 +19,10 @@ namespace Golub.Client
             ReadInboxMaxId = dialog.ReadInboxMaxId;
             ReadOutboxMaxId = dialog.ReadOutboxMaxId;
             Draft = dialog.Draft as DraftMessage;
-            MuteUntil = dialog.NotifySettings?.MuteUntil;
+            var own = dialog.NotifySettings;
+            MuteUntil = own?.MuteUntil ?? defaults?.MuteUntil ?? 0;
+            IsSilent = own?.Silent ?? defaults?.Silent ?? false;
+            ShowsText = own?.ShowPreviews ?? defaults?.ShowPreviews ?? true;
         }
 
         public PeerId Id { get; }
@@ -33,6 +36,7 @@ namespace Golub.Client
         /// <summary>Время последнего события, секунды с 1970 года. По нему отсортирован список.</summary>
         public int Date { get; }
 
+        /// <summary>Закреплён в том списке, из которого взята строка: в каждой папке закреплённые свои.</summary>
         public bool IsPinned { get; }
 
         /// <summary>0 — основной список, 1 — архив.</summary>
@@ -52,7 +56,13 @@ namespace Golub.Client
 
         public DraftMessage Draft { get; }
 
-        /// <summary>До какого времени чат без звука; null — действует общая настройка.</summary>
-        public int? MuteUntil { get; }
+        /// <summary>До какого времени уведомления отключены, секунды с 1970 года; 0 — включены.</summary>
+        public int MuteUntil { get; }
+
+        /// <summary>Уведомлять, но без звука.</summary>
+        public bool IsSilent { get; }
+
+        /// <summary>Можно ли показывать в уведомлении текст сообщения.</summary>
+        public bool ShowsText { get; }
     }
 }

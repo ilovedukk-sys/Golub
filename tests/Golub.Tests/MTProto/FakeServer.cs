@@ -18,6 +18,7 @@ sealed record ServerCall(int Dc, long MsgId, uint Method, byte[] Content, InitCo
     public int Packet { get; init; }
 
     public long Session { get; init; }
+    public bool IsWithoutUpdates { get; init; }
 
     /// <summary>Каждый раз с начала: прочитать запрос могут несколько обработчиков.</summary>
     public TLReader Body => new(Content);
@@ -137,8 +138,8 @@ sealed class FakeServer : ISocketFactory, IDisposable
     /// <param name="except">Сессия, которой это обновление не нужно.</param>
     public void SendUpdate(TLObject update, long except = 0) => Locked(() =>
     {
-        // Соединение, по которому идут одни файлы, обновлений не получает.
-        foreach (var session in _sessions.Values.Where(s => !s.HasOnlyFiles && s.Id != except))
+        // Соединение, по которому идут одни файлы или запросы без обновлений, их не получает.
+        foreach (var session in _sessions.Values.Where(s => s.WantsUpdates && s.Id != except))
             session.Send(update.ToBytes(), isContent: true);
     });
 
@@ -510,11 +511,10 @@ sealed class FakeServer : ISocketFactory, IDisposable
         long _lastClientId;
         int _clientSeqNo, _content;
         InitConnectionInfo _init;
-        bool _hasFiles, _hasOther;
 
         public long Id => id;
 
-        public bool HasOnlyFiles => _hasFiles && !_hasOther;
+        public bool WantsUpdates { get; private set; }
 
         /// <summary>Сообщения, доставку которых клиент ещё не подтвердил.</summary>
         public SortedDictionary<long, (int SeqNo, byte[] Body)> Unacknowledged { get; } = [];
@@ -645,12 +645,12 @@ sealed class FakeServer : ISocketFactory, IDisposable
                 Answer(msgId, new RpcError { ErrorCode = 400, ErrorMessage = "CONNECTION_NOT_INITED" });
                 return;
             }
-            var call = new ServerCall(dc, msgId, r.ReadUInt32(), r.ReadFixed(r.Remaining), wrapper) { Packet = server._packets, Session = id };
+            var isWithoutUpdates = r.PeekUInt32() == InvokeWithoutUpdates<bool>.TLId;
+            if (isWithoutUpdates)
+                r.ReadUInt32();
+            var call = new ServerCall(dc, msgId, r.ReadUInt32(), r.ReadFixed(r.Remaining), wrapper) { Packet = server._packets, Session = id, IsWithoutUpdates = isWithoutUpdates };
             server._calls.Add(call);
-            if (call.Method is UploadGetFile.TLId or UploadSaveFilePart.TLId or UploadSaveBigFilePart.TLId or AuthImportAuthorization.TLId)
-                _hasFiles = true;
-            else
-                _hasOther = true;
+            WantsUpdates |= !isWithoutUpdates && call.Method is not (UploadGetFile.TLId or UploadSaveFilePart.TLId or UploadSaveBigFilePart.TLId or AuthImportAuthorization.TLId);
             var answer = server.OnCall(call);
             if (answer is MessagesAffectedMessages echo)
                 server._executed[echo.Pts] = server._executed.GetValueOrDefault(echo.Pts) + 1;

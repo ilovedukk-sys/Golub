@@ -1,15 +1,12 @@
 using System;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using Golub.Client;
-using Golub.MTProto;
 using Golub.Screens;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
 using Windows.Networking.Connectivity;
 using Windows.Phone.UI.Input;
-using Windows.Security.ExchangeActiveSyncProvisioning;
 using Windows.UI.Core;
 using Windows.UI.Popups;
 using Windows.UI.Xaml;
@@ -32,7 +29,7 @@ namespace Golub.App
             HardwareButtons.BackPressed += OnBackPressed;
             NetworkInformation.NetworkStatusChanged += OnNetworkChanged;
             _network = CurrentNetwork();
-            Texts.IsRussian = Language == "ru";
+            Texts.IsRussian = PhoneOptions.Language == "ru";
         }
 
         /// <summary>Клиент один на всё приложение. До первого экрана он уже открыт.</summary>
@@ -43,14 +40,13 @@ namespace Golub.App
             get { return (Frame)Window.Current.Content; }
         }
 
-        private static string Language
-        {
-            get { return Windows.System.UserProfile.GlobalizationPreferences.Languages[0].Split('-')[0]; }
-        }
-
+        /// <summary>Приложение запустили или нажали на уведомление, когда оно уже открыто.</summary>
         protected override async void OnLaunched(LaunchActivatedEventArgs e)
         {
             await StartAsync();
+            var chat = NotificationXml.ChatOf(e.Arguments);
+            if (!chat.IsEmpty && Client?.IsLoggedIn == true)
+                OpenChat(chat);
         }
 
         /// <summary>Пользователь выбрал файл. Пока он выбирал, система могла закрыть приложение, и тогда это новый запуск.</summary>
@@ -63,14 +59,20 @@ namespace Golub.App
             PeerId chat;
             bool isPhoto;
             var file = PhoneFiles.Picked(answer, out chat, out isPhoto);
-            if ((Frame.Content as ChatPage)?.Chat != chat)
-                Frame.Navigate(typeof(ChatPage), new ChatAddress(chat));
+            OpenChat(chat);
             if (file != null)
                 await ((ChatPage)Frame.Content).SendAsync(file, isPhoto);
         }
 
+        private static void OpenChat(PeerId chat)
+        {
+            if ((Frame.Content as ChatPage)?.Chat != chat)
+                Frame.Navigate(typeof(ChatPage), new ChatAddress(chat));
+        }
+
         private static async Task StartAsync()
         {
+            AppPresence.Set(true);
             try
             {
                 if (Window.Current.Content == null)
@@ -92,33 +94,29 @@ namespace Golub.App
         /// <summary>Показывает первый экран: чаты или вход. Вернуться с него некуда.</summary>
         internal static void ShowStart()
         {
-            if (!Client.IsLoggedIn)
+            if (Client.IsLoggedIn)
+            {
+                LiveTile.ClearNews();
+            }
+            else
+            {
                 Pictures.Forget();
+                LiveTile.Forget();
+            }
+            var ignored = BackgroundCheck.UpdateAsync();
             Frame.Navigate(Client.IsLoggedIn ? typeof(ChatsPage) : typeof(LoginPage));
             Frame.BackStack.Clear();
         }
 
         private static async Task<TelegramClient> OpenAsync()
         {
-            var device = new EasClientDeviceInformation();
-            var version = typeof(App).GetTypeInfo().Assembly.GetName().Version;
             return await TelegramClient.OpenAsync(new TelegramOptions
             {
-                Connection = new ClientOptions
-                {
-                    ApiId = ApiKey.Id,
-                    DeviceModel = device.SystemManufacturer + " " + device.SystemProductName,
-                    SystemVersion = "Windows Phone 8.1",
-                    AppVersion = version.Major + "." + version.Minor,
-                    SystemLanguage = Language,
-                    Language = Language,
-                    Sockets = new PhoneSockets(),
-                    Crypto = new PhoneCrypto(),
-                },
+                Connection = PhoneOptions.Connection(),
                 ApiHash = ApiKey.Hash,
                 Cache = await PhoneStorage.OpenFolderAsync("cache"),
                 Files = await PhoneStorage.OpenFolderAsync("files"),
-                Secrets = new ProtectedStorage(await PhoneStorage.OpenFolderAsync("secrets")),
+                Secrets = await PhoneOptions.OpenSecretsAsync(),
             });
         }
 
@@ -129,16 +127,25 @@ namespace Golub.App
             try
             {
                 if (Client != null)
+                {
+                    // Без связи приложение знает меньше, чем уже показала на плитке фоновая проверка.
+                    var isUpToDate = Client.IsLoggedIn && !Client.IsSyncing;
                     await Client.SuspendAsync();
+                    if (isUpToDate)
+                        LiveTile.Show(Client.GetUnread(), false);
+                }
             }
             finally
             {
+                AppPresence.Set(false);
                 deferral.Complete();
             }
         }
 
         private void OnResuming(object sender, object e)
         {
+            AppPresence.Set(true);
+            LiveTile.ClearNews();
             _network = CurrentNetwork();
             Client?.Resume();
         }

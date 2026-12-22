@@ -38,6 +38,10 @@
   <ItemGroup>
     <!-- Ядро собирает обычный .NET SDK: dotnet build src/Golub.Screens -c Release -->
     <Reference Include="..\Golub.Screens\bin\Release\netstandard1.2\Golub.*.dll" />
+    <ProjectReference Include="..\Golub.Background\Golub.Background.csproj">
+      <Project>{3D0F2B8A-7C51-4E6E-9A43-1B8E5D7C2F60}</Project>
+      <Name>Golub.Background</Name>
+    </ProjectReference>
   </ItemGroup>
   <ItemGroup>
     <Compile Include="App.xaml.cs">
@@ -45,6 +49,9 @@
     </Compile>
     <Compile Include="Controls\Avatar.xaml.cs">
       <DependentUpon>Avatar.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\ChatList.xaml.cs">
+      <DependentUpon>ChatList.xaml</DependentUpon>
     </Compile>
     <Compile Include="Controls\MessageView.xaml.cs">
       <DependentUpon>MessageView.xaml</DependentUpon>
@@ -79,8 +86,13 @@
     <Compile Include="Controls\Pictures.cs" />
     <Compile Include="Pages\QrPicture.cs" />
     <Compile Include="Pages\StatusLine.cs" />
+    <Compile Include="Platform\AppPresence.cs" />
+    <Compile Include="Platform\BackgroundCheck.cs" />
+    <Compile Include="Platform\CheckReport.cs" />
+    <Compile Include="Platform\LiveTile.cs" />
     <Compile Include="Platform\PhoneCrypto.cs" />
     <Compile Include="Platform\PhoneFiles.cs" />
+    <Compile Include="Platform\PhoneOptions.cs" />
     <Compile Include="Platform\PhoneSockets.cs" />
     <Compile Include="Platform\PhoneStorage.cs" />
     <Compile Include="Platform\ProtectedStorage.cs" />
@@ -92,6 +104,10 @@
       <SubType>Designer</SubType>
     </ApplicationDefinition>
     <Page Include="Controls\Avatar.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Controls\ChatList.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
@@ -140,6 +156,11 @@
     <AppxManifest Include="Package.appxmanifest">
       <SubType>Designer</SubType>
     </AppxManifest>
+    <Content Include="Assets\BadgeLogo.scale-240.png" />
+    <Content Include="Assets\Dove40.scale-240.png" />
+    <Content Include="Assets\Dove72.scale-240.png" />
+    <Content Include="Assets\Dove110.scale-240.png" />
+    <Content Include="Assets\Dove152.scale-240.png" />
     <Content Include="Assets\Logo.scale-240.png" />
     <Content Include="Assets\SmallLogo.scale-240.png" />
     <Content Include="Assets\SplashScreen.scale-240.png" />
@@ -154,22 +175,7 @@
     <TargetPlatformIdentifier>WindowsPhoneApp</TargetPlatformIdentifier>
   </PropertyGroup>
   <Import Project="$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.CSharp.targets" />
-  <!-- Ключи приложения с my.telegram.org вшиваются при сборке, как в ilvtg: из переменных окружения или файла secrets.local.props. -->
-  <Import Project="..\..\secrets.local.props" Condition="Exists('..\..\secrets.local.props')" />
-  <PropertyGroup>
-    <ApiKeyFile>$(IntermediateOutputPath)ApiKey.g.cs</ApiKeyFile>
-    <TELEGRAM_API_ID Condition=" '$(TELEGRAM_API_ID)' == '' ">0</TELEGRAM_API_ID>
-  </PropertyGroup>
-  <!-- До первого прохода компилятора: ради разметки код собирается дважды. -->
-  <Target Name="WriteApiKey" BeforeTargets="PrepareForBuild">
-    <Warning Condition=" '$(TELEGRAM_API_ID)' == '0' " Text="TELEGRAM_API_ID и TELEGRAM_API_HASH не заданы: приложение соберётся, но войти не сможет" />
-    <MakeDir Directories="$(IntermediateOutputPath)" />
-    <WriteLinesToFile File="$(ApiKeyFile)" Overwrite="true" Lines="namespace Golub.App { internal static class ApiKey { public const int Id = $(TELEGRAM_API_ID)%3B public const string Hash = &quot;$(TELEGRAM_API_HASH)&quot;%3B } }" />
-    <ItemGroup>
-      <Compile Include="$(ApiKeyFile)" />
-      <FileWrites Include="$(ApiKeyFile)" />
-    </ItemGroup>
-  </Target>
+  <Import Project="ApiKey.targets" />
   <!-- Телефон не поставит пакет с прежним номером версии, поэтому последнее число — номер сборки. -->
   <PropertyGroup>
     <BuildNumber Condition=" '$(BuildNumber)' == '' ">0</BuildNumber>

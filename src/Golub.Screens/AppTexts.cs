@@ -1,3 +1,6 @@
+using System;
+using Golub.MTProto;
+
 namespace Golub.Screens
 {
     // Надписи, которые ставит разметка приложения.
@@ -5,6 +8,7 @@ namespace Golub.Screens
     {
         public static string AppName { get { return T("Голубь", "Golub"); } }
         public static string Chats { get { return T("чаты", "chats"); } }
+        public static string AllChats { get { return T("все", "all"); } }
         public static string Archive { get { return T("архив", "archive"); } }
         public static string Contacts { get { return T("контакты", "contacts"); } }
         public static string Search { get { return T("поиск", "search"); } }
@@ -12,6 +16,22 @@ namespace Golub.Screens
         public static string Settings { get { return T("настройки", "settings"); } }
         public static string Next { get { return T("далее", "next"); } }
         public static string PhoneSpeed { get { return T("скорость телефона", "phone speed"); } }
+        public static string Name(SpeedTestKind test)
+        {
+            switch (test)
+            {
+                case SpeedTestKind.Messages:
+                    return T("Сообщения и файлы, 1 МБ (AES-IGE)", "Messages and files, 1 MB (AES-IGE)");
+                case SpeedTestKind.Obfuscation:
+                    return T("Маскировка потока, 1 МБ (AES-CTR)", "Traffic obfuscation, 1 MB (AES-CTR)");
+                case SpeedTestKind.Hash:
+                    return T("Проверка данных, 1 МБ (SHA-256)", "Data checks, 1 MB (SHA-256)");
+                case SpeedTestKind.KeyExchange:
+                    return T("Создание ключа (Диффи — Хеллман)", "Key exchange (Diffie–Hellman)");
+                default:
+                    return T("Облачный пароль (PBKDF2)", "Cloud password (PBKDF2)");
+            }
+        }
         public static string AppMemory { get { return T("Память приложения", "App memory"); } }
 
         public static string WriteHint { get { return T("сообщение", "message"); } }
@@ -48,6 +68,33 @@ namespace Golub.Screens
 
         public static string DownloadedFiles { get { return T("скачанные файлы", "downloaded files"); } }
         public static string Clear { get { return T("очистить", "clear"); } }
+        public static string CheckSwitch { get { return T("проверять новое в фоне", "check for new messages"); } }
+        public static string CheckNote
+        {
+            get
+            {
+                return T("Когда приложение закрыто, раз в полчаса: чаще телефон не разрешает. Новое появится на плитке и в центре уведомлений.",
+                    "While the app is closed, every half hour: the phone allows no more. New messages appear on the tile and in the action center.");
+            }
+        }
+        public static string CheckDenied
+        {
+            get { return T("Телефон не разрешил работать в фоне. Проверьте «Экономию заряда».", "The phone does not allow background work. Check Battery Saver."); }
+        }
+        public static string CheckCost { get { return T("Фоновая проверка", "Background check"); } }
+        public static string Seconds { get { return T(" с", " s"); } }
+        public static string NoConnection { get { return T("нет связи", "no connection"); } }
+
+        /// <param name="time">Когда была последняя фоновая проверка, секунды с 1970 года; 0 — ни разу.</param>
+        /// <param name="error">null — всё получилось, пустая строка — система остановила её на полпути.</param>
+        public static string LastCheck(int time, string error, DateTime now)
+        {
+            if (time == 0)
+                return T("Проверок ещё не было.", "No checks yet.");
+            return T("Последняя: ", "Last check: ") + Moment(time, now)
+                + (error == null ? "" : T(", не удалась: ", ", failed: ") + (error == "" ? T("телефон остановил её", "the phone stopped it") : error));
+        }
+
         public static string LogOut { get { return T("выйти из аккаунта", "log out"); } }
         public static string LogOutTitle { get { return T("Выйти из аккаунта?", "Log out?"); } }
         public static string LogOutExplanation

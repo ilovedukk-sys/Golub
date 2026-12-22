@@ -39,6 +39,8 @@ sealed partial class FakeTelegram
             case MessagesSetTyping.TLId:
                 ChatOf(MessagesSetTyping.ReadBody(call.Body).Peer);
                 return Bool(true);
+            case AccountGetNotifySettings.TLId:
+                return NotifyDefaults[AccountGetNotifySettings.ReadBody(call.Body).Peer switch { InputNotifyUsers => 0, InputNotifyChats => 1, _ => 2 }];
             case AccountUpdateNotifySettings.TLId:
                 var notify = AccountUpdateNotifySettings.ReadBody(call.Body);
                 ChatOf(((InputNotifyPeer)notify.Peer).Peer).Notifications = new() { MuteUntil = notify.Settings.MuteUntil };

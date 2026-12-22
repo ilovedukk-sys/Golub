@@ -20,6 +20,7 @@ namespace Golub.Client
         private readonly Peers _peers;
         private readonly Dictionary<PeerId, Entry> _entries = new Dictionary<PeerId, Entry>();
         private readonly Dictionary<int, Folder> _folders = new Dictionary<int, Folder>();
+        private readonly NotifyDefaults _defaults = new NotifyDefaults();
 
         public Dialogs(Database database, History history, Peers peers)
         {
@@ -30,6 +31,18 @@ namespace Golub.Client
                 _entries.Add(new PeerId(pair.Key.Id), new Entry { Dialog = (Dialog)DialogBase.Read(new TLReader(pair.Value)) });
             foreach (var pair in database.All(Table.Folder))
                 _folders.Add((int)pair.Key.Id, Folder.Read(new TLReader(pair.Value)));
+            foreach (var pair in database.All(Table.NotifyDefaults))
+                _defaults.Set(NotifyDefaults.Scopes[pair.Key.Id], PeerNotifySettings.Read(new TLReader(pair.Value)));
+        }
+
+        /// <summary>Запоминает общую настройку уведомлений.</summary>
+        /// <returns>Чаты, на которые она действует; пусто, если она не изменилась.</returns>
+        public List<PeerId> SetNotifyDefaults(NotifyPeerBase scope, PeerNotifySettings settings)
+        {
+            if (!_defaults.Set(scope, settings))
+                return new List<PeerId>();
+            _database.Put(new DbKey(Table.NotifyDefaults, NotifyDefaults.IndexOf(scope)), settings);
+            return _entries.Keys.Where(chat => _defaults.For(chat, _peers.Group(chat)) == settings).ToList();
         }
 
         public Dialog Find(PeerId chat)
@@ -41,7 +54,7 @@ namespace Golub.Client
         public ChatItem Item(PeerId chat)
         {
             Entry entry;
-            return _entries.TryGetValue(chat, out entry) ? Item(chat, entry) : null;
+            return _entries.TryGetValue(chat, out entry) ? Item(chat, entry, entry.Dialog.Pinned) : null;
         }
 
         /// <summary>
@@ -51,13 +64,40 @@ namespace Golub.Client
         public List<ChatItem> List(int folderId)
         {
             var folder = FolderOf(folderId);
-            var pinned = folder.Pinned.Select((id, index) => new { id, index }).ToDictionary(p => p.id, p => p.index);
-            return _entries
+            var chats = _entries
                 .Where(pair => (pair.Value.Dialog.FolderId ?? 0) == folderId && !_peers.IsMigratedGroup(pair.Key))
-                .Select(pair => Item(pair.Key, pair.Value))
-                .Where(item => item.Date != 0 && (item.IsPinned || folder.IsComplete || IsLoaded(item, folder)))
+                .Select(pair => Item(pair.Key, pair.Value, pair.Value.Dialog.Pinned))
+                .Where(item => item.Date != 0 && (item.IsPinned || IsLoaded(item, folder)));
+            return Sort(chats, folder.Pinned);
+        }
+
+        /// <summary>Чаты папки, которую настроил пользователь.</summary>
+        /// <param name="now">Секунды с 1970 года.</param>
+        /// <param name="withGaps">Вместе с чатами, которые стоят ниже загруженной части: для счётчика пропуски между ними неважны.</param>
+        public List<ChatItem> List(FolderRules rules, double now, bool withGaps)
+        {
+            var sources = SourcesOf(rules).Select(FolderOf).ToList();
+            var chats = _entries
+                .Where(pair => !_peers.IsMigratedGroup(pair.Key))
+                .Select(pair => Item(pair.Key, pair.Value, rules.Pinned.Contains(pair.Key)))
+                .Where(item => item.Date != 0 && rules.Contains(item, item.Id.IsUser ? _peers.User(item.Id.Id) : null, _peers.Group(item.Id), _peers.SelfId, now))
+                // Чаты собираются из общего списка и архива, и ниже того места, докуда загружены оба, были бы пропуски.
+                .Where(item => withGaps || item.IsPinned || !rules.HasKinds || sources.TrueForAll(source => IsLoaded(item, source)));
+            return Sort(chats, rules.Pinned);
+        }
+
+        /// <summary>Какие списки нужно загрузить, чтобы в папке были все чаты.</summary>
+        public static int[] SourcesOf(FolderRules rules)
+        {
+            return rules.HasArchived ? new[] { 0, ArchiveFolder } : new[] { 0 };
+        }
+
+        private static List<ChatItem> Sort(IEnumerable<ChatItem> chats, List<PeerId> pinned)
+        {
+            var places = pinned.Select((id, index) => new { id, index }).ToDictionary(p => p.id, p => p.index);
+            return chats
                 .OrderBy(item => item.IsPinned ? 0 : 1)
-                .ThenBy(item => item.IsPinned ? PinnedIndex(pinned, item.Id) : 0)
+                .ThenBy(item => item.IsPinned ? PinnedIndex(places, item.Id) : 0)
                 .ThenByDescending(item => item.Date)
                 .ThenByDescending(item => item.LastMessage?.Id() ?? 0)
                 .ThenBy(item => item.Id.Value)
@@ -209,7 +249,7 @@ namespace Golub.Client
 
         private static bool IsLoaded(ChatItem item, Folder folder)
         {
-            return folder.OffsetDate != 0 && item.Date >= folder.OffsetDate;
+            return folder.IsComplete || folder.OffsetDate != 0 && item.Date >= folder.OffsetDate;
         }
 
         private static int PinnedIndex(Dictionary<PeerId, int> pinned, PeerId chat)
@@ -220,13 +260,13 @@ namespace Golub.Client
 
         #endregion
 
-        private ChatItem Item(PeerId chat, Entry entry)
+        private ChatItem Item(PeerId chat, Entry entry, bool isPinned)
         {
             if (entry.Top == null && entry.Dialog.TopMessage != 0)
                 entry.Top = _history.Get(chat, entry.Dialog.TopMessage);
             entry.TopDate = entry.Top?.Date() ?? entry.TopDate;
             var date = Math.Max(entry.TopDate, (entry.Dialog.Draft as DraftMessage)?.Date ?? 0);
-            return new ChatItem(chat, _peers.Title(chat), entry.Dialog, entry.Top, date);
+            return new ChatItem(chat, _peers.Title(chat), entry.Dialog, entry.Top, date, _defaults.For(chat, _peers.Group(chat)), isPinned);
         }
 
         private sealed class Entry
