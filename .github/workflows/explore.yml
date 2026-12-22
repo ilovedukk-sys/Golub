@@ -12,43 +12,37 @@ permissions:
 jobs:
   look:
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 170
     steps:
-      - name: Что уже есть
+      - name: Установка
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          function Report($title, $text) { Write-Output ("::notice title=$title::" + (($text | Out-String).Trim() -replace '%','%25' -replace "`r",'' -replace "`n",'%0A')) }
+          Invoke-WebRequest 'https://download.microsoft.com/download/0/B/C/0BC321A4-013F-479C-84E6-4A2F90B11269/vs_community.exe' -OutFile vs2015.exe
+          $p = Start-Process .\vs2015.exe -ArgumentList '/CreateAdminFile', "$pwd\admin.xml", '/quiet', '/norestart' -PassThru
+          $null = $p.WaitForExit(600000)
+          $xml = [xml](Get-Content admin.xml -Raw)
+          $items = @($xml.AdminDeploymentCustomizations.SelectableItemCustomizations.SelectableItemCustomization)
+          Report 'Части Windows' ($items | Where-Object { $_.FriendlyName -match 'Phone|Windows|Store|Emul|Silver|Universal' } | ForEach-Object { "$($_.Id) | $($_.Selected) | $($_.Hidden) | $($_.FriendlyName)" })
+          Report 'Начало файла' ((Get-Content admin.xml -TotalCount 8) -join "`n")
+          $parent = $xml.AdminDeploymentCustomizations.SelectableItemCustomizations
+          $wanted = $items | Where-Object { $_.FriendlyName -match 'Windows Phone 8|Windows 8\.1' -and $_.FriendlyName -notmatch 'Emulator' }
+          foreach ($i in $items) { if ($i.Hidden -eq 'no') { $i.Selected = 'no' } }
+          foreach ($i in $wanted) { $i.Selected = 'yes'; $null = $parent.RemoveChild($i); $null = $parent.AppendChild($i) }
+          $xml.Save("$pwd\admin2.xml")
+          Report 'Выбрано' ($wanted | ForEach-Object { "$($_.Id) $($_.FriendlyName)" })
+          $t = Get-Date
+          $p = Start-Process .\vs2015.exe -ArgumentList '/AdminFile', "$pwd\admin2.xml", '/quiet', '/norestart', '/Log', "$pwd\vs.log" -PassThru
+          $done = $p.WaitForExit(100 * 60000)
+          Report 'Итог установки' "завершено: $done, код: $(if ($done) { $p.ExitCode }), минут: $([int]((Get-Date) - $t).TotalMinutes)"
+          Report 'Ошибки в журнале' (Get-ChildItem vs*.log | Select-String -Pattern 'e000|Error 0x|failed' | Select-Object -Last 25 | ForEach-Object { $_.Line.Substring(0, [Math]::Min(300, $_.Line.Length)) })
+      - name: Что появилось
         continue-on-error: true
         shell: pwsh
         run: |
           function Report($title, $text) { Write-Output ("::notice title=$title::" + (($text | Out-String).Trim() -replace '%','%25' -replace "`r",'' -replace "`n",'%0A')) }
           $pf = 'C:\Program Files (x86)'
-          Report 'Папки' (@("$pf\Windows Kits", "$pf\Windows Phone Kits", "$pf\Microsoft SDKs", "$pf\Reference Assemblies\Microsoft\Framework", "$pf\MSBuild", "$pf\MSBuild\Microsoft", "$pf\Windows Kits\8.1") |
+          Report 'Папки' (@("$pf\Windows Kits", "$pf\Windows Phone Kits", "$pf\Windows Phone Kits\8.1", "$pf\Microsoft SDKs", "$pf\Microsoft SDKs\WindowsPhoneApp\v8.1", "$pf\Microsoft SDKs\Windows Phone", "$pf\Reference Assemblies\Microsoft\Framework", "$pf\Reference Assemblies\Microsoft\Framework\WindowsPhoneApp\v8.1", "$pf\MSBuild", "$pf\MSBuild\14.0\Bin", "$pf\MSBuild\Microsoft\WindowsXaml", "$pf\MSBuild\Microsoft\WindowsXaml\v14.0", "$pf\Windows Kits\8.1", "$pf\Windows Kits\8.1\bin\x86") |
             ForEach-Object { "$_ => " + ((Get-ChildItem $_ -ErrorAction SilentlyContinue).Name -join ', ') })
-          Report 'Диски' (Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{n='Free GB';e={[int]($_.Free/1GB)}})
-      - name: Установщик Visual Studio 2015
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          function Report($title, $text) { Write-Output ("::notice title=$title::" + (($text | Out-String).Trim() -replace '%','%25' -replace "`r",'' -replace "`n",'%0A')) }
-          foreach ($p in 'visualstudio2015community', 'visualstudio2015professional', 'microsoft-build-tools') {
-            try {
-              Invoke-WebRequest "https://community.chocolatey.org/api/v2/package/$p" -OutFile "$p.zip" -UserAgent 'choco'
-              Expand-Archive "$p.zip" "$p" -Force
-              Report "choco $p" (Get-ChildItem $p -Recurse -Include *.ps1,*.xml | ForEach-Object { "== $($_.Name) $($_.Length)"; if ($_.Extension -eq '.ps1') { Get-Content $_ } })
-            } catch { Report "choco $p" $_ }
-          }
-          $urls = 'https://download.microsoft.com/download/0/B/C/0BC321A4-013F-479C-84E6-4A2F90B11269/vs_community.exe',
-                  'https://go.microsoft.com/fwlink/?LinkId=691978&clcid=0x409',
-                  'https://go.microsoft.com/fwlink/?LinkId=532606&clcid=0x409'
-          foreach ($u in $urls) {
-            try {
-              Invoke-WebRequest $u -OutFile vs.exe -MaximumRedirection 10
-              $v = (Get-Item vs.exe).VersionInfo
-              Report "Загрузка $u" "$((Get-Item vs.exe).Length) $($v.FileDescription) $($v.ProductVersion) подпись: $((Get-AuthenticodeSignature vs.exe).Status) $((Get-AuthenticodeSignature vs.exe).SignerCertificate.Subject)"
-              if ($v.ProductVersion -like '14.*') { Copy-Item vs.exe vs2015.exe; break }
-            } catch { Report "Загрузка $u" $_ }
-          }
-          if (Test-Path vs2015.exe) {
-            $p = Start-Process .\vs2015.exe -ArgumentList '/CreateAdminFile', "$pwd\admin.xml", '/quiet', '/norestart' -PassThru
-            $null = $p.WaitForExit(600000)
-            if (Test-Path admin.xml) { Report 'Части установки' ([regex]::Matches((Get-Content admin.xml -Raw), '<SelectableItemCustomization[^>]*>') | ForEach-Object { $_.Value }) }
-            else { Report 'Части установки' "Файла нет, код $($p.ExitCode)" }
-          }
+          Report 'winmd и xaml' (Get-ChildItem "$pf\Windows Phone Kits", "$pf\Windows Kits\8.1", "$pf\Microsoft SDKs", "$pf\MSBuild" -Recurse -Include Windows.winmd,XamlCompiler.exe,GenXbf.dll,Microsoft.Windows.UI.Xaml.CSharp.targets,makeappx.exe,makepri.exe,signtool.exe,AppDeploy*.exe -ErrorAction SilentlyContinue | ForEach-Object FullName)
