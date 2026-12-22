@@ -66,10 +66,10 @@ jobs:
         if: failure()
         shell: pwsh
         run: |
-          if (Test-Path out/phone/build.log) {
-            $text = Get-Content out/phone/build.log | Where-Object { $_ -match '(error|warning) [A-Z]+\d+|MSB\d+' } | ForEach-Object { $_.Trim() } | Select-Object -Unique -First 40
-            Write-Output ('::error title=Сборка приложения::' + (($text | Out-String).Trim() -replace '%','%25' -replace "`r",'' -replace "`n",'%0A'))
-          }
+          $log = if (Test-Path out/phone/build.log) { Get-Content out/phone/build.log } else { 'Журнала нет: не собралось ядро' }
+          $text = @($log | Where-Object { $_ -match '(error|warning) [A-Z]+\d+|MSB\d+' } | ForEach-Object { $_.Trim() } | Select-Object -Unique -First 40)
+          if (-not $text) { $text = @($log | Select-Object -Last 25) + 'Файлы:' + @(Get-ChildItem out/phone, src/Golub.App/bin -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object FullName | Select-Object -First 40) }
+          Write-Output ('::error title=Сборка приложения::' + (($text | Out-String).Trim() -replace '%','%25' -replace "`r",'' -replace "`n",'%0A'))
       - uses: actions/upload-artifact@v4
         with:
           name: golub-phone
