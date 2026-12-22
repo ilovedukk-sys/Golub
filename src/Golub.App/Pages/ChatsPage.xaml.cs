@@ -81,7 +81,8 @@ namespace Golub.App
 
         private void OnScreenChanged(object sender, PropertyChangedEventArgs e)
         {
-            Refresh();
+            if (sender == _screen) // последние изменения приходят и после закрытия
+                Refresh();
         }
 
         private void Refresh()
@@ -92,7 +93,7 @@ namespace Golub.App
 
         private async void OnRowShown(ListViewBase sender, ContainerContentChangingEventArgs e)
         {
-            if (!e.InRecycleQueue && e.ItemIndex >= _screen.Rows.Count - LoadAhead)
+            if (_screen != null && !e.InRecycleQueue && e.ItemIndex >= _screen.Rows.Count - LoadAhead)
                 await LoadMoreAsync();
         }
 

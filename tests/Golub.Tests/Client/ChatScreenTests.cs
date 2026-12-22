@@ -261,6 +261,24 @@ public class ChatScreenTests : TelegramFixture
         await Synced(client);
     }
 
+    [Fact]
+    public async Task Chat_closes_calmly_after_a_logout()
+    {
+        Telegram.Receive(_anna, "привет");
+        var client = await LogInAsync();
+        var screen = Open(client, _anna);
+        await Until(() => _ui.Run(() => !screen.IsLoading));
+        await client.LogOutAsync(Token); // выйти могли и с другого устройства
+        _ui.Run(() =>
+        {
+            screen.Seen(screen.Rows[^1]);
+            screen.Typed("текст");
+            screen.SaveDraft("текст");
+            screen.Dispose();
+        });
+        Assert.Empty(_ui.Errors);
+    }
+
     string[] Shown(ChatScreen screen) => _ui.Run(() => screen.Rows.Select(r => r.PlainText).ToArray());
 
     /// <summary>Пока приложение свёрнуто, в канале происходит столько, что сервер предложит начать историю заново.</summary>

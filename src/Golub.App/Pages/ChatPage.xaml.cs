@@ -43,6 +43,7 @@ namespace Golub.App
         private ScrollViewer _scroll;
         private bool _isCheckPlanned;
         private bool _isPositioned;
+        private MessageRow _scrollTo;
 
         // Если список прокручен до конца, он там и остаётся: и когда приходит сообщение, и когда открывается клавиатура.
         private bool _isAtEnd;
@@ -81,7 +82,7 @@ namespace Golub.App
             }
 
             CloseScreen();
-            _isPositioned = _isAtEnd = _isEndMoved = false;
+            _isPositioned = false;
             _screen = new ChatScreen(App.Client, address.Chat);
             _screen.PropertyChanged += OnScreenChanged;
             _screen.Rows.CollectionChanged += OnRowsChanged;
@@ -89,15 +90,17 @@ namespace Golub.App
             Input.Text = _screen.Draft;
             Refresh();
             var screen = _screen;
+            // Без связи загрузка будет ждать, а то, что есть в кэше, видно сразу.
+            var unread = screen.FirstUnread;
+            if (address.MessageId == 0 && screen.Rows.Count > 0)
+                ShowStart();
             await screen.OpenAsync();
             if (screen != _screen)
                 return; // пока грузилось, открыли другой чат
             if (address.MessageId != 0)
                 await ShowAsync(address.MessageId);
-            else
+            else if (!_isPositioned || screen.FirstUnread != unread)
                 ShowStart();
-            _isPositioned = true;
-            PlanCheck();
         }
 
         protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -135,6 +138,7 @@ namespace Golub.App
 
         private void OnListLoaded(object sender, RoutedEventArgs e)
         {
+            PlanCheck();
             if (_scroll != null)
                 return;
             _scroll = FindScroll(List);
@@ -186,12 +190,16 @@ namespace Golub.App
         private void CheckVisible()
         {
             var panel = List.ItemsPanelRoot as ItemsStackPanel;
-            if (panel == null || _screen == null || !_isPositioned || !Window.Current.Visible)
+            if (panel == null || _screen == null || _screen.Rows.Count == 0 || !_isPositioned || !Window.Current.Visible)
                 return;
-            if (_isEndMoved && _screen.Rows.Count > 0)
+            if (_scrollTo != null || _isEndMoved)
             {
+                if (_scrollTo != null)
+                    List.ScrollIntoView(_scrollTo, ScrollIntoViewAlignment.Leading);
+                else
+                    List.ScrollIntoView(_screen.Rows.Last());
+                _scrollTo = null;
                 _isEndMoved = false;
-                List.ScrollIntoView(_screen.Rows.Last());
                 PlanCheck();
                 return;
             }
@@ -210,18 +218,27 @@ namespace Golub.App
 
         private void ShowStart()
         {
-            if (_screen.FirstUnread != null)
-                List.ScrollIntoView(_screen.FirstUnread, ScrollIntoViewAlignment.Leading);
-            else if (_screen.Rows.Count > 0)
-                List.ScrollIntoView(_screen.Rows.Last());
+            ScrollTo(_screen.FirstUnread);
+        }
+
+        /// <param name="row">null — в самый конец.</param>
+        private void ScrollTo(MessageRow row)
+        {
+            _scrollTo = row;
+            _isAtEnd = _isEndMoved = row == null;
+            _isPositioned = true;
+            PlanCheck();
         }
 
         private async Task ShowAsync(int messageId)
         {
-            var row = await _screen.FindAsync(messageId);
-            if (row != null)
-                List.ScrollIntoView(row, ScrollIntoViewAlignment.Leading);
-            else
+            var screen = _screen;
+            var row = await screen.FindAsync(messageId);
+            if (screen != _screen)
+                return;
+            if (row != null || !_isPositioned)
+                ScrollTo(row);
+            if (row == null)
                 await new MessageDialog(Texts.MessageNotFound).ShowAsync();
         }
 
@@ -231,7 +248,8 @@ namespace Golub.App
 
         private void OnScreenChanged(object sender, PropertyChangedEventArgs e)
         {
-            Refresh();
+            if (sender == _screen) // последние изменения приходят и после закрытия
+                Refresh();
         }
 
         private void Refresh()
@@ -277,7 +295,8 @@ namespace Golub.App
             // Поле очищается сразу: пока правка идёт на сервер, вторая копия по повторному нажатию не нужна.
             Input.Text = "";
             _isAtEnd |= !_screen.IsEditing; // своё новое сообщение хочется увидеть, где бы ни стоял список
-            if (!await _screen.SubmitAsync(text) && Input.Text == "")
+            var screen = _screen;
+            if (!await screen.SubmitAsync(text) && screen == _screen && Input.Text == "")
                 Input.Text = text;
         }
 
@@ -296,22 +315,23 @@ namespace Golub.App
         {
             var caption = Input.Text;
             Input.Text = "";
-            if (!await SendAsync(file, isPhoto, caption))
+            var screen = _screen;
+            if (!await SendAsync(screen, file, isPhoto, caption) && screen == _screen)
                 Input.Text = caption;
         }
 
-        private async Task<bool> SendAsync(StorageFile file, bool isPhoto, string caption)
+        private static async Task<bool> SendAsync(ChatScreen screen, StorageFile file, bool isPhoto, string caption)
         {
             if (isPhoto)
             {
                 var photo = await PhoneFiles.ShrinkAsync(file);
                 if (photo != null)
                     using (photo)
-                        return await _screen.SendFileAsync(photo, "photo.jpg", "image/jpeg", true, caption);
+                        return await screen.SendFileAsync(photo, "photo.jpg", "image/jpeg", true, caption);
             }
             // Картинку, которую телефон не понял, отправляем как есть.
             using (var content = await file.OpenStreamForReadAsync())
-                return await _screen.SendFileAsync(content, file.Name, FileNames.MimeTypeOf(file.Name), false, caption);
+                return await screen.SendFileAsync(content, file.Name, FileNames.MimeTypeOf(file.Name), false, caption);
         }
 
         private void OnTargetClosed(object sender, RoutedEventArgs e)

@@ -288,7 +288,7 @@ namespace Golub.Screens
         /// <summary>Сообщение появилось на экране.</summary>
         public void Seen(MessageRow row)
         {
-            if (row.Id <= _seen)
+            if (row.Id <= _seen || !_client.IsLoggedIn) // после выхода с другого устройства чат ещё миг на экране
                 return;
             _seen = row.Id;
             _client.MarkRead(Chat, row.Id);

@@ -28,7 +28,7 @@ if ($unknown) {
     Set-Content "$root\out\phone\build.log" $message -Encoding UTF8
     throw $message
 }
-"Имена темы проверены: $(@($used).Count) из $(@($known).Count)"
+$(if ($env:GITHUB_ACTIONS) { '::notice title=Тема::' }) + "использовано имён: $(@($used).Count), в теме их $(@($known).Count)"
 
 & $msbuild "$root\src\Golub.App\Golub.App.csproj" /nologo /v:m "/flp:LogFile=$root\out\phone\build.log;Verbosity=normal;Encoding=UTF-8" `
     /p:Configuration=$Configuration /p:Platform=ARM /p:VisualStudioVersion=14.0 /p:BuildNumber=$BuildNumber `
