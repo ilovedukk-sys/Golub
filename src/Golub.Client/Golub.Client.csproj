@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Те же ограничения, что и у Golub.TL: Windows Phone 8.1 и Visual Studio 2015. -->
+    <TargetFramework>netstandard1.2</TargetFramework>
+    <LangVersion>6</LangVersion>
+    <CheckNotRecommendedTargetFramework>false</CheckNotRecommendedTargetFramework>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Golub.Tests" />
+    <ProjectReference Include="..\Golub.MTProto\Golub.MTProto.csproj" />
+  </ItemGroup>
+
+</Project>

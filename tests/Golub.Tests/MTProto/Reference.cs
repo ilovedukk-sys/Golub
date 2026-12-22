@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Numerics;
 using System.Security.Cryptography;
+using System.Text;
 using Golub.MTProto;
 
 namespace Golub.Tests;
@@ -22,6 +23,9 @@ sealed class TestCrypto(params byte[][] scripted) : ICrypto
     public byte[] Sha1(byte[] data, int offset, int count) => SHA1.HashData(data.AsSpan(offset, count));
 
     public byte[] Sha256(byte[] data, int offset, int count) => SHA256.HashData(data.AsSpan(offset, count));
+
+    public byte[] Pbkdf2Sha512(byte[] password, byte[] salt, int iterations) =>
+        Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA512, 64);
 }
 
 /// <summary>
@@ -87,6 +91,14 @@ static class Reference
         var msgKey = SHA256.HashData([.. key[96..128], .. data])[8..24];
         var (aesKey, aesIv) = MessageKeys(key, msgKey, 8);
         return [.. SHA1.HashData(key)[12..], .. msgKey, .. Ige(data, aesKey, aesIv, encrypt: true)];
+    }
+
+    /// <summary>Облачный пароль: число x из https://core.telegram.org/api/srp</summary>
+    public static byte[] PasswordHash(string password, byte[] salt1, byte[] salt2)
+    {
+        static byte[] Salted(byte[] data, byte[] salt) => SHA256.HashData([.. salt, .. data, .. salt]);
+        var first = Salted(Salted(Encoding.UTF8.GetBytes(password), salt1), salt2);
+        return Salted(Rfc2898DeriveBytes.Pbkdf2(first, salt1, 100000, HashAlgorithmName.SHA512, 64), salt2);
     }
 
     public static byte[] Xor(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)

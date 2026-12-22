@@ -12,7 +12,11 @@ using Golub.TL.Proto.Methods;
 namespace Golub.Tests;
 
 /// <summary>Запрос API, дошедший до сервера.</summary>
-sealed record ServerCall(int Dc, long MsgId, uint Method, TLReader Body, InitConnectionInfo Init);
+sealed record ServerCall(int Dc, long MsgId, uint Method, byte[] Content, InitConnectionInfo Init)
+{
+    /// <summary>Каждый раз с начала: прочитать запрос могут несколько обработчиков.</summary>
+    public TLReader Body => new(Content);
+}
 
 sealed record InitConnectionInfo(int Layer, int ApiId, string DeviceModel, string SystemVersion, string AppVersion,
     string SystemLanguage, string LangPack, string Language);
@@ -135,7 +139,7 @@ sealed class FakeServer : ISocketFactory, IDisposable
 
     public int SessionCount => Locked(() => _sessions.Count);
 
-    T Locked<T>(Func<T> read)
+    public T Locked<T>(Func<T> read)
     {
         lock (_lock)
             return read();
@@ -143,7 +147,8 @@ sealed class FakeServer : ISocketFactory, IDisposable
 
     public void Dispose() => DropConnections();
 
-    void Locked(Action action)
+    /// <summary>Выполняет действие так, чтобы запросы клиента в это время не обрабатывались.</summary>
+    public void Locked(Action action)
     {
         lock (_lock)
             action();
@@ -587,7 +592,7 @@ sealed class FakeServer : ISocketFactory, IDisposable
                 Answer(msgId, new RpcError { ErrorCode = 400, ErrorMessage = "CONNECTION_NOT_INITED" });
                 return;
             }
-            var call = new ServerCall(dc, msgId, r.ReadUInt32(), r, wrapper);
+            var call = new ServerCall(dc, msgId, r.ReadUInt32(), r.ReadFixed(r.Remaining), wrapper);
             server._calls.Add(call);
             var answer = server.OnCall(call);
             if (answer is MessagesAffectedMessages echo)

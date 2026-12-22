@@ -1,0 +1,389 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Golub.MTProto;
+using Golub.TL;
+using Golub.TL.Api;
+using Golub.TL.Api.Methods;
+
+namespace Golub.Client
+{
+    /// <summary>
+    /// Клиент Telegram: вход, чаты и сообщения. Методы можно вызывать из любого потока. Те, что возвращают данные
+    /// сразу, читают кэш и не ждут сети; объекты API из него менять нельзя.
+    /// </summary>
+    public sealed class TelegramClient
+    {
+        private static readonly DbKey OwnerKey = new DbKey(Table.Common, 1);
+
+        private readonly object _sync;
+        private readonly TelegramOptions _options;
+        private readonly SecretStore _secrets;
+        private readonly Database _database;
+        private MtpClient _connection;
+        private ApiConnection _api;
+        private Account _account;
+        private LoginFlow _login;
+        private bool _isClosed;
+
+        private TelegramClient(object sync, TelegramOptions options, SecretStore secrets, Database database)
+        {
+            _sync = sync;
+            _options = options;
+            _secrets = secrets;
+            _database = database;
+            _secrets.WriteFailed += Events.RaiseFailed;
+            _database.WriteFailed += Events.RaiseFailed;
+        }
+
+        public ClientEvents Events { get; } = new ClientEvents();
+
+        /// <summary>Вход выполнен. После выхода приходит событие <see cref="ClientEvents.LoggedOut"/>.</summary>
+        public bool IsLoggedIn
+        {
+            get
+            {
+                lock (_sync)
+                    return _account != null;
+            }
+        }
+
+        /// <summary>Вход в аккаунт. После выхода из него нужно взять новый объект.</summary>
+        public LoginFlow Login
+        {
+            get
+            {
+                lock (_sync)
+                    return _login;
+            }
+        }
+
+        /// <summary>Владелец аккаунта; null — вход не выполнен.</summary>
+        public User Self
+        {
+            get { return Read(account => account.Peers.User(account.Peers.SelfId)); }
+        }
+
+        /// <summary>Время по часам сервера, UTC.</summary>
+        public DateTime ServerTime
+        {
+            get
+            {
+                lock (_sync)
+                    return _connection.ServerTime;
+            }
+        }
+
+        /// <summary>
+        /// Открывает сохранённые данные. Если вход уже был, чаты доступны сразу, а пропущенное догружается в фоне.
+        /// </summary>
+        public static async Task<TelegramClient> OpenAsync(TelegramOptions options)
+        {
+            var sync = new object();
+            var secrets = await SecretStore.OpenAsync(options.Secrets).ConfigureAwait(false);
+            var database = await Database.OpenAsync(sync, options.Cache, options.Connection.Crypto, options.Timings.Flush).ConfigureAwait(false);
+            options.Connection.Store = secrets;
+            var client = new TelegramClient(sync, options, secrets, database);
+            lock (sync)
+            {
+                client.Connect();
+                if (secrets.SelfId != 0)
+                    client.StartAccount(null);
+            }
+            return client;
+        }
+
+        #region Чаты и собеседники
+
+        /// <summary>Загруженная часть списка чатов, по порядку.</summary>
+        /// <param name="folderId">0 — основной список, 1 — архив.</param>
+        public IReadOnlyList<ChatItem> GetChats(int folderId = 0)
+        {
+            return Read(account => account.Dialogs.List(folderId)) ?? new List<ChatItem>();
+        }
+
+        /// <returns>null, если такого чата в списке нет.</returns>
+        public ChatItem GetChat(PeerId chat)
+        {
+            return Read(account => account.Dialogs.Item(chat));
+        }
+
+        /// <summary>Загружает следующую часть списка чатов.</summary>
+        /// <returns>false, если список загружен целиком.</returns>
+        public Task<bool> LoadMoreChatsAsync(int folderId = 0, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().LoadMoreChatsAsync(folderId, cancellation);
+        }
+
+        public User GetUser(long id)
+        {
+            return Read(account => account.Peers.User(id));
+        }
+
+        /// <returns>Chat, Channel, их закрытые варианты или null.</returns>
+        public ChatBase GetGroup(PeerId id)
+        {
+            return Read(account => account.Peers.Group(id));
+        }
+
+        /// <returns>Имя или название; null, если о собеседнике ничего не известно.</returns>
+        public string GetTitle(PeerId id)
+        {
+            return Read(account => account.Peers.Title(id));
+        }
+
+        /// <summary>Находит человека, группу или канал по имени пользователя.</summary>
+        public Task<PeerId> ResolveUsernameAsync(string username, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().ResolveUsernameAsync(username, cancellation);
+        }
+
+        #endregion
+
+        #region Переписка
+
+        /// <summary>Сообщения, которые можно показать сразу, без сети.</summary>
+        public HistoryPage GetCachedHistory(PeerId chat, int limit)
+        {
+            return Read(account => account.History.Read(chat, 0, limit)) ?? new HistoryPage(new MessageBase[0], false, false);
+        }
+
+        /// <summary>Сообщения старше <paramref name="before"/> (0 — самые новые): из кэша, если он полон, иначе с сервера.</summary>
+        /// <param name="limit">Не больше 100. Сервер может вернуть меньше.</param>
+        public Task<HistoryPage> GetHistoryAsync(PeerId chat, int before, int limit, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().GetHistoryAsync(chat, before, limit, cancellation);
+        }
+
+        /// <summary>
+        /// Отмечает чат прочитанным до сообщения <paramref name="maxId"/> включительно. Без связи сервер узнает об этом позже.
+        /// </summary>
+        public void MarkRead(PeerId chat, int maxId)
+        {
+            Change(account => account.MarkRead(chat, maxId));
+        }
+
+        /// <summary>Чат открыт на экране: его счётчики уточняются, а канал начинает обновляться без пропусков.</summary>
+        public void OpenChat(PeerId chat)
+        {
+            Change(account => account.Open(chat));
+        }
+
+        public void CloseChat()
+        {
+            Change(account => account.Close());
+        }
+
+        /// <summary>
+        /// Ставит сообщение в очередь. Оно переживёт потерю связи и перезапуск; о доставке сообщит
+        /// <see cref="ClientEvents.OutgoingRemoved"/>.
+        /// </summary>
+        public OutgoingMessage SendMessage(PeerId chat, string text, int? replyTo = null)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                throw new ArgumentException("Пустое сообщение отправить нельзя", nameof(text));
+            OutgoingMessage message = null;
+            Change(account => message = account.Send(chat, text, replyTo));
+            Flush();
+            return message;
+        }
+
+        /// <summary>Сообщения чата, которые ещё не доставлены, по порядку.</summary>
+        public IReadOnlyList<OutgoingMessage> GetOutgoing(PeerId chat)
+        {
+            return Read(account => account.Outgoing.Of(chat)) ?? new List<OutgoingMessage>();
+        }
+
+        /// <summary>Повторяет отправку после ошибки.</summary>
+        public void Resend(OutgoingMessage message)
+        {
+            Change(account => account.Resend(message));
+        }
+
+        /// <summary>Убирает сообщение из очереди.</summary>
+        public void Cancel(OutgoingMessage message)
+        {
+            Change(account => account.Cancel(message));
+        }
+
+        #endregion
+
+        /// <summary>Вызывает метод API напрямую: для того, что клиент сам не умеет. Ответ в кэш не попадает.</summary>
+        public Task<T> CallAsync<T>(TLMethod<T> method, CancellationToken cancellation = default(CancellationToken))
+        {
+            ApiConnection api;
+            lock (_sync)
+            {
+                Current();
+                api = _api;
+            }
+            return api.CallAsync(method, cancellation);
+        }
+
+        /// <summary>Выходит из аккаунта и стирает его данные с телефона. Без связи ждёт её.</summary>
+        public async Task LogOutAsync(CancellationToken cancellation = default(CancellationToken))
+        {
+            byte[] token = null;
+            try
+            {
+                token = (await CallAsync(new AuthLogOut(), cancellation).ConfigureAwait(false)).FutureAuthToken;
+            }
+            catch (RpcException e) when (e.Code == 401)
+            {
+                // Вход уже отменён с другого устройства.
+            }
+            EndAccount(null, token);
+            await FlushAsync().ConfigureAwait(false);
+        }
+
+        /// <summary>Записывает изменения на диск. Нужно вызвать, когда система приостанавливает приложение.</summary>
+        public async Task FlushAsync()
+        {
+            await _secrets.FlushAsync().ConfigureAwait(false);
+            await _database.FlushAsync().ConfigureAwait(false);
+        }
+
+        /// <summary>Закрывает соединения и записывает всё на диск. После этого объектом пользоваться нельзя.</summary>
+        public Task CloseAsync()
+        {
+            MtpClient connection;
+            lock (_sync)
+            {
+                _isClosed = true;
+                _api?.Close();
+                connection = _connection;
+            }
+            connection.Dispose();
+            return FlushAsync();
+        }
+
+        #region Соединение и аккаунт
+
+        private void Connect()
+        {
+            var connection = new MtpClient(_options.Connection);
+            var login = new LoginFlow(connection, _options.Connection.ApiId, _options.ApiHash, _options.Connection.Crypto, _secrets, LogIn, _options.Timings);
+            connection.Updates += updates => OnUpdates(connection, login, updates);
+            connection.UpdatesLost += () => WithAccount(connection, account => account.OnUpdatesLost());
+            connection.ConnectionChanged += Events.RaiseConnection;
+            connection.Disconnected += Events.RaiseFailed;
+            connection.AuthKeyLost += dc =>
+            {
+                if (dc == connection.MainDc)
+                    EndAccount("AUTH_KEY_LOST", null);
+            };
+            _connection = connection;
+            _login = login;
+        }
+
+        private void StartAccount(UserBase self)
+        {
+            var owner = new TLWriter();
+            owner.WriteInt64(_secrets.SelfId);
+            // Кэш мог остаться от другого аккаунта, если прошлый выход прервался.
+            if (self != null || _database.Get(OwnerKey)?.SequenceEqual(owner.ToArray()) != true)
+                _database.Clear();
+            _database.Put(OwnerKey, owner.ToArray());
+
+            _api = new ApiConnection(_connection, Events);
+            _api.LoginLost += reason => EndAccount(reason, null);
+            _account = new Account(_sync, _database, _secrets.SelfId, _connection, _api, _options.Connection.Crypto, Events, _options.Timings);
+            if (self != null)
+                _account.MergeSelf(self);
+            _account.Start();
+        }
+
+        private void LogIn(AuthAuthorization authorization)
+        {
+            lock (_sync)
+            {
+                if (_account != null || _isClosed)
+                    throw new InvalidOperationException("Вход уже выполнен или клиент закрыт");
+                _secrets.LogIn(((User)authorization.User).Id, authorization.FutureAuthToken);
+                StartAccount(authorization.User);
+            }
+        }
+
+        private void EndAccount(string reason, byte[] futureToken)
+        {
+            MtpClient connection;
+            lock (_sync)
+            {
+                if (_account == null || _isClosed)
+                    return;
+                _account = null;
+                _api.Close();
+                _api = null;
+                connection = _connection;
+                _database.Clear();
+                _secrets.LogOut(futureToken);
+                Connect();
+                Events.RaiseLoggedOut(reason);
+            }
+            connection.Dispose();
+        }
+
+        private void OnUpdates(MtpClient connection, LoginFlow login, UpdatesBase updates)
+        {
+            var contained = (updates as UpdateShort)?.Update is UpdateLoginToken
+                || (updates as Updates)?.UpdatesValue.Any(u => u is UpdateLoginToken) == true;
+            if (contained)
+                login.OnTokenAccepted();
+            else
+                WithAccount(connection, account => account.Process(updates));
+        }
+
+        // Обработчик работает внутри соединения: исключение из него оборвало бы связь.
+        private void WithAccount(MtpClient connection, Action<Account> action)
+        {
+            try
+            {
+                lock (_sync)
+                    if (_account != null && _connection == connection)
+                        action(_account);
+            }
+            catch (Exception e)
+            {
+                Events.RaiseFailed(e);
+            }
+        }
+
+        private T Read<T>(Func<Account, T> read)
+        {
+            lock (_sync)
+                return _account == null ? default(T) : read(_account);
+        }
+
+        private void Change(Action<Account> change)
+        {
+            lock (_sync)
+                change(Current());
+        }
+
+        private Account Current()
+        {
+            lock (_sync)
+            {
+                if (_account == null)
+                    throw new InvalidOperationException("Сначала нужно войти в аккаунт");
+                return _account;
+            }
+        }
+
+        private async void Flush()
+        {
+            try
+            {
+                await FlushAsync().ConfigureAwait(false);
+            }
+            catch (Exception e)
+            {
+                Events.RaiseFailed(e);
+            }
+        }
+
+        #endregion
+    }
+}

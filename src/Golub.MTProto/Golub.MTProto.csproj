@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Golub.Client" />
     <InternalsVisibleTo Include="Golub.Tests" />
     <ProjectReference Include="..\Golub.TL\Golub.TL.csproj" />
   </ItemGroup>

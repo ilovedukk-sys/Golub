@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Golub.MTProto\Golub.MTProto.csproj" />
+    <ProjectReference Include="..\..\src\Golub.Client\Golub.Client.csproj" />
     <ProjectReference Include="..\..\src\Golub.Console\Golub.Console.csproj" />
   </ItemGroup>
 

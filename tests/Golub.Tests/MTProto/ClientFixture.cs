@@ -35,26 +35,28 @@ public abstract class ClientFixture : IDisposable
     protected bool IsTest;
     private protected ISocketFactory Sockets;
 
+    private protected ClientOptions NewOptions() => new()
+    {
+        ApiId = 42,
+        DeviceModel = "Lumia 930",
+        SystemVersion = "Windows Phone 8.1",
+        AppVersion = "0.1",
+        SystemLanguage = "ru",
+        Language = "ru",
+        Sockets = Sockets ?? Server,
+        Crypto = new TestCrypto(),
+        Store = Store,
+        IsTest = IsTest,
+        MaxFloodWait = TimeSpan.FromSeconds(2),
+        Timings = Timings,
+        ServerKey = FakeServer.PublicKey,
+        UtcNow = () => DateTime.UtcNow + PhoneClockError,
+        RetryDelay = TimeSpan.FromMilliseconds(10),
+    };
+
     private protected MtpClient NewClient()
     {
-        var client = new MtpClient(new ClientOptions
-        {
-            ApiId = 42,
-            DeviceModel = "Lumia 930",
-            SystemVersion = "Windows Phone 8.1",
-            AppVersion = "0.1",
-            SystemLanguage = "ru",
-            Language = "ru",
-            Sockets = Sockets ?? Server,
-            Crypto = new TestCrypto(),
-            Store = Store,
-            IsTest = IsTest,
-            MaxFloodWait = TimeSpan.FromSeconds(2),
-            Timings = Timings,
-            ServerKey = FakeServer.PublicKey,
-            UtcNow = () => DateTime.UtcNow + PhoneClockError,
-            RetryDelay = TimeSpan.FromMilliseconds(10),
-        });
+        var client = new MtpClient(NewOptions());
         client.Disconnected += Errors.Enqueue;
         _clients.Add(client);
         return client;
@@ -83,7 +85,7 @@ public abstract class ClientFixture : IDisposable
     protected void AssertExecutedOnce(params IEnumerable<int> numbers) =>
         Assert.Equal(numbers.ToDictionary(n => n, _ => 1), Server.Executed);
 
-    public void Dispose()
+    public virtual void Dispose()
     {
         _clients.ForEach(c => c.Dispose());
         Server.Dispose();

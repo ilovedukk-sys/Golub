@@ -31,7 +31,12 @@ namespace Golub.MTProto
         /// <summary>Проверяет g_a или g_b.</summary>
         public static void CheckPublicValue(BigInteger value, BigInteger p)
         {
-            MtpSecurityException.Check(value >= Margin && value <= p - Margin, "Открытое значение Диффи — Хеллмана вне допустимых границ");
+            MtpSecurityException.Check(IsPublicValue(value, p), "Открытое значение Диффи — Хеллмана вне допустимых границ");
+        }
+
+        public static bool IsPublicValue(BigInteger value, BigInteger p)
+        {
+            return value >= Margin && value <= p - Margin;
         }
 
         // g должно быть квадратичным вычетом по модулю p.

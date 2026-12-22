@@ -1,0 +1,742 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Golub.MTProto;
+using Golub.TL.Api;
+using Golub.TL.Api.Methods;
+
+namespace Golub.Client
+{
+    /// <summary>
+    /// Всё, что относится к одному входу в аккаунт: данные, обновления и запросы. После выхода объект закрывается
+    /// и больше ничего не меняет. Данные меняются только под общей блокировкой; запросы ждут ответа без неё.
+    /// </summary>
+    internal sealed class Account
+    {
+        private const int FirstChats = 20;
+        private const int MoreChats = 100;
+        private const int MaxDialogsInRequest = 100;
+        private const int MaxDialogAttempts = 5;
+        private const int MaxSendFailures = 5;
+
+        private readonly object _sync;
+        private readonly Database _database;
+        private readonly MtpClient _client;
+        private readonly ICrypto _crypto;
+        private readonly ClientEvents _events;
+        private readonly ClientTimings _timings;
+        private readonly ApiConnection _api;
+        private readonly Peers _peers;
+        private readonly History _history;
+        private readonly Dialogs _dialogs;
+        private readonly Outgoing _outgoing;
+        private readonly PendingReads _reads;
+        private readonly UpdateHandler _handler;
+        private readonly UpdateSequencer _sequencer;
+
+        private readonly Dictionary<int, Task> _loadingChats = new Dictionary<int, Task>();
+        private readonly HashSet<PeerId> _neededDialogs = new HashSet<PeerId>();
+        private readonly Dictionary<PeerId, int> _dialogAttempts = new Dictionary<PeerId, int>();
+        private readonly HashSet<PeerId> _sending = new HashSet<PeerId>();
+        private readonly HashSet<PeerId> _sendingReads = new HashSet<PeerId>();
+        private bool _isLoadingDialogs;
+        private CancellationTokenSource _polling;
+
+        public Account(object sync, Database database, long selfId, MtpClient client, ApiConnection api, ICrypto crypto,
+            ClientEvents events, ClientTimings timings)
+        {
+            _sync = sync;
+            _database = database;
+            _client = client;
+            _api = api;
+            _crypto = crypto;
+            _events = events;
+            _timings = timings;
+            _peers = new Peers(database, selfId);
+            _history = new History(database);
+            _dialogs = new Dialogs(database, _history, _peers);
+            _outgoing = new Outgoing(database);
+            _reads = new PendingReads(database);
+            _handler = new UpdateHandler(_peers, _history, _dialogs, _outgoing, events);
+            _sequencer = new UpdateSequencer(sync, database, _peers, _handler, api, events, timings);
+
+            _handler.DialogNeeded += NeedDialog;
+            _handler.PinnedNeeded += folder => _api.Run(() => LoadPinnedAsync(folder));
+            _handler.ChannelLeft += chat => _sequencer.ForgetChannel(chat.Id);
+            _handler.ConfigNeeded += () => _api.Run(LoadConfigAsync);
+            _sequencer.Restarted += OnRestarted;
+            _sequencer.Filled += StartLoadingDialogs;
+        }
+
+        public Peers Peers
+        {
+            get { return _peers; }
+        }
+
+        public Dialogs Dialogs
+        {
+            get { return _dialogs; }
+        }
+
+        public History History
+        {
+            get { return _history; }
+        }
+
+        public Outgoing Outgoing
+        {
+            get { return _outgoing; }
+        }
+
+        /// <summary>Догружает пропущенное за время отсутствия и отправляет то, что не успело уйти.</summary>
+        public void Start()
+        {
+            _sequencer.FillCommon();
+            // Прошлый запуск мог прерваться раньше, чем загрузились первые чаты.
+            if (_sequencer.IsReady && !HasFirstChats())
+                LoadFirstChats();
+            foreach (var chat in _outgoing.Chats())
+                StartSending(chat);
+            foreach (var chat in _reads.Chats())
+                StartSendingRead(chat);
+            foreach (var pair in _database.All(Table.DialogNeeded))
+                NeedDialog(new PeerId(pair.Key.Id));
+            _api.Run(LoadConfigAsync);
+            _api.Run(WatchIdleAsync);
+        }
+
+        public void Process(UpdatesBase updates)
+        {
+            _sequencer.Process(updates);
+        }
+
+        /// <summary>Сервер мог прислать обновления, которых мы не получили.</summary>
+        public void OnUpdatesLost()
+        {
+            _sequencer.FillCommon();
+        }
+
+        #region Список чатов
+
+        /// <summary>Загружает следующую часть списка. Одновременные вызовы ждут одного запроса.</summary>
+        /// <returns>false, если список загружен целиком.</returns>
+        public async Task<bool> LoadMoreChatsAsync(int folderId, CancellationToken cancellation)
+        {
+            Task loading;
+            lock (_sync)
+            {
+                if (_dialogs.FolderOf(folderId).IsComplete)
+                    return false;
+                if (!_loadingChats.TryGetValue(folderId, out loading))
+                    _loadingChats.Add(folderId, loading = Task.Run(() => LoadChatsAsync(folderId)));
+            }
+            await Cancellable(loading, cancellation).ConfigureAwait(false);
+            lock (_sync)
+                return !_dialogs.FolderOf(folderId).IsComplete;
+        }
+
+        private async Task LoadChatsAsync(int folderId)
+        {
+            try
+            {
+                MessagesGetDialogs request;
+                Dialogs.Folder folder;
+                while (true)
+                {
+                    lock (_sync)
+                    {
+                        // Без точки отсчёта между загрузкой и первым обновлением остался бы пропуск.
+                        if (_sequencer.IsReady)
+                        {
+                            folder = _dialogs.FolderOf(folderId);
+                            var isFirst = folder.OffsetDate == 0;
+                            request = new MessagesGetDialogs
+                            {
+                                ExcludePinned = true,
+                                FolderId = folderId,
+                                OffsetDate = folder.OffsetDate,
+                                OffsetId = folder.OffsetId,
+                                OffsetPeer = (folder.OffsetPeer.IsEmpty ? null : _peers.InputPeer(folder.OffsetPeer)) ?? new InputPeerEmpty(),
+                                Limit = isFirst ? FirstChats : MoreChats,
+                            };
+                            break;
+                        }
+                    }
+                    await Task.Delay(_timings.Gap, _api.Closed).ConfigureAwait(false);
+                }
+                if (request.OffsetDate == 0)
+                    await LoadPinnedAsync(folderId).ConfigureAwait(false);
+                var answer = await _api.CallAsync(request).ConfigureAwait(false);
+                lock (_sync)
+                {
+                    _api.Closed.ThrowIfCancellationRequested();
+                    if (_dialogs.FolderOf(folderId) == folder) // иначе список начали загружать заново
+                        AddChats(folderId, folder, answer);
+                }
+            }
+            finally
+            {
+                lock (_sync)
+                    _loadingChats.Remove(folderId);
+            }
+        }
+
+        private void AddChats(int folderId, Dialogs.Folder folder, MessagesDialogsBase answer)
+        {
+            var all = answer as MessagesDialogs;
+            var slice = answer as MessagesDialogsSlice;
+            var dialogs = all?.Dialogs ?? slice?.Dialogs ?? new DialogBase[0];
+            var messages = all?.Messages ?? slice?.Messages ?? new MessageBase[0];
+            _handler.MergePeers(all?.Users ?? slice?.Users ?? new UserBase[0], all?.Chats ?? slice?.Chats ?? new ChatBase[0]);
+
+            // Следующая часть начинается после последнего чата, у которого известна дата.
+            var last = dialogs.OfType<Dialog>().Select(d => messages.FirstOrDefault(m => m.Id() == d.TopMessage && PeerId.Of(m) == PeerId.From(d.Peer)))
+                .LastOrDefault(m => m != null && m.Date() != 0);
+            folder.IsComplete = slice == null || last == null;
+            if (last != null)
+            {
+                folder.OffsetDate = last.Date();
+                folder.OffsetId = last.Id();
+                folder.OffsetPeer = PeerId.Of(last);
+            }
+            _handler.MergeDialogs(dialogs, messages, (chat, dialog) => IsExact(chat, dialog, null));
+            _dialogs.SaveFolder(folderId);
+        }
+
+        private async Task LoadPinnedAsync(int folderId)
+        {
+            for (var attempt = 1;; attempt++)
+            {
+                var answer = await _api.CallAsync(new MessagesGetPinnedDialogs { FolderId = folderId }).ConfigureAwait(false);
+                lock (_sync)
+                {
+                    _api.Closed.ThrowIfCancellationRequested();
+                    _handler.MergePeers(answer.Users, answer.Chats);
+                    _handler.SetPinned(folderId, answer.Dialogs.OfType<Dialog>().Select(d => PeerId.From(d.Peer)).ToList());
+                    _handler.MergeDialogs(answer.Dialogs, answer.Messages, (chat, dialog) => IsExact(chat, dialog, answer.State));
+                    // Порядок могли изменить, пока шёл ответ.
+                    if (answer.State.Seq == _sequencer.Seq || attempt == MaxDialogAttempts)
+                        return;
+                }
+                await Task.Delay(_timings.Gap, _api.Closed).ConfigureAwait(false);
+            }
+        }
+
+        private bool IsExact(PeerId chat, Dialog dialog, UpdatesState state)
+        {
+            var pts = chat.IsChannel ? dialog.Pts : state?.Pts;
+            return pts != null && _sequencer.IsAt(chat, pts.Value);
+        }
+
+        private void OnRestarted()
+        {
+            foreach (var chat in _history.Chats().Where(chat => !chat.IsChannel))
+            {
+                _history.Reset(chat);
+                _events.RaiseHistoryLost(chat);
+            }
+            // Эти сообщения доставлены, но обновления о них уже не придут.
+            foreach (var chat in _outgoing.Chats())
+                foreach (var sent in _outgoing.Of(chat).Where(m => m.SentId != 0 && !chat.IsChannel))
+                {
+                    _outgoing.Remove(sent);
+                    _events.RaiseOutgoingRemoved(sent, null);
+                }
+            _dialogs.Reset();
+            foreach (var chat in _neededDialogs.ToList())
+                ForgetNeed(chat);
+            LoadFirstChats();
+        }
+
+        private bool HasFirstChats()
+        {
+            var folder = _dialogs.FolderOf(0);
+            return folder.IsComplete || folder.OffsetDate != 0;
+        }
+
+        private void LoadFirstChats()
+        {
+            _api.Run(async () =>
+            {
+                for (var delay = _timings.Retry;; delay = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, _timings.MaxRetry.Ticks)))
+                {
+                    try
+                    {
+                        await LoadMoreChatsAsync(0, _api.Closed).ConfigureAwait(false);
+                        lock (_sync)
+                        {
+                            // Если отсчёт начат заново во время загрузки, её результат отброшен.
+                            if (HasFirstChats())
+                                return;
+                        }
+                        continue;
+                    }
+                    catch (RpcException e)
+                    {
+                        _events.RaiseFailed(e);
+                    }
+                    await Task.Delay(delay, _api.Closed).ConfigureAwait(false);
+                }
+            });
+        }
+
+        /// <summary>
+        /// Запрашивает с сервера счётчики и последнее сообщение чата. Ответ верен, только если сделан в том же месте
+        /// последовательности обновлений, где находится клиент; иначе запрос повторяется.
+        /// </summary>
+        public void NeedDialog(PeerId chat)
+        {
+            _neededDialogs.Add(chat);
+            _database.Put(new DbKey(Table.DialogNeeded, chat.Value), new byte[0]);
+            StartLoadingDialogs();
+        }
+
+        private void ForgetNeed(PeerId chat)
+        {
+            _neededDialogs.Remove(chat);
+            _dialogAttempts.Remove(chat);
+            _database.Remove(new DbKey(Table.DialogNeeded, chat.Value));
+        }
+
+        private void StartLoadingDialogs()
+        {
+            if (_isLoadingDialogs || _neededDialogs.Count == 0)
+                return;
+            _isLoadingDialogs = true;
+            _api.Run(LoadNeededDialogsAsync);
+        }
+
+        private async Task LoadNeededDialogsAsync()
+        {
+            while (true)
+            {
+                List<PeerId> chats;
+                lock (_sync)
+                {
+                    // О чате, к которому нельзя обратиться, сервер спросить невозможно.
+                    foreach (var chat in _neededDialogs.Where(id => _peers.InputPeer(id) == null).ToList())
+                        ForgetNeed(chat);
+                    // Во время догрузки ответ опередил бы обновления (она закончится событием Filled),
+                    // а пока сервер не знает о прочитанном здесь, его счётчики устарели.
+                    chats = _neededDialogs.Where(id => !_sequencer.IsFilling(id) && _reads.Of(id) == null).Take(MaxDialogsInRequest).ToList();
+                    if (chats.Count == 0)
+                    {
+                        _isLoadingDialogs = false;
+                        return;
+                    }
+                    _neededDialogs.ExceptWith(chats);
+                }
+                // Из-за одного недоступного чата сервер отвергает весь запрос. Тогда спрашиваем по одному.
+                if (!await TryLoadDialogsAsync(chats).ConfigureAwait(false) && chats.Count > 1)
+                    foreach (var chat in chats)
+                        await TryLoadDialogsAsync(new List<PeerId> { chat }).ConfigureAwait(false);
+
+                bool isRepeated;
+                lock (_sync)
+                {
+                    foreach (var chat in chats.Where(id => !_neededDialogs.Contains(id)))
+                    {
+                        int attempts;
+                        _dialogAttempts.TryGetValue(chat, out attempts);
+                        if (_dialogs.Find(chat) == null || _dialogs.IsExact(chat) || attempts + 1 >= MaxDialogAttempts)
+                        {
+                            ForgetNeed(chat);
+                            continue;
+                        }
+                        _dialogAttempts[chat] = attempts + 1;
+                        _neededDialogs.Add(chat);
+                    }
+                    isRepeated = _neededDialogs.Overlaps(chats);
+                }
+                if (isRepeated)
+                    await Task.Delay(_timings.Gap, _api.Closed).ConfigureAwait(false);
+            }
+        }
+
+        private async Task<bool> TryLoadDialogsAsync(List<PeerId> chats)
+        {
+            try
+            {
+                await LoadDialogsAsync(chats).ConfigureAwait(false);
+                return true;
+            }
+            catch (RpcException e)
+            {
+                if (chats.Count == 1 && (e.Type == "CHANNEL_PRIVATE" || e.Type == "CHANNEL_INVALID"))
+                    lock (_sync)
+                        _handler.LoseChannel(chats[0], true);
+                else
+                    _events.RaiseFailed(e);
+                return false;
+            }
+        }
+
+        private async Task LoadDialogsAsync(List<PeerId> chats)
+        {
+            InputDialogPeerBase[] peers;
+            lock (_sync)
+            {
+                peers = chats.Select(id => (InputDialogPeerBase)new InputDialogPeer { Peer = _peers.InputPeer(id) }).ToArray();
+                foreach (var chat in chats)
+                    _history.BeginLoading(chat);
+            }
+            try
+            {
+                var answer = await _api.CallAsync(new MessagesGetPeerDialogs { Peers = peers }).ConfigureAwait(false);
+                lock (_sync)
+                {
+                    _api.Closed.ThrowIfCancellationRequested();
+                    _handler.MergePeers(answer.Users, answer.Chats);
+                    _handler.MergeDialogs(answer.Dialogs, answer.Messages, (chat, dialog) => IsExact(chat, dialog, answer.State));
+                }
+            }
+            finally
+            {
+                lock (_sync)
+                    foreach (var chat in chats)
+                        _history.EndLoading(chat);
+            }
+        }
+
+        #endregion
+
+        #region Переписка
+
+        public async Task<HistoryPage> GetHistoryAsync(PeerId chat, int before, int limit, CancellationToken cancellation)
+        {
+            InputPeerBase peer;
+            lock (_sync)
+            {
+                var cached = _history.Read(chat, before, limit);
+                if (cached.IsComplete && _sequencer.IsTracked(chat) && !_sequencer.IsFilling(chat))
+                    return cached;
+                peer = InputPeer(chat);
+                _history.BeginLoading(chat);
+            }
+            try
+            {
+                var answer = await _api.CallAsync(new MessagesGetHistory { Peer = peer, OffsetId = before, Limit = limit }, cancellation).ConfigureAwait(false);
+                lock (_sync)
+                {
+                    _api.Closed.ThrowIfCancellationRequested();
+                    return AddHistory(chat, before, answer);
+                }
+            }
+            finally
+            {
+                lock (_sync)
+                    _history.EndLoading(chat);
+            }
+        }
+
+        private HistoryPage AddHistory(PeerId chat, int before, MessagesMessagesBase answer)
+        {
+            var all = answer as MessagesMessages;
+            var slice = answer as MessagesMessagesSlice;
+            var channel = answer as MessagesChannelMessages;
+            var messages = all?.Messages ?? slice?.Messages ?? channel?.Messages ?? new MessageBase[0];
+            _handler.MergePeers(all?.Users ?? slice?.Users ?? channel?.Users ?? new UserBase[0],
+                all?.Chats ?? slice?.Chats ?? channel?.Chats ?? new ChatBase[0]);
+            // Сервер вправе вернуть меньше, чем просили, поэтому короткая страница ещё не означает начало переписки.
+            var hasStart = messages.Length == 0 || all != null && before == 0;
+            messages = _history.Extend(chat, before, messages, hasStart, _sequencer.IsTracked(chat));
+            foreach (var message in messages)
+                _peers.RememberContext(message);
+            return new HistoryPage(messages, hasStart, true);
+        }
+
+        /// <summary>Отмечает чат прочитанным до указанного сообщения включительно. Без связи сервер узнает об этом позже.</summary>
+        public void MarkRead(PeerId chat, int maxId)
+        {
+            bool isCountUnsure;
+            var isChanged = _handler.ReadHere(chat, maxId, out isCountUnsure);
+            var mentions = _handler.ReadMentionsHere(chat, maxId);
+            if (!isChanged && mentions.Length == 0)
+                return;
+            _reads.Add(chat, isChanged ? maxId : 0, mentions, isCountUnsure);
+            StartSendingRead(chat);
+        }
+
+        private void StartSendingRead(PeerId chat)
+        {
+            if (_sendingReads.Add(chat))
+                _api.Run(() => SendReadsAsync(chat));
+        }
+
+        private async Task SendReadsAsync(PeerId chat)
+        {
+            var delay = _timings.Retry;
+            while (true)
+            {
+                PendingReads.Item read;
+                InputPeerBase peer;
+                InputChannelBase channel;
+                lock (_sync)
+                {
+                    read = _reads.Of(chat);
+                    peer = _peers.InputPeer(chat);
+                    channel = chat.IsChannel ? _peers.InputChannel(chat) : null;
+                    if (read == null || peer == null)
+                    {
+                        _reads.Remove(chat);
+                        _sendingReads.Remove(chat);
+                        return;
+                    }
+                }
+                try
+                {
+                    await SendReadAsync(chat, read, peer, channel).ConfigureAwait(false);
+                }
+                catch (RpcException e)
+                {
+                    _events.RaiseFailed(e);
+                    if (IsTemporary(e))
+                    {
+                        await Task.Delay(delay, _api.Closed).ConfigureAwait(false);
+                        delay = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, _timings.MaxRetry.Ticks));
+                        continue;
+                    }
+                }
+                lock (_sync)
+                {
+                    _api.Closed.ThrowIfCancellationRequested();
+                    if (_reads.Of(chat) == read) // иначе за это время прочитано ещё
+                        _reads.Remove(chat);
+                    if (read.IsCountUnsure || read.Mentions.Length > 0)
+                        NeedDialog(chat);
+                    else
+                        StartLoadingDialogs();
+                }
+            }
+        }
+
+        private async Task SendReadAsync(PeerId chat, PendingReads.Item read, InputPeerBase peer, InputChannelBase channel)
+        {
+            if (channel != null)
+            {
+                if (read.MaxId != 0)
+                    await _api.CallAsync(new ChannelsReadHistory { Channel = channel, MaxId = read.MaxId }).ConfigureAwait(false);
+                if (read.Mentions.Length > 0)
+                    await _api.CallAsync(new ChannelsReadMessageContents { Channel = channel, Id = read.Mentions }).ConfigureAwait(false);
+                return;
+            }
+            if (read.MaxId != 0)
+                Advance(chat, await _api.CallAsync(new MessagesReadHistory { Peer = peer, MaxId = read.MaxId }).ConfigureAwait(false));
+            if (read.Mentions.Length > 0)
+                Advance(chat, await _api.CallAsync(new MessagesReadMessageContents { Id = read.Mentions }).ConfigureAwait(false));
+        }
+
+        // После такой ошибки запрос мог и выполниться, и потеряться; его нужно повторить.
+        private static bool IsTemporary(RpcException e)
+        {
+            return e.Code >= 500 || e.Code < 0 || e.Code == 420;
+        }
+
+        private void Advance(PeerId chat, MessagesAffectedMessages affected)
+        {
+            lock (_sync)
+            {
+                _api.Closed.ThrowIfCancellationRequested();
+                _sequencer.Advance(chat, affected.Pts, affected.PtsCount);
+            }
+        }
+
+        /// <summary>Чат открыт на экране. Для канала без этого приходят не все обновления.</summary>
+        public void Open(PeerId chat)
+        {
+            Close();
+            if (_peers.InputPeer(chat) == null)
+                return;
+            NeedDialog(chat);
+            if (!chat.IsChannel)
+                return;
+            _polling = CancellationTokenSource.CreateLinkedTokenSource(_api.Closed);
+            var token = _polling.Token;
+            _api.Run(() => _sequencer.PollChannelAsync(chat.Id, token));
+        }
+
+        public void Close()
+        {
+            _polling?.Cancel();
+            _polling = null;
+        }
+
+        #endregion
+
+        #region Отправка
+
+        public OutgoingMessage Send(PeerId chat, string text, int? replyTo)
+        {
+            InputPeer(chat); // ошибка сразу, а не после закрытия экрана
+            var message = _outgoing.Add(_crypto.RandomInt64(), chat, text, replyTo, (int)(_client.ServerTime - Epoch).TotalSeconds);
+            _events.RaiseOutgoing(message);
+            StartSending(chat);
+            return message;
+        }
+
+        /// <summary>Пробует отправить ещё раз. Число random_id прежнее, поэтому второй копии не будет.</summary>
+        public void Resend(OutgoingMessage message)
+        {
+            if (message.Error == null || _outgoing.Find(message.RandomId) != message)
+                return;
+            message.Error = null;
+            _outgoing.Save(message);
+            _events.RaiseOutgoing(message);
+            StartSending(message.Chat);
+        }
+
+        /// <summary>Убирает сообщение из очереди. Если запрос уже ушёл, оно всё равно может появиться в чате.</summary>
+        public void Cancel(OutgoingMessage message)
+        {
+            if (_outgoing.Find(message.RandomId) != message)
+                return;
+            _outgoing.Remove(message);
+            _events.RaiseOutgoingRemoved(message, null);
+        }
+
+        // Сообщения одного чата уходят строго по очереди: иначе сервер мог бы поменять их местами.
+        private void StartSending(PeerId chat)
+        {
+            if (_sending.Add(chat))
+                _api.Run(() => SendAllAsync(chat));
+        }
+
+        private async Task SendAllAsync(PeerId chat)
+        {
+            var failures = 0;
+            while (true)
+            {
+                OutgoingMessage next;
+                MessagesSendMessage request;
+                lock (_sync)
+                {
+                    next = _outgoing.Of(chat).FirstOrDefault(m => m.Error == null && m.SentId == 0);
+                    if (next == null)
+                    {
+                        _sending.Remove(chat);
+                        return;
+                    }
+                    request = new MessagesSendMessage
+                    {
+                        Peer = _peers.InputPeer(chat),
+                        Message = next.Text,
+                        RandomId = next.RandomId,
+                        ReplyTo = next.ReplyTo == null ? null : new InputReplyToMessage { ReplyToMsgId = next.ReplyTo.Value },
+                        ClearDraft = true,
+                    };
+                    if (request.Peer == null)
+                    {
+                        Fail(next, "PEER_ID_INVALID");
+                        continue;
+                    }
+                }
+                TimeSpan delay;
+                try
+                {
+                    var answer = await _api.CallAsync(request).ConfigureAwait(false);
+                    lock (_sync)
+                    {
+                        _api.Closed.ThrowIfCancellationRequested();
+                        OnSent(next, answer);
+                    }
+                    failures = 0;
+                    continue;
+                }
+                catch (RpcException e)
+                {
+                    if (e.Type == "FLOOD_WAIT" || e.Type == "FLOOD_PREMIUM_WAIT" || e.Type == "SLOWMODE_WAIT")
+                    {
+                        delay = _timings.Seconds(e.Parameter);
+                    }
+                    else if ((IsTemporary(e) || e.Type == "RANDOM_ID_DUPLICATE") && ++failures < MaxSendFailures) // сервер ещё занят прошлой попыткой
+                    {
+                        delay = _timings.Seconds(failures);
+                    }
+                    else
+                    {
+                        lock (_sync)
+                            Fail(next, e.Error);
+                        failures = 0;
+                        continue;
+                    }
+                }
+                await Task.Delay(delay, _api.Closed).ConfigureAwait(false);
+            }
+        }
+
+        private void OnSent(OutgoingMessage sent, UpdatesBase answer)
+        {
+            var shortAnswer = answer as UpdateShortSentMessage;
+            if (shortAnswer != null)
+            {
+                _handler.Apply(new UpdateMessageID { Id = shortAnswer.Id, RandomId = sent.RandomId });
+                _sequencer.Sequence(ShortMessages.Expand(shortAnswer, sent, _peers.SelfId));
+                return;
+            }
+            _sequencer.Process(answer);
+            if (sent.SentId == 0)
+                Cancel(sent); // сервер принял сообщение, но не назвал его номер; само оно придёт обновлением
+        }
+
+        private void Fail(OutgoingMessage message, string error)
+        {
+            if (_outgoing.Find(message.RandomId) != message)
+                return;
+            message.Error = error;
+            _outgoing.Save(message);
+            _events.RaiseOutgoing(message);
+        }
+
+        #endregion
+
+        public async Task<PeerId> ResolveUsernameAsync(string username, CancellationToken cancellation)
+        {
+            var answer = await _api.CallAsync(new ContactsResolveUsername { Username = username.TrimStart('@') }, cancellation).ConfigureAwait(false);
+            lock (_sync)
+            {
+                _api.Closed.ThrowIfCancellationRequested();
+                _handler.MergePeers(answer.Users, answer.Chats);
+            }
+            return PeerId.From(answer.Peer);
+        }
+
+        public void MergeSelf(UserBase self)
+        {
+            _handler.MergePeers(new[] { self }, new ChatBase[0]);
+        }
+
+        private static readonly DateTime Epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        private InputPeerBase InputPeer(PeerId chat)
+        {
+            var peer = _peers.InputPeer(chat);
+            if (peer == null)
+                throw new ArgumentException("Неизвестный чат: " + chat);
+            return peer;
+        }
+
+        private async Task LoadConfigAsync()
+        {
+            _client.UpdateAddresses(await _api.CallAsync(new HelpGetConfig()).ConfigureAwait(false));
+        }
+
+        private async Task WatchIdleAsync()
+        {
+            while (true)
+            {
+                await Task.Delay(TimeSpan.FromTicks(_timings.Idle.Ticks / 5), _api.Closed).ConfigureAwait(false);
+                lock (_sync)
+                    _sequencer.CheckIdle();
+            }
+        }
+
+        private static async Task Cancellable(Task task, CancellationToken cancellation)
+        {
+            var cancelled = new TaskCompletionSource<bool>();
+            using (cancellation.Register(() => cancelled.TrySetCanceled()))
+                await (await Task.WhenAny(task, cancelled.Task).ConfigureAwait(false)).ConfigureAwait(false);
+        }
+    }
+}

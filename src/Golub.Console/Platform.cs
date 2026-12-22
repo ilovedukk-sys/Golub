@@ -11,6 +11,9 @@ public sealed class DotNetCrypto : ICrypto
     public byte[] RandomBytes(int count) => RandomNumberGenerator.GetBytes(count);
     public byte[] Sha1(byte[] data, int offset, int count) => SHA1.HashData(data.AsSpan(offset, count));
     public byte[] Sha256(byte[] data, int offset, int count) => SHA256.HashData(data.AsSpan(offset, count));
+
+    public byte[] Pbkdf2Sha512(byte[] password, byte[] salt, int iterations) =>
+        Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA512, 64);
 }
 
 public sealed class TcpSocketFactory : ISocketFactory

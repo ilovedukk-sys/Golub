@@ -1,0 +1,442 @@
+using Golub.Client;
+using Golub.MTProto;
+using Golub.TL.Api;
+using Golub.TL.Api.Methods;
+
+namespace Golub.Tests;
+
+public class UpdateTests : TelegramFixture
+{
+    static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    readonly PeerId _anna, _boris, _group, _channel;
+
+    public UpdateTests()
+    {
+        _anna = Telegram.AddUser(101, "Анна");
+        _boris = Telegram.AddUser(102, "Борис");
+        _group = Telegram.AddGroup(201, "Группа");
+        _channel = Telegram.AddChannel(301, "Супергруппа", pts: 50);
+        foreach (var chat in new[] { _anna, _boris, _group, _channel })
+            for (var i = 1; i <= 5; i++)
+                Telegram.Receive(chat, $"старое {i}");
+    }
+
+    PeerId[] All => [_anna, _boris, _group, _channel];
+
+    int Count(uint method) => Server.Locked(() => Telegram.Methods.Count(m => m == method));
+
+    int Differences => Count(UpdatesGetDifference.TLId) + Count(UpdatesGetChannelDifference.TLId);
+
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task Everything_that_happens_is_seen_at_once(bool shortForm)
+    {
+        Telegram.ShortForm = shortForm;
+        var client = await LogInAsync();
+        await Task.Delay(100, Token);
+        var before = Differences;
+        foreach (var chat in All)
+        {
+            var first = Telegram.Receive(chat, "раз");
+            var second = Telegram.Receive(chat, "два", from: chat.IsUser ? null : 102, mentioned: !chat.IsUser);
+            Telegram.Receive(chat, "сам с другого устройства", from: FakeTelegram.SelfId);
+            Telegram.Edit(chat, second.Id, "два!");
+            Telegram.ReadInbox(chat, first.Id);
+            Telegram.ReadOutbox(chat, second.Id);
+            await Synced(client);
+            Assert.Equal(1, client.GetChat(chat).UnreadCount);
+            Telegram.Delete(chat, first.Id, second.Id);
+            await Synced(client);
+            await Until(() => Log.Contains($"-{chat}/{first.Id},{second.Id}"));
+            Assert.Contains($"+{chat}/{first.Id}", Log);
+            Assert.Contains($"~{chat}/{second.Id}", Log);
+        }
+        Assert.Equal(before, Differences);
+        Assert.Empty(Errors);
+    }
+
+    [Fact]
+    public async Task Reordered_and_repeated_updates_need_no_request()
+    {
+        ClientTimings.Gap = TimeSpan.FromSeconds(5);
+        var client = await LogInAsync();
+        await Task.Delay(100, Token);
+        var before = Differences;
+        Telegram.HoldUpdates = true;
+        foreach (var chat in All)
+        {
+            var message = Telegram.Receive(chat, "раз");
+            Telegram.Edit(chat, message.Id, "два");
+            Telegram.Receive(chat, "три");
+            Telegram.Pin(chat, true);
+        }
+        Telegram.Release(count => Enumerable.Range(0, count).Reverse().SelectMany(i => new[] { i, i }));
+        await Synced(client);
+        Assert.Equal(before, Differences);
+        Assert.Empty(Errors);
+        await Task.Delay(50, Token);
+        Assert.Equal(8, Log.Count(e => e.StartsWith('+') && int.Parse(e.Split('/')[1]) > (e.Contains(_channel.ToString()) ? 5 : 15)));
+    }
+
+    [Fact]
+    public async Task Lost_updates_are_requested_again()
+    {
+        var client = await LogInAsync();
+        foreach (var chat in All)
+        {
+            Telegram.LoseUpdate = () => true;
+            var message = Telegram.Receive(chat, "потеряно");
+            Telegram.Receive(chat, "потеряно и изменено");
+            Telegram.Edit(chat, message.Id, "изменено");
+            Telegram.Delete(chat, 1);
+            Telegram.LoseUpdate = () => false;
+            Telegram.Receive(chat, "дошло");
+            await Synced(client);
+        }
+        Telegram.LoseUpdate = () => true;
+        Telegram.Pin(_boris, true);
+        Telegram.LoseUpdate = () => false;
+        Telegram.Pin(_anna, true);
+        await Synced(client);
+        Assert.Empty(Errors);
+    }
+
+    [Theory, InlineData(1), InlineData(2), InlineData(100)]
+    public async Task Missed_while_closed_is_loaded_in_parts(int sliceSize)
+    {
+        var client = await LogInAsync();
+        await client.CloseAsync();
+        Telegram.SliceSize = sliceSize;
+        foreach (var chat in All)
+        {
+            var read = Telegram.Receive(chat, "раз");
+            Telegram.Receive(chat, "ответ", from: FakeTelegram.SelfId);
+            Telegram.ReadInbox(chat, read.Id);
+            var edited = Telegram.Receive(chat, "два", mentioned: true);
+            Telegram.Receive(chat, "три");
+            Telegram.Edit(chat, edited.Id, "два!");
+            Telegram.ReadOutbox(chat, edited.Id);
+            Telegram.Delete(chat, 2, read.Id);
+        }
+        Telegram.Pin(_group, true);
+        client = await OpenAsync();
+        Assert.Equal(4, client.GetChats().Count); // прежнее видно сразу
+        await Synced(client);
+        Assert.Equal(2, client.GetChat(_group).UnreadCount);
+        Assert.Empty(Errors);
+        Assert.Equal(2, Count(MessagesGetDialogs.TLId) + Count(UpdatesGetState.TLId)); // список заново не загружался
+    }
+
+    [Fact]
+    public async Task Too_long_absence_reloads_the_chats()
+    {
+        var client = await LogInAsync();
+        await client.GetHistoryAsync(_anna, 0, 20, Token);
+        await client.CloseAsync();
+        Telegram.CommonBoxSize = 3;
+        for (var i = 0; i < 10; i++)
+            Telegram.Receive(_anna, "много " + i);
+        Telegram.Receive(Telegram.AddUser(103, "Вера"), "привет");
+        client = await OpenAsync();
+        var lost = 0;
+        client.Events.HistoryLost += _ => lost++;
+        await Synced(client);
+        // Хвост начат заново: в нём нет дыры между старыми и новыми сообщениями.
+        Assert.Equal(["много 9"], client.GetCachedHistory(_anna, 100).Messages.Select(m => ((Message)m).MessageValue));
+        Assert.Equal(20, (await client.GetHistoryAsync(_anna, 0, 100, Token)).Messages.Length + 5);
+        await Synced(client);
+    }
+
+    [Fact]
+    public async Task Too_long_absence_in_a_channel_replaces_it()
+    {
+        var client = await LogInAsync();
+        await client.CloseAsync();
+        Telegram.ChannelBoxSize = 3;
+        for (var i = 0; i < 10; i++)
+            Telegram.Receive(_channel, "много " + i);
+        client = await OpenAsync();
+        await Synced(client);
+        Assert.Equal(15, client.GetChat(_channel).UnreadCount);
+        var page = await client.GetHistoryAsync(_channel, 0, 100, Token);
+        Assert.Equal(15, page.Messages.Length);
+        Telegram.Receive(_channel, "ещё");
+        await Synced(client);
+    }
+
+    [Fact]
+    public async Task Sender_nobody_told_about_is_found_out()
+    {
+        var client = await LogInAsync();
+        Telegram.HoldUpdates = true;
+        Telegram.Receive(_group, "от новенького", from: 104);
+        Telegram.Users[104] = new User { Id = 104, FirstName = "Гость", AccessHash = 5 };
+        Telegram.HoldUpdates = false;
+        Server.SendUpdate(new UpdateShortChatMessage
+        {
+            Id = 21, ChatId = 201, FromId = 104, Message = "от новенького", Date = 1, Pts = Telegram.Pts, PtsCount = 1,
+        });
+        await Synced(client);
+        Assert.Equal("Гость", client.GetTitle(PeerId.User(104)));
+    }
+
+    [Fact]
+    public async Task Server_can_ask_to_load_everything()
+    {
+        var client = await LogInAsync();
+        Telegram.LoseUpdate = () => true;
+        Telegram.Receive(_anna, "не сообщили");
+        Telegram.LoseUpdate = () => false;
+        Server.SendUpdate(new UpdatesTooLong());
+        await Synced(client);
+
+        Telegram.LoseUpdate = () => true;
+        Telegram.Receive(_channel, "не сообщили");
+        Telegram.LoseUpdate = () => false;
+        Telegram.Send(new UpdateChannelTooLong { ChannelId = _channel.Id });
+        await Synced(client);
+
+        Telegram.LoseUpdate = () => true;
+        Telegram.Receive(_boris, "счётчики начаты заново");
+        Telegram.LoseUpdate = () => false;
+        Server.SendUpdate(Telegram.Container([new UpdatePtsChanged()]));
+        await Synced(client);
+        Assert.Equal(2, Count(UpdatesGetState.TLId));
+    }
+
+    [Fact]
+    public async Task Quiet_line_is_checked()
+    {
+        ClientTimings.Idle = TimeSpan.FromMilliseconds(100);
+        var client = await LogInAsync();
+        Telegram.LoseUpdate = () => true;
+        Telegram.Receive(_anna, "не сообщили");
+        Telegram.Receive(_channel, "не сообщили");
+        await Synced(client);
+    }
+
+    [Fact]
+    public async Task Server_that_lost_the_state_gets_a_new_one()
+    {
+        var client = await LogInAsync();
+        await client.CloseAsync();
+        Telegram.Receive(_anna, "пока не было");
+        var refusals = 1;
+        Telegram.Override = call => call.Method == UpdatesGetDifference.TLId && refusals-- > 0 ? new RpcErrorObject(400, "PERSISTENT_TIMESTAMP_INVALID") : null;
+        client = await OpenAsync();
+        await Synced(client);
+        Assert.Equal(2, Count(UpdatesGetState.TLId));
+    }
+
+    [Fact]
+    public async Task Server_failures_only_delay_the_updates()
+    {
+        var client = await LogInAsync();
+        await client.CloseAsync();
+        foreach (var chat in All)
+            Telegram.Receive(chat, "пока не было");
+        var failures = 12;
+        Telegram.Override = call => call.Method is UpdatesGetDifference.TLId or UpdatesGetChannelDifference.TLId && failures-- > 0
+            ? new RpcErrorObject(500, "INTERNAL") : null;
+        client = await OpenAsync();
+        await Synced(client);
+        Assert.True(failures <= 0);
+    }
+
+    [Fact]
+    public async Task Channel_the_account_left_disappears()
+    {
+        var client = await LogInAsync();
+        Telegram.Leave(_channel);
+        await Until(() => client.GetChats().Count == 3);
+        await Synced(client);
+        client = await ReopenAsync(client);
+        await Synced(client);
+        Assert.Null(client.GetChat(_channel));
+
+        // Вернули.
+        Server.Locked(() =>
+        {
+            var channel = FakeTelegram.Copy((Channel)Telegram.Groups[_channel]);
+            channel.Left = false;
+            Telegram.Groups[_channel] = channel;
+            Telegram[_channel].IsLeft = false;
+        });
+        Telegram.Send(new UpdateChannel { ChannelId = _channel.Id });
+        await Synced(client);
+        Telegram.Receive(_channel, "с возвращением");
+        await Synced(client);
+    }
+
+    [Fact]
+    public async Task Channel_that_became_private_disappears()
+    {
+        var client = await LogInAsync();
+        await client.CloseAsync();
+        Telegram.Receive(_channel, "этого уже не прочитать");
+        Telegram[_channel].IsLeft = true; // о том, что канал закрыт, известно только по ошибке
+        client = await OpenAsync();
+        Telegram.Send(new UpdateChannelTooLong { ChannelId = _channel.Id });
+        await Until(() => client.GetChat(_channel) == null);
+        await Synced(client);
+    }
+
+    [Fact]
+    public async Task New_chats_appear_with_exact_counters()
+    {
+        var client = await LogInAsync();
+        var user = Telegram.AddUser(105, "Дина");
+        var channel = Telegram.AddChannel(302, "Новый канал", pts: 700);
+        Telegram.LoseUpdate = () => true;
+        Telegram.Receive(channel, "до вступления");
+        Telegram.LoseUpdate = () => false;
+        Telegram.Receive(user, "привет");
+        Telegram.Receive(channel, "после вступления");
+        await Synced(client);
+        Assert.Equal(2, client.GetChat(channel).UnreadCount);
+        Telegram.Receive(channel, "ещё");
+        await Synced(client);
+    }
+
+    [Fact]
+    public async Task Order_of_pinned_chats_is_followed()
+    {
+        var client = await LogInAsync();
+        Telegram.Pin(_anna, true);
+        Telegram.Pin(_channel, true);
+        await Synced(client);
+        Assert.Equal([_channel, _anna], client.GetChats().Take(2).Select(c => c.Id));
+        (Telegram[_anna].PinOrder, Telegram[_channel].PinOrder) = (1, 2);
+        Telegram.Send(new UpdatePinnedDialogs { Order = [new DialogPeer { Peer = _anna.ToPeer() }, new DialogPeer { Peer = _channel.ToPeer() }] }, ordered: true);
+        await Synced(client);
+        Telegram[_boris].PinOrder = 3;
+        Telegram.Send(new UpdatePinnedDialogs(), ordered: true);
+        await Synced(client);
+        Telegram.Pin(_anna, false);
+        await Synced(client);
+        client = await ReopenAsync(client);
+        await Synced(client);
+    }
+
+    [Fact]
+    public async Task Small_changes_are_applied()
+    {
+        var client = await LogInAsync();
+        Server.SendUpdate(new UpdateShort { Update = new UpdateUserStatus { UserId = 101, Status = new UserStatusOnline { Expires = 5 } } });
+        await Until(() => client.GetUser(101).Status is UserStatusOnline);
+        Server.SendUpdate(new UpdateShort { Update = new UpdateUserName { UserId = 101, FirstName = "Анна", LastName = "Иванова", Usernames = [] } });
+        await Until(() => client.GetTitle(_anna) == "Анна Иванова");
+        Server.SendUpdate(new UpdateShort { Update = new UpdateDraftMessage { Peer = _anna.ToPeer(), Draft = new DraftMessage { Message = "черновик", Date = 2_000_000_000 } } });
+        await Until(() => client.GetChats()[0].Draft?.Message == "черновик");
+        Assert.Equal(_anna, client.GetChats()[0].Id);
+        Server.SendUpdate(new UpdateShort { Update = new UpdateNotifySettings { Peer = new NotifyPeer { Peer = _boris.ToPeer() }, NotifySettings = new PeerNotifySettings { MuteUntil = int.MaxValue } } });
+        await Until(() => client.GetChat(_boris).MuteUntil == int.MaxValue);
+        Server.SendUpdate(new UpdateShort { Update = new UpdateDialogUnreadMark { Peer = new DialogPeer { Peer = _boris.ToPeer() }, Unread = true } });
+        await Until(() => client.GetChat(_boris).IsMarkedUnread);
+        Server.SendUpdate(new UpdateShort { Update = new UpdateFolderPeers { FolderPeers = [new FolderPeer { Peer = _boris.ToPeer(), FolderId = 1 }], Pts = Telegram.Pts + 1, PtsCount = 1 } });
+        await Until(() => client.GetChats().All(c => c.Id != _boris));
+        Server.SendUpdate(new UpdateShort { Update = new UpdateChannelMessageViews { ChannelId = _channel.Id, Id = 5, Views = 77 } });
+        await Until(() => ((Message)client.GetChat(_channel).LastMessage).Views == 77);
+        List<PeerId> typing = [];
+        client.Events.Typing += (chat, who, _) => typing.AddRange([chat, who]);
+        Server.SendUpdate(new UpdateShort { Update = new UpdateChatUserTyping { ChatId = 201, FromId = _anna.ToPeer(), Action = new SendMessageTypingAction() } });
+        await Until(() => typing.Count == 2);
+        Assert.Equal([_group, _anna], typing);
+        Assert.Empty(Errors);
+    }
+
+    [Fact]
+    public async Task Broken_subscriber_does_not_stop_the_updates()
+    {
+        var client = await LogInAsync();
+        client.Events.MessageAdded += (_, _) => throw new InvalidOperationException("ошибка интерфейса");
+        Telegram.Receive(_anna, "раз");
+        Telegram.Receive(_anna, "два");
+        await Synced(client);
+        await Until(() => Errors.Count(e => e.Message == "ошибка интерфейса") == 2);
+    }
+
+    [Theory, InlineData(1), InlineData(2), InlineData(3), InlineData(4), InlineData(5), InlineData(6)]
+    public async Task Any_mix_of_losses_restarts_and_crashes_ends_in_the_same_state(int seed)
+    {
+        // Повторить упавший прогон: то же число в InlineData. GOLUB_CHAOS задаёт другое начало.
+        var random = new Random(seed + int.Parse(Environment.GetEnvironmentVariable("GOLUB_CHAOS") ?? "0"));
+        Telegram.ShortForm = seed % 2 == 0;
+        Telegram.SliceSize = random.Next(1, 20);
+        var client = await LogInAsync();
+        for (var round = 0; round < 6; round++)
+        {
+            Telegram.LoseUpdate = random.Next(2) == 0 ? () => false : () => random.Next(4) == 0;
+            for (var i = 0; i < 25; i++)
+                await Step(random, client);
+            if (random.Next(3) == 0)
+            {
+                await client.CloseAsync();
+                Cache = Cache.Crash(random.Next(2) * random.Next(5000));
+                for (var i = random.Next(10); i > 0; i--)
+                    await Step(random, null);
+                client = await OpenAsync();
+            }
+            Telegram.LoseUpdate = () => false;
+            Telegram.Release(count => Enumerable.Range(0, count));
+            Server.SendUpdate(new UpdatesTooLong());
+            await Synced(client);
+        }
+        // Обрывы связи здесь намеренные, других ошибок быть не должно.
+        var unexpected = Errors.FirstOrDefault(e => e is not (IOException or MtpTransportException));
+        Assert.True(unexpected == null, unexpected?.ToString());
+    }
+
+    async Task Step(Random random, TelegramClient client)
+    {
+        var chat = All[random.Next(All.Length)];
+        var fake = Telegram[chat];
+        var ids = Server.Locked(() => fake.Messages.Keys.ToArray());
+        var some = ids.Length == 0 ? 0 : ids[Math.Max(0, ids.Length - 1 - random.Next(8))];
+        switch (random.Next(16))
+        {
+            case <= 5:
+                if (random.Next(4) == 0)
+                    Telegram.Receive(chat, "с другого устройства " + random.Next(1000), FakeTelegram.SelfId);
+                else
+                    Telegram.Receive(chat, "сообщение " + random.Next(1000), mentioned: random.Next(5) == 0);
+                break;
+            case 6 when some != 0:
+                Telegram.Edit(chat, some, "изменено " + random.Next(1000));
+                break;
+            case 7 when ids.Length > 3:
+                Telegram.Delete(chat, some);
+                break;
+            case 8 when some != 0:
+                Telegram.ReadInbox(chat, some);
+                break;
+            case 9 when some != 0:
+                Telegram.ReadOutbox(chat, some);
+                break;
+            case 10:
+                Telegram.Pin(chat, random.Next(2) == 0);
+                break;
+            case 11 when some != 0:
+                Telegram.ReadContents(chat, some);
+                break;
+            case 12 when client != null:
+                client.SendMessage(chat, "моё " + random.Next(1000));
+                break;
+            case 13 when client != null && some != 0:
+                client.MarkRead(chat, some);
+                break;
+            case 14 when client != null:
+                _ = client.GetHistoryAsync(chat, random.Next(2) * some, random.Next(1, 30), Token);
+                break;
+            case 15:
+                if (random.Next(2) == 0)
+                    Telegram.HoldUpdates = true;
+                else
+                    Telegram.Release(count => Enumerable.Range(0, count).OrderBy(_ => random.Next()));
+                if (random.Next(5) == 0)
+                    Server.DropConnections();
+                break;
+        }
+        await Task.Delay(random.Next(4), Token);
+    }
+}

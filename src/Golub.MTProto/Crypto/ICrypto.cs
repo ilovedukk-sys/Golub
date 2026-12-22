@@ -9,6 +9,12 @@ namespace Golub.MTProto
         byte[] Sha1(byte[] data, int offset, int count);
 
         byte[] Sha256(byte[] data, int offset, int count);
+
+        /// <summary>
+        /// PBKDF2 на HMAC-SHA512, 64 байта результата. Нужен облачному паролю: 100 000 повторов на C#
+        /// телефон считал бы полминуты, а в системе это готовая функция.
+        /// </summary>
+        byte[] Pbkdf2Sha512(byte[] password, byte[] salt, int iterations);
     }
 
     internal static class CryptoExtensions

@@ -61,6 +61,26 @@ namespace Golub.MTProto
             }
         }
 
+        /// <summary>Время по часам сервера: часы телефона могут ошибаться на часы и дни.</summary>
+        public DateTime ServerTime
+        {
+            get
+            {
+                var state = _options.Store.Load(MainDc);
+                return _options.UtcNow().AddSeconds(state?.TimeOffset ?? 0);
+            }
+        }
+
+        /// <summary>
+        /// Переводит клиента в другой дата-центр. Обычно это делается само по ошибкам *_MIGRATE,
+        /// но при входе по QR-коду сервер называет новый дата-центр в обычном ответе.
+        /// </summary>
+        public void MoveToDc(int dc)
+        {
+            if (!MoveTo(dc))
+                throw new ArgumentException("Неизвестный дата-центр: " + dc);
+        }
+
         /// <summary>
         /// Вызывает метод в основном дата-центре. Без сети запрос ждёт её появления; ожидание прерывает
         /// <paramref name="cancellation"/>.

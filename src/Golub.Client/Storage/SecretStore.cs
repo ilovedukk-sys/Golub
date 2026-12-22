@@ -1,0 +1,200 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Golub.MTProto;
+using Golub.TL;
+
+namespace Golub.Client
+{
+    /// <summary>
+    /// Ключи дата-центров и признак входа. Файл маленький и каждый раз пишется целиком. Он даёт полный доступ
+    /// к аккаунту, поэтому хранилище для него обязано шифровать (на телефоне — DataProtectionProvider).
+    /// </summary>
+    internal sealed class SecretStore : IDcStateStore
+    {
+        internal const string FileName = "keys";
+
+        // Предел из документации: https://core.telegram.org/api/auth#future-auth-tokens
+        private const int MaxFutureTokens = 20;
+        private const int Version = 1;
+
+        private readonly object _lock = new object();
+        private readonly IStorage _storage;
+        private readonly Dictionary<int, DcState> _states = new Dictionary<int, DcState>();
+        private readonly List<byte[]> _futureTokens = new List<byte[]>();
+        private Task _writing = Task.FromResult(true);
+        private int _mainDc;
+        private long _selfId;
+
+        private SecretStore(IStorage storage)
+        {
+            _storage = storage;
+        }
+
+        /// <summary>Не удалось записать ключи: после перезапуска придётся войти заново.</summary>
+        public event Action<Exception> WriteFailed;
+
+        public int MainDc
+        {
+            get
+            {
+                lock (_lock)
+                    return _mainDc;
+            }
+            set
+            {
+                lock (_lock)
+                    _mainDc = value;
+                Write();
+            }
+        }
+
+        /// <summary>Чей это аккаунт; 0 — вход не выполнен.</summary>
+        public long SelfId
+        {
+            get
+            {
+                lock (_lock)
+                    return _selfId;
+            }
+        }
+
+        /// <summary>С этими токенами повторный вход в тот же аккаунт проходит без кода.</summary>
+        public byte[][] FutureTokens
+        {
+            get
+            {
+                lock (_lock)
+                    return _futureTokens.ToArray();
+            }
+        }
+
+        public static async Task<SecretStore> OpenAsync(IStorage storage)
+        {
+            var store = new SecretStore(storage);
+            var file = await storage.ReadAsync(FileName).ConfigureAwait(false);
+            try
+            {
+                if (file != null)
+                    store.Load(new TLReader(file));
+                return store;
+            }
+            catch (TLException)
+            {
+                // Повреждённый файл ключей — то же, что его отсутствие: нужен новый вход.
+                return new SecretStore(storage);
+            }
+        }
+
+        public DcState Load(int dcId)
+        {
+            lock (_lock)
+            {
+                DcState state;
+                _states.TryGetValue(dcId, out state);
+                return state;
+            }
+        }
+
+        public void Save(DcState state)
+        {
+            lock (_lock)
+                _states[state.DcId] = state;
+            Write();
+        }
+
+        public void LogIn(long selfId, byte[] futureToken)
+        {
+            lock (_lock)
+            {
+                _selfId = selfId;
+                AddFutureToken(futureToken);
+            }
+            Write();
+        }
+
+        /// <summary>Забывает аккаунт вместе с ключами. Остаётся только токен для входа без кода, если сервер его выдал.</summary>
+        public void LogOut(byte[] futureToken)
+        {
+            lock (_lock)
+            {
+                _selfId = 0;
+                _mainDc = 0;
+                _states.Clear();
+                AddFutureToken(futureToken);
+            }
+            Write();
+        }
+
+        public Task FlushAsync()
+        {
+            lock (_lock)
+                return _writing;
+        }
+
+        private void AddFutureToken(byte[] token)
+        {
+            if (token == null)
+                return;
+            _futureTokens.Add(token);
+            if (_futureTokens.Count > MaxFutureTokens)
+                _futureTokens.RemoveAt(0);
+        }
+
+        private void Write()
+        {
+            lock (_lock)
+                _writing = WriteAsync(_writing);
+        }
+
+        private async Task WriteAsync(Task previous)
+        {
+            await previous.ConfigureAwait(false);
+            byte[] data;
+            lock (_lock)
+                data = Encode();
+            try
+            {
+                await _storage.ReplaceAsync(FileName, data).ConfigureAwait(false);
+            }
+            catch (Exception e)
+            {
+                WriteFailed?.Invoke(e);
+            }
+        }
+
+        private byte[] Encode()
+        {
+            var w = new TLWriter();
+            w.WriteInt32(Version);
+            w.WriteInt32(_mainDc);
+            w.WriteInt64(_selfId);
+            w.WriteVector(_futureTokens.ToArray(), "tokens");
+            w.WriteInt32(_states.Count);
+            foreach (var state in _states.Values)
+            {
+                w.WriteInt32(state.DcId);
+                w.WriteBytes(state.AuthKey ?? new byte[0], "key");
+                w.WriteInt64(state.Salt);
+                w.WriteInt32(state.TimeOffset);
+            }
+            return w.ToArray();
+        }
+
+        private void Load(TLReader r)
+        {
+            if (r.ReadInt32() != Version)
+                return;
+            _mainDc = r.ReadInt32();
+            _selfId = r.ReadInt64();
+            _futureTokens.AddRange(r.ReadVector(TLReader.ReadBytes));
+            for (var count = r.ReadInt32(); count > 0; count--)
+            {
+                var state = new DcState { DcId = r.ReadInt32(), AuthKey = r.ReadBytes(), Salt = r.ReadInt64(), TimeOffset = r.ReadInt32() };
+                if (state.AuthKey.Length == 0)
+                    state.AuthKey = null;
+                _states.Add(state.DcId, state);
+            }
+        }
+    }
+}
