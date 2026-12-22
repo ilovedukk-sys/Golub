@@ -21,6 +21,7 @@ namespace Golub.App
             AppText.Text = Texts.AppName.ToUpper();
             NextButton.Content = Texts.Next;
             SpeedButton.Content = Texts.PhoneSpeed;
+            UnofficialText.Text = Texts.UsesTelegramApi;
             NavigationCacheMode = NavigationCacheMode.Required; // введённое не пропадёт, если заглянуть на другой экран
         }
 

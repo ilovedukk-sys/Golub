@@ -174,6 +174,31 @@ namespace Golub.Client
             return Read(account => account.Peers.Title(id));
         }
 
+        /// <summary>Официальная реклама Telegram в канале или боте. Показывать её обязывают условия API.</summary>
+        /// <returns>null, если здесь её не бывает или сейчас нет.</returns>
+        public Task<ChatAd> GetAdAsync(PeerId chat, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().Ads.GetAsync(chat, cancellation);
+        }
+
+        /// <summary>Сообщает, что весь текст рекламы побывал на экране.</summary>
+        public Task AdSeenAsync(ChatAd ad)
+        {
+            return Current().Ads.SeenAsync(ad);
+        }
+
+        /// <param name="isMedia">Нажали на вложение, а не на кнопку или ссылку.</param>
+        public Task AdClickedAsync(ChatAd ad, bool isMedia)
+        {
+            return Current().Ads.ClickedAsync(ad, isMedia);
+        }
+
+        /// <param name="option">Выбранная причина; пусто — сначала спросить, какие они бывают.</param>
+        public Task<ChannelsSponsoredMessageReportResultBase> ReportAdAsync(PeerId chat, ChatAd ad, byte[] option, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().Ads.ReportAsync(chat, ad, option, cancellation);
+        }
+
         /// <summary>К этому собеседнику уже можно обращаться. О новом чате фоновая проверка узнаёт раньше приложения.</summary>
         public bool CanReach(PeerId id)
         {

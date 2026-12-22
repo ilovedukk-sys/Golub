@@ -73,6 +73,7 @@ namespace Golub.Client
             _handler = new UpdateHandler(_peers, _history, _dialogs, _outgoing, events);
             _sequencer = new UpdateSequencer(sync, database, _peers, _handler, api, events, _timings);
             Lookup = new Lookup(sync, api, _peers, _handler);
+            Ads = new Ads(sync, api, _peers, _handler);
             Files = new AccountFiles(sync, database, api, files, options.MaxFilesSize, _peers, _history, _outgoing, events, _crypto);
 
             _handler.DialogNeeded += NeedDialog;
@@ -88,6 +89,7 @@ namespace Golub.Client
 
         public AccountFiles Files { get; }
         public Lookup Lookup { get; }
+        public Ads Ads { get; }
 
         public Peers Peers
         {

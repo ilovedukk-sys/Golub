@@ -102,6 +102,18 @@ namespace Golub.Screens
             get { return T("Переписка и файлы сотрутся с телефона, но останутся в Telegram.", "Chats and files will be erased from this phone but will stay in Telegram."); }
         }
 
+        public static string AdInfo { get { return T("о рекламодателе", "sponsor info"); } }
+        public static string AdReport { get { return T("пожаловаться", "report"); } }
+
+        /// <summary>Условия API требуют сказать об этом уже при первом запуске.</summary>
+        public static string UsesTelegramApi
+        {
+            get
+            {
+                return T("«Голубь» — неофициальный клиент. Он работает через Telegram API и входит в экосистему Telegram.",
+                    "Golub is an unofficial client. It uses the Telegram API and is part of the Telegram ecosystem.");
+            }
+        }
         public static string Unofficial { get { return T("Неофициальный клиент Telegram", "An unofficial Telegram client"); } }
         public static string AppError { get { return T("Ошибка в приложении", "App error"); } }
         public static string Milliseconds { get { return T(" мс", " ms"); } }

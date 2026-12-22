@@ -5,10 +5,8 @@ using System.Linq;
 using System.Threading;
 using Golub.Screens;
 using Windows.UI;
-using Windows.UI.Text;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Documents;
 using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
 
@@ -151,37 +149,8 @@ namespace Golub.App
                 EventText.Text = string.Concat(row.Text.Select(part => part.Text));
                 return;
             }
-            BodyText.Blocks.Clear();
             BodyText.Visibility = VisibleIf(row.Text.Length > 0);
-            if (row.Text.Length == 0)
-                return;
-            var paragraph = new Paragraph();
-            foreach (var part in row.Text)
-                paragraph.Inlines.Add(Create(part, row.IsOutgoing));
-            BodyText.Blocks.Add(paragraph);
-        }
-
-        private Inline Create(TextPart part, bool isOutgoing)
-        {
-            var run = new Run { Text = part.Text };
-            if ((part.Style & TextStyle.Bold) != 0)
-                run.FontWeight = FontWeights.SemiBold;
-            if ((part.Style & TextStyle.Italic) != 0)
-                run.FontStyle = FontStyle.Italic;
-            if ((part.Style & TextStyle.Code) != 0)
-                run.FontFamily = new FontFamily("Courier New");
-            if (part.IsLink)
-            {
-                var link = new Hyperlink { Foreground = isOutgoing ? White : Theme("PhoneAccentBrush") };
-                link.Inlines.Add(run);
-                link.Click += (sender, e) => LinkRequested?.Invoke(part);
-                return link;
-            }
-            if ((part.Style & TextStyle.Underline) == 0)
-                return run;
-            var underline = new Underline();
-            underline.Inlines.Add(run);
-            return underline;
+            FormattedText.Fill(BodyText, row.Text, row.IsOutgoing ? White : Theme("PhoneAccentBrush"), link => LinkRequested?.Invoke(link));
         }
 
         private async void ShowPicture(MessageRow row)

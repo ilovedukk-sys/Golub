@@ -11,6 +11,11 @@ sealed partial class FakeTelegram
     /// <summary>Сколько сообщений отдаёт поиск за раз.</summary>
     public int SearchPageSize = 3;
 
+    public Dictionary<PeerId, SponsoredMessage> Ads { get; } = [];
+
+    /// <summary>Что клиент сообщил о рекламе.</summary>
+    public List<string> AdLog { get; } = [];
+
     public List<long> Contacts { get; } = [];
 
     /// <returns>null, если запрос не об этом.</returns>
@@ -48,6 +53,21 @@ sealed partial class FakeTelegram
             case MessagesSaveDraft.TLId:
                 ChatOf(MessagesSaveDraft.ReadBody(call.Body).Peer);
                 return Bool(true);
+            case MessagesGetSponsoredMessages.TLId:
+                var adPlace = ChatOf(MessagesGetSponsoredMessages.ReadBody(call.Body).Peer).Id;
+                return Ads.TryGetValue(adPlace, out var ad) ? new MessagesSponsoredMessages { Messages = [ad], Users = [], Chats = [] } : new MessagesSponsoredMessagesEmpty();
+            case MessagesViewSponsoredMessage.TLId:
+                AdLog.Add("показ " + MessagesViewSponsoredMessage.ReadBody(call.Body).RandomId[0]);
+                return Bool(true);
+            case MessagesClickSponsoredMessage.TLId:
+                var click = MessagesClickSponsoredMessage.ReadBody(call.Body);
+                AdLog.Add((click.Media ? "нажатие на вложение " : "нажатие ") + click.RandomId[0]);
+                return Bool(true);
+            case MessagesReportSponsoredMessage.TLId:
+                var complaint = MessagesReportSponsoredMessage.ReadBody(call.Body);
+                AdLog.Add($"жалоба {complaint.RandomId[0]}: {string.Join(",", complaint.Option)}");
+                return complaint.Option is [2] ? new ChannelsSponsoredMessageReportResultReported()
+                    : new ChannelsSponsoredMessageReportResultChooseOption { Title = "Что не так?", Options = [new() { Text = "Обман", Option = [2] }, new() { Text = "Другое", Option = [3] }] };
             case ContactsSearch.TLId:
                 var q = ContactsSearch.ReadBody(call.Body).Q;
                 var people = Users.Values.Where(u => u.Id != SelfId && (u.FirstName ?? "").Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();

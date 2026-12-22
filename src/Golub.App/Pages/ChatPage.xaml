@@ -31,7 +31,10 @@
             <TextBlock x:Name="TitleText" FontSize="26" FontWeight="SemiLight" TextTrimming="CharacterEllipsis" />
             <TextBlock x:Name="StatusText" FontSize="15" Foreground="{ThemeResource PhoneMidBrush}" TextTrimming="CharacterEllipsis" />
         </StackPanel>
-        <ProgressBar x:Name="Progress" Grid.Row="1" IsIndeterminate="True" />
+        <StackPanel Grid.Row="1">
+            <ProgressBar x:Name="Progress" IsIndeterminate="True" />
+            <local:AdView x:Name="BotAd" />
+        </StackPanel>
 
         <ListView x:Name="List" Grid.Row="2" SelectionMode="None" ContainerContentChanging="OnRowShown" SizeChanged="OnListResized" Loaded="OnListLoaded">
             <ListView.ItemContainerTransitions>
@@ -44,6 +47,10 @@
                     <Setter Property="Padding" Value="0" />
                 </Style>
             </ListView.ItemContainerStyle>
+            <ListView.Footer>
+                <!-- В канале реклама стоит под последним постом: её видно, если прокрутить дальше него. -->
+                <local:AdView x:Name="ChannelAd" />
+            </ListView.Footer>
             <ListView.ItemsPanel>
                 <ItemsPanelTemplate>
                     <!-- Подгрузка старых сообщений не сдвигает то, что на экране. -->

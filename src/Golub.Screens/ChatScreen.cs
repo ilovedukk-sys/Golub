@@ -51,6 +51,7 @@ namespace Golub.Screens
         private bool _canWrite;
         private MessageRow _target;
         private bool _isEditing;
+        private AdRow _ad;
 
         public ChatScreen(TelegramClient client, PeerId chat)
         {
@@ -82,6 +83,7 @@ namespace Golub.Screens
                 Put(outgoing);
             MarkUnread();
             LoadProfile();
+            LoadAd();
         }
 
         #region Для разметки
@@ -98,6 +100,13 @@ namespace Golub.Screens
         {
             get { return _title; }
             private set { Set(ref _title, value); }
+        }
+
+        /// <summary>Реклама в канале или боте; null — её нет.</summary>
+        public AdRow Ad
+        {
+            get { return _ad; }
+            private set { Set(ref _ad, value); }
         }
 
         /// <summary>Печатает, в сети, сколько участников.</summary>
@@ -770,6 +779,28 @@ namespace Golub.Screens
             {
                 // Число участников — мелочь, без него можно обойтись.
             }
+        }
+
+        private async void LoadAd()
+        {
+            try
+            {
+                if (!_client.CanReach(Chat))
+                    await _reachable.Task;
+                var ad = await _client.GetAdAsync(Chat, _closing.Token);
+                if (ad != null && !_closing.IsCancellationRequested)
+                    Ad = new AdRow(_client, Chat, ad);
+            }
+            catch (Exception)
+            {
+                // Чат открывают не ради рекламы: в следующий раз она загрузится.
+            }
+        }
+
+        /// <summary>На рекламу пожаловались: она исчезает.</summary>
+        public void HideAd()
+        {
+            Ad = null;
         }
 
         private bool IsProtected()

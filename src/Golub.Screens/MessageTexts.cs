@@ -142,6 +142,9 @@ namespace Golub.Screens
 
         /// <summary>Вместо текста, если показывать его пользователь не разрешил.</summary>
         internal static string NewMessage { get { return T("новое сообщение", "new message"); } }
+        internal static string Sponsored { get { return T("реклама", "sponsored"); } }
+        internal static string Recommended { get { return T("рекомендуем", "recommended"); } }
+        internal static string AdReported { get { return T("Спасибо! Эта реклама больше не появится.", "Thank you! You will not see this ad again."); } }
         internal static string Edited { get { return T("изм. ", "edited "); } }
         public static string NewMessages { get { return T("новые сообщения", "new messages"); } }
         internal static string Reply { get { return T("ответ: ", "reply to "); } }

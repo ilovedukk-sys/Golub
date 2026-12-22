@@ -223,7 +223,7 @@ namespace Golub.Screens
             var page = (ordinary.Media as MessageMediaWebPage)?.Webpage as WebPage;
             PageTitle = page == null ? null : page.Title ?? page.SiteName;
             PageText = page?.Description;
-            ShowMedia(client, ordinary);
+            ShowMedia(ordinary);
             // У вложения, которое показать нельзя, хотя бы видно, что оно было.
             var note = Picture == null && FileName == null ? Texts.Describe(ordinary.Media) : null;
             var parts = TextPart.Split(ordinary.MessageValue, ordinary.Entities);
@@ -246,7 +246,8 @@ namespace Golub.Screens
             FileInfo = (Progress == 0 ? "" : Texts.FileSize(file.Uploaded) + " / ") + Texts.FileSize(file.Size);
         }
 
-        private void ShowMedia(TelegramClient client, Message message)
+        /// <summary>Заполняет только картинку и файл.</summary>
+        internal void ShowMedia(Message message)
         {
             var isSticker = ((message.Media as MessageMediaDocument)?.Document as Document)?.Attributes.Any(a => a is DocumentAttributeSticker) == true;
             // Стикеры хранятся в форматах, которых телефон не знает, поэтому вместо них — подпись с эмодзи.

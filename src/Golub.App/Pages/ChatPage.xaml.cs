@@ -59,6 +59,11 @@ namespace Golub.App
             FileButton.Label = Texts.File;
             SearchButton.Label = Texts.Search;
             InfoButton.Label = Texts.Info;
+            foreach (var ad in new[] { ChannelAd, BotAd })
+            {
+                ad.Opened += OnAdOpened;
+                ad.Hidden += () => _screen?.HideAd();
+            }
         }
 
         /// <summary>Открытый чат; пустой, если страница закрыта.</summary>
@@ -203,6 +208,8 @@ namespace Golub.App
                 PlanCheck();
                 return;
             }
+            ChannelAd.CheckSeen(List);
+            BotAd.CheckSeen(this);
             var last = panel.LastVisibleIndex;
             _isAtEnd = last == _screen.Rows.Count - 1;
             if (last >= 0 && last < _screen.Rows.Count)
@@ -259,6 +266,8 @@ namespace Golub.App
             ErrorText.Text = _screen.Error ?? "";
             ErrorText.Visibility = VisibleIf(_screen.Error != null);
             Progress.Visibility = VisibleIf(_screen.IsLoading);
+            ChannelAd.Show(_screen.Chat.IsChannel ? _screen.Ad : null);
+            BotAd.Show(_screen.Chat.IsUser ? _screen.Ad : null);
             Input.Visibility = VisibleIf(_screen.CanWrite);
             CannotWriteText.Visibility = VisibleIf(!_screen.CanWrite);
             PhotoButton.IsEnabled = FileButton.IsEnabled = _screen.CanWrite && !_screen.IsEditing;
@@ -419,15 +428,29 @@ namespace Golub.App
 
         private async void OnLink(TextPart link)
         {
+            await OpenAsync(link, link.IsMasked, false);
+        }
+
+        private async void OnAdOpened(TextPart link)
+        {
+            await OpenAsync(link, AdRow.NeedsQuestion(link), true);
+        }
+
+        /// <param name="toChat">Открыть сразу переписку, а не сведения о чате.</param>
+        private async Task OpenAsync(TextPart link, bool needsQuestion, bool toChat)
+        {
             if (link.Link != null)
             {
-                if (link.IsMasked && !await ConfirmAsync(link.Link.AbsoluteUri))
-                    return;
-                await Windows.System.Launcher.LaunchUriAsync(link.Link);
+                if (!needsQuestion || await ConfirmAsync(link.Link.AbsoluteUri))
+                    await Windows.System.Launcher.LaunchUriAsync(link.Link);
                 return;
             }
             var chat = await _screen.FindMentionedAsync(link);
-            if (!chat.IsEmpty)
+            if (chat.IsEmpty)
+                return;
+            if (toChat || link.MessageId != 0)
+                Frame.Navigate(typeof(ChatPage), new ChatAddress(chat, link.MessageId));
+            else
                 Frame.Navigate(typeof(ProfilePage), chat);
         }
 

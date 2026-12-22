@@ -47,6 +47,9 @@
     <Compile Include="App.xaml.cs">
       <DependentUpon>App.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Controls\AdView.xaml.cs">
+      <DependentUpon>AdView.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Controls\Avatar.xaml.cs">
       <DependentUpon>Avatar.xaml</DependentUpon>
     </Compile>
@@ -83,6 +86,7 @@
     <Compile Include="Pages\SpeedPage.xaml.cs">
       <DependentUpon>SpeedPage.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Controls\FormattedText.cs" />
     <Compile Include="Controls\Pictures.cs" />
     <Compile Include="Pages\QrPicture.cs" />
     <Compile Include="Pages\StatusLine.cs" />
@@ -103,6 +107,10 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </ApplicationDefinition>
+    <Page Include="Controls\AdView.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="Controls\Avatar.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
