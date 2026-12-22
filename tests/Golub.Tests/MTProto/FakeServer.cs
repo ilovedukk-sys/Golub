@@ -14,6 +14,9 @@ namespace Golub.Tests;
 /// <summary>Запрос API, дошедший до сервера.</summary>
 sealed record ServerCall(int Dc, long MsgId, uint Method, byte[] Content, InitConnectionInfo Init)
 {
+    /// <summary>Номер пакета, в котором пришёл запрос.</summary>
+    public int Packet { get; init; }
+
     /// <summary>Каждый раз с начала: прочитать запрос могут несколько обработчиков.</summary>
     public TLReader Body => new(Content);
 }
@@ -38,6 +41,7 @@ sealed class FakeServer : ISocketFactory, IDisposable
     readonly List<uint> _received = [];
     readonly List<ServerCall> _calls = [];
     long _lastMsgId;
+    int _packets;
 
     /// <summary>Открытый ключ этого сервера для клиента.</summary>
     public static RsaKey PublicKey { get; } = new(Rsa.Modulus, Rsa.Exponent, new TestCrypto());
@@ -53,7 +57,6 @@ sealed class FakeServer : ISocketFactory, IDisposable
     /// <summary>Типы всех сообщений клиента внутри сессий, по порядку.</summary>
     public List<uint> Received => Locked(() => _received.ToList());
     public List<ServerCall> Calls => Locked(() => _calls.ToList());
-    public int Packets { get; private set; }
 
     // Настройки и сбои.
     public long Salt = 0x1122334455667788;
@@ -62,6 +65,7 @@ sealed class FakeServer : ISocketFactory, IDisposable
     public bool HoldAnswers; // выполнить запрос, но ответ пока не отправлять
     public bool IsSilent; // соединение есть, но пакеты пропадают
     public int RefuseConnections;
+    public Task Reachable = Task.CompletedTask; // до этого соединение не устанавливается
     public int RejectWith; // отвергнуть следующий пакет с этим кодом bad_msg_notification
     public int RejectLastCalls; // столько раз отвергнуть последнее сообщение пакета, приняв остальные
     public Func<ServerCall, TLObject> OnCall = Echo;
@@ -85,8 +89,9 @@ sealed class FakeServer : ISocketFactory, IDisposable
         return new MessagesAffectedMessages { Pts = ids[0], PtsCount = ids.Length };
     }
 
-    public Task<ISocket> ConnectAsync(string host, int port)
+    public async Task<ISocket> ConnectAsync(string host, int port)
     {
+        await Reachable;
         lock (_lock)
         {
             ConnectionCount++;
@@ -100,7 +105,7 @@ sealed class FakeServer : ISocketFactory, IDisposable
             var connection = new Connection(this, dc, socket.ServerEnd);
             _connections.Add(connection);
             _ = connection.RunAsync();
-            return Task.FromResult<ISocket>(socket);
+            return socket;
         }
     }
 
@@ -244,7 +249,7 @@ sealed class FakeServer : ISocketFactory, IDisposable
                         continue;
                     lock (server._lock)
                     {
-                        server.Packets++;
+                        server._packets++;
                         if (BitConverter.ToInt64(packet) == 0)
                             Handshake(packet);
                         else
@@ -592,7 +597,7 @@ sealed class FakeServer : ISocketFactory, IDisposable
                 Answer(msgId, new RpcError { ErrorCode = 400, ErrorMessage = "CONNECTION_NOT_INITED" });
                 return;
             }
-            var call = new ServerCall(dc, msgId, r.ReadUInt32(), r.ReadFixed(r.Remaining), wrapper);
+            var call = new ServerCall(dc, msgId, r.ReadUInt32(), r.ReadFixed(r.Remaining), wrapper) { Packet = server._packets };
             server._calls.Add(call);
             var answer = server.OnCall(call);
             if (answer is MessagesAffectedMessages echo)

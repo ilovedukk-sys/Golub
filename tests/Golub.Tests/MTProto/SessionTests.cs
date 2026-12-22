@@ -17,7 +17,22 @@ public class SessionTests : ClientFixture
         var client = NewClient();
         await Task.WhenAll(Enumerable.Range(1, 3000).Select(n => Call(client, n)));
         AssertExecutedOnce(Enumerable.Range(1, 3000));
-        Assert.True(Server.Packets < 300, $"Запросы должны объединяться в контейнеры, пакетов: {Server.Packets}");
+        Assert.Empty(Errors);
+        await Until(() => Server.UnacknowledgedCount == 0);
+    }
+
+    [Fact]
+    public async Task Calls_made_before_the_connection_share_packets()
+    {
+        var connected = new TaskCompletionSource();
+        Server.Reachable = connected.Task;
+        var client = NewClient();
+        var calls = Enumerable.Range(1, 3000).Select(n => Call(client, n)).ToList();
+        connected.SetResult();
+        await Task.WhenAll(calls);
+        AssertExecutedOnce(Enumerable.Range(1, 3000));
+        // В пакет помещается не больше тысячи сообщений, а место занимают и служебные.
+        Assert.InRange(Server.Calls.Select(c => c.Packet).Distinct().Count(), 3, 5);
         Assert.Empty(Errors);
         await Until(() => Server.UnacknowledgedCount == 0);
     }

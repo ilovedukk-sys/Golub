@@ -150,12 +150,24 @@ public class ConsoleTests : TelegramFixture
         Assert.Contains("Вы: привет из окна", text);
         Assert.Contains("Вы вышли, данные аккаунта стёрты.", text);
         Assert.Equal(2, text.Split("Вход выполнен").Length - 1); // после выхода снова предлагается вход
-        await Until(() => Server.Locked(() => Telegram[_anna].Messages.Values.Any(m => m is Message { MessageValue: "раз" })));
+        Assert.Contains("Вы: раз", text);
 
         // Кто уже вошёл, сразу видит чаты.
         text = await Succeed("", "exit");
         Assert.DoesNotContain("Номер телефона", text);
         Assert.Contains("Группа", text);
+    }
+
+    [Fact]
+    public async Task Unsent_message_is_not_forgotten_on_exit()
+    {
+        _builtInKey = new ApiKey(42, "hash");
+        await Succeed("login", "79990000000", "12345");
+        Telegram.Override = call => call.Method == MessagesSendMessage.TLId ? new RpcErrorObject(420, "FLOOD_WAIT_100000") : null;
+        Assert.Contains("ещё не отправлено", await Succeed("live Анна", "позже"));
+        Telegram.Override = _ => null;
+        await Succeed("", "live Анна", "", "exit");
+        Assert.Contains("Вы: позже", await Succeed("read Анна"));
     }
 
     [Fact]

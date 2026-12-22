@@ -548,9 +548,20 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
         }
         finally
         {
+            await FinishSendingAsync(client, open);
             isShown = false;
             client.CloseChat();
         }
+    }
+
+    // Программу могут закрыть сразу после последнего сообщения.
+    async Task FinishSendingAsync(TelegramClient client, PeerId chat)
+    {
+        bool IsSending() => client.IsLoggedIn && client.GetOutgoing(chat).Any(m => m.Error == null);
+        for (var i = 0; i < 100 && IsSending(); i++)
+            await Task.Delay(50);
+        if (IsSending())
+            _output.WriteLine("Последнее сообщение ещё не отправлено: оно уйдёт, когда появится связь.");
     }
 
     #endregion

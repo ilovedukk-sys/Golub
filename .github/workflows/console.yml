@@ -22,7 +22,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Отдельно от сборки: программа для проверки нужна и тогда, когда какой-то тест не прошёл.
+  tests:
+    name: Тесты
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test --solution Golub.sln
+
   windows:
+    name: Программа для Windows
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -30,8 +43,6 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - name: Тесты
-        run: dotnet test --solution Golub.sln
       - name: Сборка
         shell: bash
         env:
