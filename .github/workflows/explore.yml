@@ -59,4 +59,12 @@ jobs:
           $out = & "$bin\MSBuild.exe" src\Golub.App\Golub.App.csproj /nologo /v:m /nr:false /p:Configuration=Release /p:Platform=ARM /p:VisualStudioVersion=14.0 2>&1
           $env:APPDOMAIN_MANAGER_ASM = $env:APPDOMAIN_MANAGER_TYPE = $null
           Report 'Вывод' ($out | ForEach-Object { "$_" } | Select-Object -Last 8)
-          Report 'След' (Get-Content D:\trace.txt -ErrorAction SilentlyContinue | Select-Object -Last 40)
+          $blocks = (Get-Content D:\trace.txt -Raw -ErrorAction SilentlyContinue) -split '====='
+          Report 'След' ($blocks | ForEach-Object { ($_.Trim() -split "`r?`n" | Select-Object -First 16) -join "`n"; '' })
+          Report 'Каких DLL нет' (@("$pf\Windows Kits\8.1\bin\x86\makepri.exe", "$pf\MSBuild\Microsoft\WindowsXaml\v14.0\8.1\Microsoft.Windows.UI.Xaml.81.Build.Tasks.dll") | ForEach-Object {
+            $bytes = [IO.File]::ReadAllBytes($_); $folder = Split-Path $_
+            $names = @([regex]::Matches([Text.Encoding]::ASCII.GetString($bytes), '[\w\-.]+\.dll', 'IgnoreCase')) + @([regex]::Matches([Text.Encoding]::Unicode.GetString($bytes), '[\w\-.]+\.dll', 'IgnoreCase')) | ForEach-Object { $_.Value.ToLower() } | Sort-Object -Unique
+            "$(Split-Path $_ -Leaf): " + (($names | ForEach-Object { $ok = (Test-Path "$folder\$_") -or (Test-Path "C:\Windows\SysWOW64\$_"); "$_$(if (-not $ok) { ' НЕТ' })" }) -join ', ')
+          })
+          Report 'mrm и genxbf' (Get-ChildItem C:\Windows\System32, C:\Windows\SysWOW64, "$pf\Windows Kits" -Recurse -Include mrm*.dll, genxbf.dll, makepri.exe -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FullName) $($_.VersionInfo.FileVersion)" })
+          Report 'Что получилось' (Get-ChildItem src\Golub.App\obj\ARM\Release -Recurse -File | ForEach-Object { "$($_.FullName.Substring($pwd.Path.Length + 1)) $($_.Length)" })
