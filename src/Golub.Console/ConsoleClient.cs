@@ -572,7 +572,11 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
                 client.MarkRead(chat, message.Id());
         };
         client.Events.MessageChanged += (chat, message) => Show($"{Where(chat)}изменено: {Line(client, message)}");
-        client.Events.MessagesDeleted += (chat, ids) => Show($"{Where(chat)}удалено сообщений: {ids.Length}");
+        client.Events.MessagesDeleted += (chat, ids) =>
+        {
+            if (!chat.IsEmpty) // иначе это старые сообщения, и чей это чат, неизвестно
+                Show($"{Where(chat)}удалено сообщений: {ids.Length}");
+        };
         client.Events.OutgoingChanged += m => { if (m.Error != null) Show($"{Where(m.Chat)}не отправлено «{m.Text}»: {m.Error}"); };
         client.Events.ConnectionChanged += isConnected => Show(isConnected ? "  [связь есть]" : "  [связь прервалась]");
         var isOver = new TaskCompletionSource<string>();

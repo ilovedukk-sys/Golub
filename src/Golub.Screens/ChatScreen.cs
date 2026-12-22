@@ -617,13 +617,20 @@ namespace Golub.Screens
         /// <param name="except">Строка, которую при поиске не считать.</param>
         private int PlaceOf(int id, MessageRow except)
         {
-            // Почти всегда это конец списка.
-            var place = Rows.Count;
-            while (place > 0 && (Rows[place - 1] == except || Rows[place - 1].Id == 0 || Rows[place - 1].Id >= id))
-                place--;
-            // Перед найденным местом может стоять сама пропущенная строка: тогда без неё всё сдвинется на одну.
-            var index = except == null ? -1 : Rows.IndexOf(except);
-            return index >= 0 && index < place ? place - 1 : place;
+            // Неотправленные стоят в самом конце.
+            var end = Rows.Count;
+            while (end > 0 && (Rows[end - 1].Id == 0 || Rows[end - 1] == except))
+                end--;
+            var start = 0;
+            while (start < end)
+            {
+                var middle = (start + end) / 2;
+                if (Rows[middle].Id < id)
+                    start = middle + 1;
+                else
+                    end = middle;
+            }
+            return start;
         }
 
         private void Put(MessageBase message)
