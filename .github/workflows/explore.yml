@@ -1,0 +1,54 @@
+# Временная разведка: можно ли собрать приложение для WP8.1 на машине GitHub. Будет удалена.
+name: Разведка инструментов WP8.1
+
+on:
+  push:
+    branches: ['stage-5-app']
+    paths: ['.github/workflows/explore.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - name: Что уже есть
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          function Report($title, $text) { Write-Output ("::notice title=$title::" + (($text | Out-String).Trim() -replace '%','%25' -replace "`r",'' -replace "`n",'%0A')) }
+          $pf = 'C:\Program Files (x86)'
+          Report 'Папки' (@("$pf\Windows Kits", "$pf\Windows Phone Kits", "$pf\Microsoft SDKs", "$pf\Reference Assemblies\Microsoft\Framework", "$pf\MSBuild", "$pf\MSBuild\Microsoft", "$pf\Windows Kits\8.1") |
+            ForEach-Object { "$_ => " + ((Get-ChildItem $_ -ErrorAction SilentlyContinue).Name -join ', ') })
+          Report 'Диски' (Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{n='Free GB';e={[int]($_.Free/1GB)}})
+      - name: Установщик Visual Studio 2015
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          function Report($title, $text) { Write-Output ("::notice title=$title::" + (($text | Out-String).Trim() -replace '%','%25' -replace "`r",'' -replace "`n",'%0A')) }
+          foreach ($p in 'visualstudio2015community', 'visualstudio2015professional', 'microsoft-build-tools') {
+            try {
+              Invoke-WebRequest "https://community.chocolatey.org/api/v2/package/$p" -OutFile "$p.zip" -UserAgent 'choco'
+              Expand-Archive "$p.zip" "$p" -Force
+              Report "choco $p" (Get-ChildItem $p -Recurse -Include *.ps1,*.xml | ForEach-Object { "== $($_.Name) $($_.Length)"; if ($_.Extension -eq '.ps1') { Get-Content $_ } })
+            } catch { Report "choco $p" $_ }
+          }
+          $urls = 'https://download.microsoft.com/download/0/B/C/0BC321A4-013F-479C-84E6-4A2F90B11269/vs_community.exe',
+                  'https://go.microsoft.com/fwlink/?LinkId=691978&clcid=0x409',
+                  'https://go.microsoft.com/fwlink/?LinkId=532606&clcid=0x409'
+          foreach ($u in $urls) {
+            try {
+              Invoke-WebRequest $u -OutFile vs.exe -MaximumRedirection 10
+              $v = (Get-Item vs.exe).VersionInfo
+              Report "Загрузка $u" "$((Get-Item vs.exe).Length) $($v.FileDescription) $($v.ProductVersion) подпись: $((Get-AuthenticodeSignature vs.exe).Status) $((Get-AuthenticodeSignature vs.exe).SignerCertificate.Subject)"
+              if ($v.ProductVersion -like '14.*') { Copy-Item vs.exe vs2015.exe; break }
+            } catch { Report "Загрузка $u" $_ }
+          }
+          if (Test-Path vs2015.exe) {
+            $p = Start-Process .\vs2015.exe -ArgumentList '/CreateAdminFile', "$pwd\admin.xml", '/quiet', '/norestart' -PassThru
+            $null = $p.WaitForExit(600000)
+            if (Test-Path admin.xml) { Report 'Части установки' ([regex]::Matches((Get-Content admin.xml -Raw), '<SelectableItemCustomization[^>]*>') | ForEach-Object { $_.Value }) }
+            else { Report 'Части установки' "Файла нет, код $($p.ExitCode)" }
+          }
