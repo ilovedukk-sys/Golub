@@ -125,10 +125,16 @@ namespace Golub.Client
         #region Чаты и собеседники
 
         /// <summary>Загруженная часть списка чатов, по порядку.</summary>
-        /// <param name="folderId">0 — основной список, 1 — архив.</param>
+        /// <param name="folderId">0 — все чаты, 1 — архив, остальное — <see cref="ChatFolder.Id"/>.</param>
         public IReadOnlyList<ChatItem> GetChats(int folderId = 0)
         {
-            return Read(account => account.Dialogs.List(folderId)) ?? new List<ChatItem>();
+            return Read(account => account.ChatsOf(folderId)) ?? new List<ChatItem>();
+        }
+
+        /// <summary>Папки, как их расставил пользователь. Если он их не создавал, здесь одна — «все чаты».</summary>
+        public IReadOnlyList<ChatFolder> GetFolders()
+        {
+            return Read(account => account.Folders.All) ?? new List<ChatFolder> { new ChatFolder(0, null) };
         }
 
         /// <returns>null, если такого чата в списке нет.</returns>
@@ -137,17 +143,18 @@ namespace Golub.Client
             return Read(account => account.Dialogs.Item(chat));
         }
 
-        /// <summary>Непрочитанное в загруженной части списка: для плитки.</summary>
-        public Unread GetUnread()
+        /// <summary>Непрочитанное в известных чатах: для плитки и папок.</summary>
+        public Unread GetUnread(int folderId = 0)
         {
-            return new Unread(GetChats(), this, ServerTime);
+            return new Unread(Read(account => account.ChatsOf(folderId, true)) ?? new List<ChatItem>(), this, ServerTime);
         }
 
         /// <summary>Загружает следующую часть списка чатов.</summary>
         /// <returns>false, если список загружен целиком.</returns>
         public Task<bool> LoadMoreChatsAsync(int folderId = 0, CancellationToken cancellation = default(CancellationToken))
         {
-            return Current().LoadMoreChatsAsync(folderId, cancellation);
+            return folderId <= Dialogs.ArchiveFolder ? Current().LoadMoreChatsAsync(folderId, cancellation)
+                : Current().LoadMoreOfFolderAsync(folderId, cancellation);
         }
 
         public User GetUser(long id)

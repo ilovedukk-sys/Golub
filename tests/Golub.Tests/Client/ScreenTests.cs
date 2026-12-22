@@ -178,7 +178,7 @@ public class ScreenTests : TelegramFixture
         Telegram.Receive(group, "всем привет", from: 101);
         Telegram.Receive(channel, "своё", from: FakeTelegram.SelfId);
         var client = await LogInAsync();
-        var screen = _ui.Run(() => new ChatListScreen(client, false, TimeSpan.FromMilliseconds(10)));
+        var screen = _ui.Run(() => new ChatListScreen(client, ChatListScreen.All, TimeSpan.FromMilliseconds(10)));
         string[] Rows() => _ui.Run(() => screen.Rows.Select(r => $"{r.Title}|{r.Preview}|{r.Unread}").ToArray());
         Assert.Equal(["Супергруппа|Вы: своё|", "Группа|Анна: всем привет|1", "Анна|привет как дела?|1"], Rows());
         Assert.Equal(DateTime.Now.ToString("HH:mm"), _ui.Run(() => Texts.Moment((int)DateTimeOffset.UtcNow.ToUnixTimeSeconds(), DateTime.Now)));
@@ -209,8 +209,8 @@ public class ScreenTests : TelegramFixture
         Telegram.Receive(anna, "старое");
         Telegram.Receive(PeerId.User(102), "новое");
         var client = await LogInAsync();
-        var screen = _ui.Run(() => new ChatListScreen(client, false, TimeSpan.FromMilliseconds(10)));
-        var archive = _ui.Run(() => new ChatListScreen(client, true, TimeSpan.FromMilliseconds(10)));
+        var screen = _ui.Run(() => new ChatListScreen(client, ChatListScreen.All, TimeSpan.FromMilliseconds(10)));
+        var archive = _ui.Run(() => new ChatListScreen(client, ChatListScreen.Archive, TimeSpan.FromMilliseconds(10)));
         await _ui.Run(archive.LoadMoreAsync);
         Assert.Equal("Чатов пока нет.", archive.Note);
         Assert.Equal("АП", screen.Rows[1].Initials);
@@ -219,7 +219,7 @@ public class ScreenTests : TelegramFixture
         Assert.Equal(("Анна Петрова", "Борис"), (archive.Rows[0].Title, screen.Rows[0].Title));
 
         client = await ReopenAsync(client);
-        archive = _ui.Run(() => new ChatListScreen(client, true, TimeSpan.FromMilliseconds(10)));
+        archive = _ui.Run(() => new ChatListScreen(client, ChatListScreen.Archive, TimeSpan.FromMilliseconds(10)));
         await _ui.Run(archive.LoadMoreAsync);
         Assert.Equal(("Анна Петрова", null), (archive.Rows.Single().Title, archive.Note));
     }
@@ -243,7 +243,7 @@ public class ScreenTests : TelegramFixture
         Assert.True(profile.IsMuted);
         await Until(() => client.GetChat(anna).MuteUntil == int.MaxValue);
         Telegram.Pin(anna, true);
-        var list = _ui.Run(() => new ChatListScreen(client, false, TimeSpan.FromMilliseconds(10)));
+        var list = _ui.Run(() => new ChatListScreen(client, ChatListScreen.All, TimeSpan.FromMilliseconds(10)));
         await Until(() => _ui.Run(() => list.Rows[0].Time.StartsWith("🔇 📌 ")));
         Assert.DoesNotContain(" ", list.Rows[1].Time);
         _ui.Run(list.Dispose);

@@ -8,6 +8,7 @@ namespace Golub.Screens
     {
         public static string AppName { get { return T("Голубь", "Golub"); } }
         public static string Chats { get { return T("чаты", "chats"); } }
+        public static string AllChats { get { return T("все", "all"); } }
         public static string Archive { get { return T("архив", "archive"); } }
         public static string Contacts { get { return T("контакты", "contacts"); } }
         public static string Search { get { return T("поиск", "search"); } }

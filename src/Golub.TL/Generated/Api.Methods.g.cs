@@ -1165,6 +1165,22 @@ namespace Golub.TL.Api.Methods
         public override UpdatesBase ReadResult(TLReader r) { return Api.UpdatesBase.Read(r); }
     }
 
+    /// <summary>messages.getDialogFilters</summary>
+    public sealed class MessagesGetDialogFilters : TLMethod<MessagesDialogFilters>
+    {
+        public const uint TLId = 0xefd48c89;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static MessagesGetDialogFilters ReadBody(TLReader r)
+        {
+            var o = new MessagesGetDialogFilters();
+            return o;
+        }
+        public override MessagesDialogFilters ReadResult(TLReader r) { return Api.MessagesDialogFilters.Read(r); }
+    }
+
     /// <summary>messages.getHistory</summary>
     public sealed class MessagesGetHistory : TLMethod<MessagesMessagesBase>
     {

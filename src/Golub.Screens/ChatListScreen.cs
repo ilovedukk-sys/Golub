@@ -45,21 +45,26 @@ namespace Golub.Screens
     public sealed class ChatListScreen : Screen
     {
         private readonly TelegramClient _client;
+        public const int All = 0;
+        public const int Archive = 1;
+
         private readonly TimeSpan _delay;
         private readonly int _folder;
+        private bool _isHidden;
         private int _isRefreshing;
         private string _note;
         private string _error;
 
-        public ChatListScreen(TelegramClient client, bool isArchive) : this(client, isArchive, TimeSpan.FromMilliseconds(200))
+        /// <param name="folder">Папка или <see cref="All"/>, <see cref="Archive"/>.</param>
+        public ChatListScreen(TelegramClient client, int folder) : this(client, folder, TimeSpan.FromMilliseconds(200))
         {
         }
 
         /// <param name="delay">Сколько копить изменения: после долгого отсутствия их приходят сотни подряд.</param>
-        internal ChatListScreen(TelegramClient client, bool isArchive, TimeSpan delay)
+        internal ChatListScreen(TelegramClient client, int folder, TimeSpan delay)
         {
             _client = client;
-            _folder = isArchive ? 1 : 0;
+            _folder = folder;
             _delay = delay;
             Rows = new ObservableCollection<ChatRow>();
             _client.Events.ChatChanged += OnChatChanged;
@@ -68,6 +73,20 @@ namespace Golub.Screens
         }
 
         public ObservableCollection<ChatRow> Rows { get; }
+
+        /// <summary>Список не на экране: открыта другая папка. Тогда он не тратит время на обновления.</summary>
+        public bool IsHidden
+        {
+            get { return _isHidden; }
+            set
+            {
+                if (_isHidden == value)
+                    return;
+                _isHidden = value;
+                if (!value)
+                    Refresh();
+            }
+        }
 
         /// <summary>«Чатов пока нет»; null — список говорит сам за себя.</summary>
         public string Note
@@ -114,7 +133,11 @@ namespace Golub.Screens
                 return;
             await Task.Delay(_delay).ConfigureAwait(false);
             Interlocked.Exchange(ref _isRefreshing, 0);
-            OnUi(Refresh);
+            OnUi(() =>
+            {
+                if (!_isHidden)
+                    Refresh();
+            });
         }
 
         // Строки переставляются, а не создаются заново: список не мигает и не теряет место прокрутки.

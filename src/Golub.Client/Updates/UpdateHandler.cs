@@ -41,6 +41,9 @@ namespace Golub.Client
         /// <summary>Настройки или адреса серверов изменились.</summary>
         public event Action ConfigNeeded;
 
+        /// <summary>Папки изменились на другом устройстве.</summary>
+        public event Action FoldersNeeded;
+
         /// <summary>
         /// false — в обновлении упомянут кто-то, о ком сервер не сообщил. Показать такое сообщение нельзя,
         /// нужно загрузить разницу: в ней перечислены все.
@@ -186,6 +189,11 @@ namespace Golub.Client
                     var draft = (UpdateDraftMessage)update;
                     if (draft.TopMsgId == null && draft.SavedPeerId == null)
                         Change(PeerId.From(draft.Peer), dialog => dialog.Draft = draft.Draft);
+                    break;
+                case UpdateDialogFilter.TLId:
+                case UpdateDialogFilterOrder.TLId:
+                case UpdateDialogFilters.TLId:
+                    FoldersNeeded?.Invoke();
                     break;
                 case UpdateNotifySettings.TLId:
                     var settings = (UpdateNotifySettings)update;

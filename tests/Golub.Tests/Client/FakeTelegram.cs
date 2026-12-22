@@ -65,6 +65,19 @@ sealed partial class FakeTelegram
     /// <summary>Общие настройки уведомлений: люди, группы, каналы.</summary>
     public PeerNotifySettings[] NotifyDefaults { get; } = [new(), new(), new()];
 
+    public DialogFilterBase[] Folders { get; private set; } = [];
+
+    /// <summary>Папки настроили на другом устройстве.</summary>
+    public void SetFolders(params DialogFilterBase[] folders) => _server.Locked(() =>
+    {
+        Folders = folders;
+        Send(new UpdateDialogFilters(), ordered: false);
+    });
+
+    /// <summary>Как к этому собеседнику обращается клиент.</summary>
+    public InputPeerBase Input(PeerId id) => id.Id == SelfId && id.IsUser ? new InputPeerSelf() : id.IsUser ? new InputPeerUser { UserId = id.Id, AccessHash = id.Id * 7 }
+        : id.IsChannel ? new InputPeerChannel { ChannelId = id.Id, AccessHash = id.Id * 11 } : new InputPeerChat { ChatId = id.Id };
+
     public void SetNotifyDefaults(NotifyPeerBase scope, PeerNotifySettings settings) => _server.Locked(() =>
     {
         NotifyDefaults[scope switch { NotifyUsers => 0, NotifyChats => 1, _ => 2 }] = settings;
@@ -427,6 +440,8 @@ sealed partial class FakeTelegram
             case MessagesGetPinnedDialogs.TLId:
                 var pinned = _chats.Values.Where(c => c.PinOrder > 0 && !c.IsLeft).OrderBy(c => c.PinOrder).ToList();
                 return PeerDialogs(MessagesGetPinnedDialogs.ReadBody(call.Body).FolderId == 0 ? pinned : []);
+            case MessagesGetDialogFilters.TLId:
+                return new MessagesDialogFilters { Filters = Folders };
             case MessagesGetPeerDialogs.TLId:
                 var asked = MessagesGetPeerDialogs.ReadBody(call.Body).Peers.Select(p => ChatOf(((InputDialogPeer)p).Peer)).ToList();
                 return asked.Any(c => c.IsLeft) ? Error(400, "CHANNEL_PRIVATE") : PeerDialogs(asked);

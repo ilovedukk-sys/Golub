@@ -68,7 +68,7 @@ namespace Golub.Client
             {
                 var id = PeerId.From(dialog.Peer);
                 var last = messages[id].FirstOrDefault(message => message.Id() == dialog.TopMessage);
-                chats.Add(new ChatItem(id, names.GetTitle(id), dialog, last, last?.Date() ?? 0, defaults.For(id, names.Group(id))));
+                chats.Add(new ChatItem(id, names.GetTitle(id), dialog, last, last?.Date() ?? 0, defaults.For(id, names.Group(id)), dialog.Pinned));
             }
             return new Unread(chats, names, serverTime);
         }

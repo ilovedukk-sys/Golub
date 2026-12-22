@@ -5,13 +5,13 @@ namespace Golub.Client
     /// <summary>Строка списка чатов. Снимок: при изменениях приходит событие, и строку нужно запросить снова.</summary>
     public sealed class ChatItem
     {
-        internal ChatItem(PeerId id, string title, Dialog dialog, MessageBase lastMessage, int date, PeerNotifySettings defaults)
+        internal ChatItem(PeerId id, string title, Dialog dialog, MessageBase lastMessage, int date, PeerNotifySettings defaults, bool isPinned)
         {
             Id = id;
             Title = title;
             LastMessage = lastMessage;
             Date = date;
-            IsPinned = dialog.Pinned;
+            IsPinned = isPinned;
             FolderId = dialog.FolderId ?? 0;
             UnreadCount = dialog.UnreadCount;
             UnreadMentionsCount = dialog.UnreadMentionsCount;
@@ -36,6 +36,7 @@ namespace Golub.Client
         /// <summary>Время последнего события, секунды с 1970 года. По нему отсортирован список.</summary>
         public int Date { get; }
 
+        /// <summary>Закреплён в том списке, из которого взята строка: в каждой папке закреплённые свои.</summary>
         public bool IsPinned { get; }
 
         /// <summary>0 — основной список, 1 — архив.</summary>

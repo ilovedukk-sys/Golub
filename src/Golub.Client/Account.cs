@@ -19,6 +19,7 @@ namespace Golub.Client
     {
         private const int FirstChats = 20;
         private const int MoreChats = 100;
+        private const int MoreInFolder = 15;
         private const int MaxDialogsInRequest = 100;
         private const int MaxDialogAttempts = 5;
         private const int MaxSendFailures = 5;
@@ -37,6 +38,7 @@ namespace Golub.Client
         private readonly Dialogs _dialogs;
         private readonly Outgoing _outgoing;
         private readonly PendingReads _reads;
+        private readonly ChatFolders _folders;
         private readonly UpdateHandler _handler;
         private readonly UpdateSequencer _sequencer;
 
@@ -45,7 +47,10 @@ namespace Golub.Client
         private readonly Dictionary<PeerId, int> _dialogAttempts = new Dictionary<PeerId, int>();
         private readonly HashSet<PeerId> _sending = new HashSet<PeerId>();
         private readonly HashSet<PeerId> _sendingReads = new HashSet<PeerId>();
+        private readonly HashSet<PeerId> _askedForFolders = new HashSet<PeerId>();
         private bool _isLoadingDialogs;
+        private bool _isLoadingFolders;
+        private bool _areFoldersNeeded;
         private CancellationTokenSource _polling;
 
         public Account(object sync, Database database, long selfId, MtpClient client, ApiConnection api, FileStore files,
@@ -64,6 +69,7 @@ namespace Golub.Client
             _dialogs = new Dialogs(database, _history, _peers);
             _outgoing = new Outgoing(database);
             _reads = new PendingReads(database);
+            _folders = new ChatFolders(database, selfId);
             _handler = new UpdateHandler(_peers, _history, _dialogs, _outgoing, events);
             _sequencer = new UpdateSequencer(sync, database, _peers, _handler, api, events, _timings);
             Lookup = new Lookup(sync, api, _peers, _handler);
@@ -73,6 +79,7 @@ namespace Golub.Client
             _handler.PinnedNeeded += folder => _api.Run(() => LoadPinnedAsync(folder));
             _handler.ChannelLeft += chat => _sequencer.ForgetChannel(chat.Id);
             _handler.ConfigNeeded += () => _api.Run(LoadConfigAsync);
+            _handler.FoldersNeeded += NeedFolders;
             _sequencer.Restarted += OnRestarted;
             _sequencer.Filled += StartLoadingDialogs;
             Files.Uploads.Uploaded += message => StartSending(message.Chat);
@@ -90,6 +97,11 @@ namespace Golub.Client
         public Dialogs Dialogs
         {
             get { return _dialogs; }
+        }
+
+        public ChatFolders Folders
+        {
+            get { return _folders; }
         }
 
         public History History
@@ -124,6 +136,7 @@ namespace Golub.Client
                 NeedDialog(new PeerId(pair.Key.Id));
             _api.Run(LoadConfigAsync);
             _api.Run(LoadNotifyDefaultsAsync);
+            NeedFolders();
             _api.Run(WatchIdleAsync);
         }
 
@@ -155,6 +168,117 @@ namespace Golub.Client
             await Cancellable(loading, cancellation).ConfigureAwait(false);
             lock (_sync)
                 return !_dialogs.FolderOf(folderId).IsComplete;
+        }
+
+        /// <summary>Загруженная часть списка, по порядку.</summary>
+        /// <param name="folderId">0 — все чаты, 1 — архив, остальное — папки пользователя.</param>
+        /// <param name="withGaps">Для счётчика: вместе с чатами ниже загруженной части папки.</param>
+        public List<ChatItem> ChatsOf(int folderId, bool withGaps = false)
+        {
+            if (folderId <= Dialogs.ArchiveFolder)
+                return _dialogs.List(folderId);
+            var rules = _folders.Find(folderId);
+            return rules == null ? new List<ChatItem>() : _dialogs.List(rules, Now(), withGaps);
+        }
+
+        /// <summary>
+        /// Загружает следующую часть папки. Сервер папок не собирает: приходится листать общий список, пока в нём
+        /// не найдётся достаточно подходящих чатов.
+        /// </summary>
+        /// <returns>false, если папка загружена целиком.</returns>
+        public async Task<bool> LoadMoreOfFolderAsync(int folderId, CancellationToken cancellation)
+        {
+            FolderRules rules;
+            List<PeerId> unknown;
+            int wanted;
+            lock (_sync)
+            {
+                rules = _folders.Find(folderId);
+                if (rules == null)
+                    return false;
+                wanted = ChatsOf(folderId).Count + MoreInFolder;
+                unknown = rules.Included.Where(id => _dialogs.Find(id) == null && _askedForFolders.Add(id)).ToList();
+            }
+            await Cancellable(LoadIncludedAsync(rules, unknown), cancellation).ConfigureAwait(false);
+            if (!rules.HasKinds)
+                return false;
+            while (true)
+            {
+                int source;
+                lock (_sync)
+                {
+                    // Дальше всех отстаёт тот список, где последний загруженный чат новее: из-за него и не видно остального.
+                    var incomplete = Dialogs.SourcesOf(rules).Where(id => !_dialogs.FolderOf(id).IsComplete)
+                        .OrderByDescending(id => _dialogs.FolderOf(id).OffsetDate == 0 ? int.MaxValue : _dialogs.FolderOf(id).OffsetDate).ToList();
+                    if (incomplete.Count == 0)
+                        return false;
+                    if (ChatsOf(folderId).Count >= wanted)
+                        return true;
+                    source = incomplete[0];
+                }
+                await LoadMoreChatsAsync(source, cancellation).ConfigureAwait(false);
+            }
+        }
+
+        // Чаты, добавленные в папку по одному, могут стоять в общем списке очень далеко.
+        private async Task LoadIncludedAsync(FolderRules rules, List<PeerId> chats)
+        {
+            // Сразу после входа отсчёта обновлений ещё нет: между загрузкой чата и первым из них остался бы пропуск.
+            while (chats.Count > 0)
+            {
+                lock (_sync)
+                    if (_sequencer.IsReady)
+                        break;
+                await Task.Delay(_timings.Gap, _api.Closed).ConfigureAwait(false);
+            }
+            for (var i = 0; i < chats.Count; i += MaxDialogsInRequest)
+            {
+                var part = chats.Skip(i).Take(MaxDialogsInRequest).ToList();
+                if (!await TryLoadDialogsAsync(part, rules).ConfigureAwait(false) && part.Count > 1)
+                    foreach (var chat in part)
+                        await TryLoadDialogsAsync(new List<PeerId> { chat }, rules).ConfigureAwait(false);
+            }
+        }
+
+        private void NeedFolders()
+        {
+            _areFoldersNeeded = true;
+            if (_isLoadingFolders)
+                return;
+            _isLoadingFolders = true;
+            _api.Run(LoadFoldersAsync);
+        }
+
+        private async Task LoadFoldersAsync()
+        {
+            try
+            {
+                while (true)
+                {
+                    lock (_sync)
+                    {
+                        if (!_areFoldersNeeded)
+                        {
+                            _isLoadingFolders = false;
+                            return;
+                        }
+                        _areFoldersNeeded = false;
+                    }
+                    var answer = await _api.CallAsync(new MessagesGetDialogFilters()).ConfigureAwait(false);
+                    lock (_sync)
+                    {
+                        _api.Closed.ThrowIfCancellationRequested();
+                        if (_folders.Set(answer))
+                            _events.RaiseFolders();
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                lock (_sync)
+                    _isLoadingFolders = false;
+                throw;
+            }
         }
 
         private async Task LoadChatsAsync(int folderId)
@@ -349,9 +473,9 @@ namespace Golub.Client
                     _neededDialogs.ExceptWith(chats);
                 }
                 // Из-за одного недоступного чата сервер отвергает весь запрос. Тогда спрашиваем по одному.
-                if (!await TryLoadDialogsAsync(chats).ConfigureAwait(false) && chats.Count > 1)
+                if (!await TryLoadDialogsAsync(chats, null).ConfigureAwait(false) && chats.Count > 1)
                     foreach (var chat in chats)
-                        await TryLoadDialogsAsync(new List<PeerId> { chat }).ConfigureAwait(false);
+                        await TryLoadDialogsAsync(new List<PeerId> { chat }, null).ConfigureAwait(false);
 
                 bool isRepeated;
                 lock (_sync)
@@ -375,11 +499,12 @@ namespace Golub.Client
             }
         }
 
-        private async Task<bool> TryLoadDialogsAsync(List<PeerId> chats)
+        /// <param name="rules">Папка, из-за которой чаты понадобились: в ней записано, как к ним обратиться. Может быть null.</param>
+        private async Task<bool> TryLoadDialogsAsync(List<PeerId> chats, FolderRules rules)
         {
             try
             {
-                await LoadDialogsAsync(chats).ConfigureAwait(false);
+                await LoadDialogsAsync(chats, rules).ConfigureAwait(false);
                 return true;
             }
             catch (RpcException e)
@@ -393,12 +518,12 @@ namespace Golub.Client
             }
         }
 
-        private async Task LoadDialogsAsync(List<PeerId> chats)
+        private async Task LoadDialogsAsync(List<PeerId> chats, FolderRules rules)
         {
             InputDialogPeerBase[] peers;
             lock (_sync)
             {
-                peers = chats.Select(id => (InputDialogPeerBase)new InputDialogPeer { Peer = _peers.InputPeer(id) }).ToArray();
+                peers = chats.Select(id => (InputDialogPeerBase)new InputDialogPeer { Peer = _peers.InputPeer(id) ?? rules?.AddressOf(id) }).ToArray();
                 foreach (var chat in chats)
                     _history.BeginLoading(chat);
             }

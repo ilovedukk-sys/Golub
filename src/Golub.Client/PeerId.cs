@@ -73,6 +73,28 @@ namespace Golub.Client
             return channel != null ? Channel(channel.ChannelId) : default(PeerId);
         }
 
+        /// <param name="selfId">Владелец аккаунта: чат с собой обозначается отдельно.</param>
+        internal static PeerId From(InputPeerBase peer, long selfId)
+        {
+            switch (peer.Constructor)
+            {
+                case InputPeerSelf.TLId:
+                    return User(selfId);
+                case InputPeerUser.TLId:
+                    return User(((InputPeerUser)peer).UserId);
+                case InputPeerUserFromMessage.TLId:
+                    return User(((InputPeerUserFromMessage)peer).UserId);
+                case InputPeerChat.TLId:
+                    return Group(((InputPeerChat)peer).ChatId);
+                case InputPeerChannel.TLId:
+                    return Channel(((InputPeerChannel)peer).ChannelId);
+                case InputPeerChannelFromMessage.TLId:
+                    return Channel(((InputPeerChannelFromMessage)peer).ChannelId);
+                default:
+                    return default(PeerId);
+            }
+        }
+
         /// <summary>Чат, в котором находится сообщение.</summary>
         public static PeerId Of(MessageBase message)
         {
