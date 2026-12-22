@@ -16,7 +16,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Ядро не собралось' }
 New-Item -ItemType Directory -Force "$root\out\phone" | Out-Null
 & $msbuild "$root\src\Golub.App\Golub.App.csproj" /nologo /v:m "/flp:LogFile=$root\out\phone\build.log;Verbosity=normal;Encoding=UTF-8" `
     /p:Configuration=$Configuration /p:Platform=ARM /p:VisualStudioVersion=14.0 `
-    "/p:AppxPackageDir=$root\out\phone\package\\" /p:GenerateAppxPackageOnBuild=true
+    "/p:AppxPackageDir=$root\out\phone\package\\" /p:GenerateAppxPackageOnBuild=true 2>&1 | Tee-Object "$root\out\phone\console.log"
 if ($LASTEXITCODE -ne 0) { throw 'Приложение не собралось' }
 
 $package = Get-ChildItem "$root\out\phone\package" -Recurse -Include *.appx | Where-Object { $_.Directory.Name -ne 'ARM' -and $_.Name -notmatch 'VCLibs' } | Select-Object -First 1

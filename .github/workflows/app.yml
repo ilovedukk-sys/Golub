@@ -68,7 +68,7 @@ jobs:
         run: |
           $log = if (Test-Path out/phone/build.log) { Get-Content out/phone/build.log } else { 'Журнала нет: не собралось ядро' }
           $text = @($log | Where-Object { $_ -match '(error|warning) [A-Z]+\d+|MSB\d+' } | ForEach-Object { $_.Trim() } | Select-Object -Unique -First 40)
-          if (-not $text) { $text = @($log | Select-Object -Last 25) + 'Файлы:' + @(Get-ChildItem out/phone, src/Golub.App/bin -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object FullName | Select-Object -First 40) }
+          if (-not $text) { $text = @($log | Select-Object -Last 25) + @(Get-Content out/phone/console.log -ErrorAction SilentlyContinue | Select-Object -Last 30) + "MSBuild: $((Get-ChildItem 'C:\Program Files (x86)\MSBuild\14.0\Bin\*' -File).Count) файлов" + 'Файлы:' + @(Get-ChildItem out/phone, src/Golub.App/bin -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object FullName | Select-Object -First 40) }
           Write-Output ('::error title=Сборка приложения::' + (($text | Out-String).Trim() -replace '%','%25' -replace "`r",'' -replace "`n",'%0A'))
       - uses: actions/upload-artifact@v4
         with:
