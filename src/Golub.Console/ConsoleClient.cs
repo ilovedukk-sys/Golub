@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Golub.Client;
 using Golub.MTProto;
 using Golub.Screens;
@@ -482,7 +481,7 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
         try
         {
             await using var content = File.OpenRead(path);
-            sent = await client.SendFileAsync(chat, content, Path.GetFileName(path), MimeType(path), isPhoto, caption, cancellation: cancellation);
+            sent = await client.SendFileAsync(chat, content, Path.GetFileName(path), FileNames.MimeTypeOf(path), isPhoto, caption, cancellation: cancellation);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -504,7 +503,7 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
         {
             await using var content = await client.OpenFileAsync(file, new Progress(loaded => percent.Show(loaded, file.Size)), cancellation);
             Directory.CreateDirectory(folder);
-            var path = FreePath(folder, SafeName(file, id));
+            var path = FreePath(folder, FileNames.Safe(file, id));
             await using (var copy = new FileStream(path, FileMode.CreateNew))
                 await content.CopyToAsync(copy, cancellation);
             _output.WriteLine("Сохранено: " + Path.GetFullPath(path));
@@ -516,18 +515,6 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
         return 0;
     }
 
-    // Имя придумал отправитель: в нём могут быть «..\», двоеточия и другие опасные знаки.
-    internal static string SafeName(RemoteFile file, int messageId)
-    {
-        var name = file.Name?.Split('/', '\\')[^1] ?? "";
-        name = string.Concat(name.Select(c => char.IsControl(c) || "<>:\"|?*".Contains(c) ? '_' : c)).Trim().TrimEnd('.');
-        if (name.Trim('.') == "")
-            return $"{messageId}{(file.MimeType == "image/jpeg" ? ".jpg" : "")}";
-        // В Windows эти имена означают устройства, даже с расширением.
-        var isDevice = Regex.IsMatch(name, @"^(CON|PRN|AUX|NUL|COM\d|LPT\d)\s*(\.|$)", RegexOptions.IgnoreCase);
-        return isDevice ? "_" + name : name;
-    }
-
     static string FreePath(string folder, string name)
     {
         var path = Path.Combine(folder, name);
@@ -535,19 +522,6 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
             path = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(name)} ({i}){Path.GetExtension(name)}");
         return path;
     }
-
-    static string MimeType(string path) => Path.GetExtension(path).ToLowerInvariant() switch
-    {
-        ".jpg" or ".jpeg" => "image/jpeg",
-        ".png" => "image/png",
-        ".gif" => "image/gif",
-        ".mp4" => "video/mp4",
-        ".mp3" => "audio/mpeg",
-        ".pdf" => "application/pdf",
-        ".txt" => "text/plain",
-        ".zip" => "application/zip",
-        _ => "application/octet-stream",
-    };
 
     /// <summary>В отличие от System.Progress сообщает сразу, а не через очередь.</summary>
     sealed class Progress(Action<long> report) : IProgress<long>
@@ -598,7 +572,11 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
                 client.MarkRead(chat, message.Id());
         };
         client.Events.MessageChanged += (chat, message) => Show($"{Where(chat)}изменено: {Line(client, message)}");
-        client.Events.MessagesDeleted += (chat, ids) => Show($"{Where(chat)}удалено сообщений: {ids.Length}");
+        client.Events.MessagesDeleted += (chat, ids) =>
+        {
+            if (!chat.IsEmpty) // иначе это старые сообщения, и чей это чат, неизвестно
+                Show($"{Where(chat)}удалено сообщений: {ids.Length}");
+        };
         client.Events.OutgoingChanged += m => { if (m.Error != null) Show($"{Where(m.Chat)}не отправлено «{m.Text}»: {m.Error}"); };
         client.Events.ConnectionChanged += isConnected => Show(isConnected ? "  [связь есть]" : "  [связь прервалась]");
         var isOver = new TaskCompletionSource<string>();
@@ -659,28 +637,20 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
         var time = DateTimeOffset.FromUnixTimeSeconds(message.Date()).ToLocalTime();
         var date = time.Date == DateTime.Today ? time.ToString("HH:mm") : time.ToString("dd.MM.yy HH:mm");
         var author = message.IsOutgoing() ? "Вы" : Title(client, message.Author(client.Self.Id));
-        var text = Text(message);
+        var text = Text(client, message);
         if (maxLength != int.MaxValue)
             text = text.ReplaceLineEndings(" ");
         return $"{date} {author}: {(text.Length > maxLength ? text[..maxLength] + "…" : text)}";
     }
 
-    static string Text(MessageBase message)
+    static string Text(TelegramClient client, MessageBase message)
     {
-        var text = Texts.Describe(message);
-        if (RemoteFile.Of(message) is not { } file || message is Message { Media: MessageMediaWebPage })
-            return text;
+        if (message is not Message { Media: not MessageMediaWebPage } ordinary || RemoteFile.Of(message) is not { } file)
+            return message is Message plain ? plain.MessageValue == "" ? Texts.Describe(client, message) : plain.MessageValue : Texts.Describe(client, message);
         // По номеру файл можно скачать командой save.
-        var caption = ((Message)message).MessageValue;
-        return $"[{(file.Name == null ? text.Split(',')[0] : $"файл «{file.Name}»")}, {SizeText(file.Size)}, №{message.Id()}] {caption}";
+        var kind = ordinary.Media is MessageMediaPhoto ? "фото" : file.Name == null ? "файл" : $"файл «{file.Name}»";
+        return $"[{kind}, {Texts.FileSize(file.Size)}, №{message.Id()}] {ordinary.MessageValue}";
     }
-
-    static string SizeText(long size) => size switch
-    {
-        < 1024 => size + " Б",
-        < 1024 * 1024 => (size / 1024.0).ToString("0.#") + " КБ",
-        _ => (size / 1024.0 / 1024).ToString("0.#") + " МБ",
-    };
 
     #endregion
 }

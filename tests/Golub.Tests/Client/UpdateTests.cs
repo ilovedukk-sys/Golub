@@ -1,5 +1,6 @@
 using Golub.Client;
 using Golub.MTProto;
+using Golub.Screens;
 using Golub.TL.Api;
 using Golub.TL.Api.Methods;
 
@@ -7,6 +8,8 @@ namespace Golub.Tests;
 
 public class UpdateTests : TelegramFixture
 {
+    readonly UiThread _ui = new();
+
     static CancellationToken Token => TestContext.Current.CancellationToken;
 
     readonly PeerId _anna, _boris, _group, _channel;
@@ -291,6 +294,35 @@ public class UpdateTests : TelegramFixture
         Assert.DoesNotContain(client.GetCachedHistory(_channel, 100).Messages, m => m.IsUnreadMention());
         await Until(() => client.GetChat(_channel).UnreadMentionsCount == 0);
         await Synced(client);
+    }
+
+    /// <summary>Сервер прислал снимок чата с сообщениями, обновления о которых ещё идут, а о прочитанном здесь он не знает.</summary>
+    [Fact]
+    public async Task Snapshot_ahead_of_updates_does_not_hide_unread_messages()
+    {
+        ClientTimings.Idle = TimeSpan.FromMinutes(10);
+        var first = Telegram.Receive(_group, "раз", from: 102);
+        Telegram.Receive(_group, "два", from: 102);
+        Telegram.Pin(_group, true);
+        var client = await LogInAsync();
+        await client.GetHistoryAsync(_group, 0, 100, Token);
+        var isAsked = false;
+        Telegram.Override = call =>
+        {
+            if (call.Method != MessagesGetPinnedDialogs.TLId || isAsked)
+                return null;
+            isAsked = true;
+            Telegram.HoldUpdates = true;
+            Telegram.Receive(_group, "три", from: 102);
+            Telegram.Receive(_group, "Вас зовут", from: 102, mentioned: true);
+            client.MarkRead(_group, first.Id);
+            return null;
+        };
+        Server.SendUpdate(new UpdateShort { Update = new UpdatePinnedDialogs() });
+        await Until(() => Count(MessagesReadHistory.TLId) == 1);
+        Telegram.Release(count => Enumerable.Range(0, count));
+        await Synced(client);
+        Assert.Equal((3, 1), (client.GetChat(_group).UnreadCount, client.GetChat(_group).UnreadMentionsCount));
     }
 
     [Fact]
@@ -631,25 +663,42 @@ public class UpdateTests : TelegramFixture
         Telegram.ShortForm = seed % 2 == 0;
         Telegram.SliceSize = random.Next(1, 20);
         var client = await LogInAsync();
+        ChatScreen screen = null;
         for (var round = 0; round < 6; round++)
         {
+            // Одна переписка всё это время открыта на экране.
+            if (screen == null || random.Next(2) == 0)
+                screen = Show(client, screen, All[random.Next(All.Length)]);
             Telegram.LoseUpdate = random.Next(2) == 0 ? () => false : () => random.Next(4) == 0;
             for (var i = 0; i < 25; i++)
+            {
+                if (random.Next(8) == 0)
+                    _ = _ui.Run(screen.LoadOlderAsync);
                 await Step(random, client);
+            }
             if (random.Next(3) == 0)
             {
                 await client.CloseAsync();
+                var chat = screen.Chat;
                 Cache = Cache.Crash(random.Next(2) * random.Next(5000));
                 for (var i = random.Next(10); i > 0; i--)
                     await Step(random, null);
                 client = await OpenAsync();
+                screen = Show(client, screen, chat);
             }
             Telegram.LoseUpdate = () => false;
             Telegram.Release(count => Enumerable.Range(0, count));
             client.Resume();
             Server.SendUpdate(new UpdatesTooLong());
-            await Until(() => All.All(chat => client.GetOutgoing(chat).Count == 0));
+            await Until(() =>
+            {
+                // Сбой мог стереть запись о доставке, когда копии файла уже нет. Повторить отправку нельзя, решает пользователь.
+                foreach (var message in All.SelectMany(client.GetOutgoing).Where(m => m.Error == "Копия файла пропала"))
+                    client.Cancel(message);
+                return All.All(chat => client.GetOutgoing(chat).Count == 0);
+            });
             await Synced(client);
+            await ExpectSameOnScreen(screen);
             foreach (var chat in All)
                 foreach (var file in client.GetCachedHistory(chat, 1000).Messages.Select(RemoteFile.Of).Where(f => f != null).Take(2))
                 {
@@ -659,9 +708,36 @@ public class UpdateTests : TelegramFixture
                     Assert.Equal(Telegram.ContentOf(chat, file.MessageId), content);
                 }
         }
+        _ui.Run(screen.Dispose);
+        Assert.Empty(_ui.Errors);
         // Обрывы связи здесь намеренные, других ошибок быть не должно.
         var unexpected = Errors.FirstOrDefault(e => e is not (IOException or MtpTransportException));
         Assert.True(unexpected == null, unexpected?.ToString());
+    }
+
+    ChatScreen Show(TelegramClient client, ChatScreen previous, PeerId chat) => _ui.Run(() =>
+    {
+        previous?.Dispose();
+        var screen = new ChatScreen(client, chat);
+        _ = screen.OpenAsync();
+        return screen;
+    });
+
+    /// <summary>Если долистать до начала, на экране окажется вся переписка с сервера, по порядку и без повторов.</summary>
+    async Task ExpectSameOnScreen(ChatScreen screen)
+    {
+        string[] expected = Server.Locked(() => Telegram[screen.Chat].Messages.Values.OfType<Message>()
+            .Select(m => $"{m.Id} {m.MessageValue}{(m.Out ? m.Id <= Telegram[screen.Chat].ReadOutboxMaxId ? " Read" : " Sent" : "")}").ToArray());
+        string[] Rows() => _ui.Run(() => screen.Rows.Select(r => $"{r.Id} {r.PlainText}{(r.IsOutgoing ? " " + r.State : "")}").ToArray());
+        for (var i = 0; i < 600; i++)
+        {
+            await _ui.Run(screen.LoadOlderAsync);
+            if (!screen.HasMore && Rows().SequenceEqual(expected))
+                return;
+            await Task.Delay(10, Token);
+        }
+        Assert.Equal(expected, Rows());
+        Assert.False(screen.HasMore, screen.Error);
     }
 
     async Task Step(Random random, TelegramClient client)
@@ -728,5 +804,12 @@ public class UpdateTests : TelegramFixture
                 break;
         }
         await Task.Delay(random.Next(4), Token);
+    }
+
+    public override void Dispose()
+    {
+        base.Dispose();
+        _ui.Dispose();
+        GC.SuppressFinalize(this);
     }
 }

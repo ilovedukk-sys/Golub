@@ -106,6 +106,19 @@ namespace Golub.Client
             return new InputPeerChat { ChatId = id.Id };
         }
 
+        /// <returns>null, если обратиться нельзя.</returns>
+        public InputUserBase InputUser(PeerId id)
+        {
+            var peer = InputPeer(id);
+            var user = peer as InputPeerUser;
+            if (user != null)
+                return new InputUser { UserId = user.UserId, AccessHash = user.AccessHash };
+            var seen = peer as InputPeerUserFromMessage;
+            if (seen != null)
+                return new InputUserFromMessage { Peer = seen.Peer, MsgId = seen.MsgId, UserId = seen.UserId };
+            return peer is InputPeerSelf ? new InputUserSelf() : null;
+        }
+
         /// <returns>null, если обратиться нельзя: неизвестен access_hash.</returns>
         public InputChannelBase InputChannel(PeerId id)
         {

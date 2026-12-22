@@ -18,6 +18,9 @@ namespace Golub.App
         public LoginPage()
         {
             InitializeComponent();
+            AppText.Text = Texts.AppName.ToUpper();
+            NextButton.Content = Texts.Next;
+            SpeedButton.Content = Texts.PhoneSpeed;
             NavigationCacheMode = NavigationCacheMode.Required; // введённое не пропадёт, если заглянуть на другой экран
         }
 

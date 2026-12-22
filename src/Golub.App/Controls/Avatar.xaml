@@ -1,0 +1,11 @@
+<UserControl
+    x:Class="Golub.App.Avatar"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid>
+        <Ellipse x:Name="Circle" />
+        <TextBlock x:Name="InitialsText" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <Ellipse x:Name="PhotoCircle" />
+    </Grid>
+</UserControl>

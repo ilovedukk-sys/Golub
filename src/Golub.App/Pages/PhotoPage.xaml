@@ -1,0 +1,22 @@
+<Page
+    x:Class="Golub.App.PhotoPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="Black" RequestedTheme="Dark">
+
+    <Page.BottomAppBar>
+        <CommandBar ClosedDisplayMode="Minimal" Background="#99000000">
+            <AppBarButton x:Name="SaveButton" Icon="Save" Click="OnSave" IsEnabled="False" />
+        </CommandBar>
+    </Page.BottomAppBar>
+
+    <Grid>
+        <ScrollViewer x:Name="Zoom" ZoomMode="Enabled" MinZoomFactor="1" MaxZoomFactor="4"
+                      HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"
+                      HorizontalScrollMode="Enabled" VerticalScrollMode="Enabled" DoubleTapped="OnDoubleTapped">
+            <Image x:Name="Picture" Stretch="Uniform" />
+        </ScrollViewer>
+        <ProgressBar x:Name="Progress" VerticalAlignment="Center" Margin="60,0" Maximum="1" />
+        <TextBlock x:Name="ErrorText" FontSize="18" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Margin="38,0" />
+    </Grid>
+</Page>

@@ -26,8 +26,19 @@ namespace Golub.Client
         /// <summary>Изменились имя, фото, права или состояние «в сети».</summary>
         public event Action<PeerId> PeerChanged;
 
+        /// <summary>
+        /// Новое сообщение. Изредка оно уже знакомо: страница истории с ним опередила обновление, или после сбоя сервер
+        /// повторил последние обновления.
+        /// </summary>
         public event Action<PeerId, MessageBase> MessageAdded;
+
+        /// <summary>Сообщение изменилось. Его может и не быть в кэше: там хранятся только последние.</summary>
         public event Action<PeerId, MessageBase> MessageChanged;
+
+        /// <summary>
+        /// Сообщения удалены. Пустой чат означает личный или обычную группу, но неизвестно, какие именно: номера
+        /// сообщений у них общие, поэтому на экране их можно найти и так.
+        /// </summary>
         public event Action<PeerId, int[]> MessagesDeleted;
 
         /// <summary>В чате были сообщения, о которых клиент не узнал. Открытую переписку нужно запросить заново.</summary>

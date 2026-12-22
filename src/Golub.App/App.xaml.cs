@@ -4,11 +4,13 @@ using System.Reflection;
 using System.Threading.Tasks;
 using Golub.Client;
 using Golub.MTProto;
+using Golub.Screens;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
 using Windows.Networking.Connectivity;
 using Windows.Phone.UI.Input;
 using Windows.Security.ExchangeActiveSyncProvisioning;
+using Windows.UI.Core;
 using Windows.UI.Popups;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -30,6 +32,7 @@ namespace Golub.App
             HardwareButtons.BackPressed += OnBackPressed;
             NetworkInformation.NetworkStatusChanged += OnNetworkChanged;
             _network = CurrentNetwork();
+            Texts.IsRussian = Language == "ru";
         }
 
         /// <summary>Клиент один на всё приложение. До первого экрана он уже открыт.</summary>
@@ -40,14 +43,43 @@ namespace Golub.App
             get { return (Frame)Window.Current.Content; }
         }
 
+        private static string Language
+        {
+            get { return Windows.System.UserProfile.GlobalizationPreferences.Languages[0].Split('-')[0]; }
+        }
+
         protected override async void OnLaunched(LaunchActivatedEventArgs e)
+        {
+            await StartAsync();
+        }
+
+        /// <summary>Пользователь выбрал файл. Пока он выбирал, система могла закрыть приложение, и тогда это новый запуск.</summary>
+        protected override async void OnActivated(IActivatedEventArgs e)
+        {
+            await StartAsync();
+            var answer = e as FileOpenPickerContinuationEventArgs;
+            if (answer == null || Client?.IsLoggedIn != true)
+                return;
+            PeerId chat;
+            bool isPhoto;
+            var file = PhoneFiles.Picked(answer, out chat, out isPhoto);
+            if ((Frame.Content as ChatPage)?.Chat != chat)
+                Frame.Navigate(typeof(ChatPage), new ChatAddress(chat));
+            if (file != null)
+                await ((ChatPage)Frame.Content).SendAsync(file, isPhoto);
+        }
+
+        private static async Task StartAsync()
         {
             try
             {
                 if (Window.Current.Content == null)
                 {
-                    Window.Current.Content = new Frame { CacheSize = 1, ContentTransitions = new TransitionCollection { new NavigationThemeTransition() } };
+                    Window.Current.Content = new Frame { CacheSize = 3, ContentTransitions = new TransitionCollection { new NavigationThemeTransition() } };
                     Client = await OpenAsync();
+                    var dispatcher = Window.Current.Dispatcher;
+                    // Выйти могли и с другого устройства, какая бы страница ни была открыта.
+                    Client.Events.LoggedOut += async reason => await dispatcher.RunAsync(CoreDispatcherPriority.Normal, ShowStart);
                     ShowStart();
                 }
             }
@@ -60,6 +92,8 @@ namespace Golub.App
         /// <summary>Показывает первый экран: чаты или вход. Вернуться с него некуда.</summary>
         internal static void ShowStart()
         {
+            if (!Client.IsLoggedIn)
+                Pictures.Forget();
             Frame.Navigate(Client.IsLoggedIn ? typeof(ChatsPage) : typeof(LoginPage));
             Frame.BackStack.Clear();
         }
@@ -68,7 +102,6 @@ namespace Golub.App
         {
             var device = new EasClientDeviceInformation();
             var version = typeof(App).GetTypeInfo().Assembly.GetName().Version;
-            var language = Windows.Globalization.ApplicationLanguages.Languages[0].Split('-')[0];
             return await TelegramClient.OpenAsync(new TelegramOptions
             {
                 Connection = new ClientOptions
@@ -77,8 +110,8 @@ namespace Golub.App
                     DeviceModel = device.SystemManufacturer + " " + device.SystemProductName,
                     SystemVersion = "Windows Phone 8.1",
                     AppVersion = version.Major + "." + version.Minor,
-                    SystemLanguage = language,
-                    Language = language,
+                    SystemLanguage = Language,
+                    Language = Language,
                     Sockets = new PhoneSockets(),
                     Crypto = new PhoneCrypto(),
                 },
@@ -148,7 +181,7 @@ namespace Golub.App
             e.Handled = true;
             try
             {
-                await new MessageDialog(e.Message, "Ошибка в приложении").ShowAsync();
+                await new MessageDialog(e.Message, Texts.AppError).ShowAsync();
             }
             catch (Exception)
             {

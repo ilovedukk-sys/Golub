@@ -152,6 +152,12 @@ namespace Golub.Client
                     dialog.ReadInboxMaxId = known.ReadInboxMaxId;
                     dialog.UnreadCount = known.UnreadCount;
                     dialog.UnreadMentionsCount = known.UnreadMentionsCount;
+                    if (!isExact && known.TopMessage != 0)
+                    {
+                        // Эти счётчики не знают о сообщениях, которые новее известных. Их прибавят обновления, они ещё в пути.
+                        dialog.TopMessage = known.TopMessage;
+                        top = entry.Top;
+                    }
                     isExact = false;
                 }
                 dialog.ReadOutboxMaxId = Math.Max(dialog.ReadOutboxMaxId, known.ReadOutboxMaxId);

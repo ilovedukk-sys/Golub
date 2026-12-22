@@ -6,8 +6,7 @@
 
     <ScrollViewer>
         <StackPanel Margin="19,12,19,24">
-            <TextBlock Text="ГОЛУБЬ" Style="{ThemeResource TitleTextBlockStyle}" />
-            <TextBlock Text="скорость телефона" Style="{ThemeResource SubheaderTextBlockStyle}" Margin="0,8,0,12" />
+            <TextBlock x:Name="TitleText" Style="{ThemeResource SubheaderTextBlockStyle}" Margin="0,8,0,12" />
             <TextBlock x:Name="ResultsText" Style="{ThemeResource BodyTextBlockStyle}" IsTextSelectionEnabled="True" />
             <ProgressBar x:Name="Progress" IsIndeterminate="True" Margin="0,12,0,0" />
         </StackPanel>

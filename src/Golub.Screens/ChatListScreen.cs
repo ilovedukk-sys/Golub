@@ -10,24 +10,14 @@ using Golub.TL.Api;
 namespace Golub.Screens
 {
     /// <summary>Строка списка чатов.</summary>
-    public sealed class ChatRow : Screen
+    public sealed class ChatRow : PeerRow
     {
-        private string _title;
         private string _preview;
         private string _time;
         private string _unread;
 
-        internal ChatRow(PeerId id)
+        internal ChatRow(PeerId id) : base(id)
         {
-            Id = id;
-        }
-
-        public PeerId Id { get; }
-
-        public string Title
-        {
-            get { return _title; }
-            internal set { Set(ref _title, value); }
         }
 
         public string Preview
@@ -36,6 +26,7 @@ namespace Golub.Screens
             internal set { Set(ref _preview, value); }
         }
 
+        /// <summary>Когда пришло последнее сообщение, а перед этим — значки «без звука» и «закреплён».</summary>
         public string Time
         {
             get { return _time; }
@@ -55,29 +46,35 @@ namespace Golub.Screens
     {
         private readonly TelegramClient _client;
         private readonly TimeSpan _delay;
+        private readonly int _folder;
         private int _isRefreshing;
+        private string _note;
         private string _error;
 
-        public ChatListScreen(TelegramClient client) : this(client, TimeSpan.FromMilliseconds(200))
+        public ChatListScreen(TelegramClient client, bool isArchive) : this(client, isArchive, TimeSpan.FromMilliseconds(200))
         {
         }
 
         /// <param name="delay">Сколько копить изменения: после долгого отсутствия их приходят сотни подряд.</param>
-        internal ChatListScreen(TelegramClient client, TimeSpan delay)
+        internal ChatListScreen(TelegramClient client, bool isArchive, TimeSpan delay)
         {
             _client = client;
+            _folder = isArchive ? 1 : 0;
             _delay = delay;
             Rows = new ObservableCollection<ChatRow>();
             _client.Events.ChatChanged += OnChatChanged;
             _client.Events.PeerChanged += OnChatChanged;
-            _client.Events.LoggedOut += OnLoggedOut;
             Refresh();
         }
 
-        /// <summary>Входа больше нет: нужно показать экран входа.</summary>
-        public event Action LoggedOut;
-
         public ObservableCollection<ChatRow> Rows { get; }
+
+        /// <summary>«Чатов пока нет»; null — список говорит сам за себя.</summary>
+        public string Note
+        {
+            get { return _note; }
+            private set { Set(ref _note, value); }
+        }
 
         public string Error
         {
@@ -90,8 +87,10 @@ namespace Golub.Screens
         {
             try
             {
-                await _client.LoadMoreChatsAsync(0, CancellationToken.None);
+                var hasMore = await _client.LoadMoreChatsAsync(_folder, CancellationToken.None);
                 Error = null;
+                Refresh();
+                Note = Rows.Count == 0 && !hasMore ? Texts.NoChats : null;
             }
             catch (RpcException e)
             {
@@ -103,29 +102,10 @@ namespace Golub.Screens
             }
         }
 
-        /// <summary>Выходит из аккаунта. Без связи ждёт её.</summary>
-        public async Task LogOutAsync()
-        {
-            try
-            {
-                await _client.LogOutAsync();
-            }
-            catch (RpcException e)
-            {
-                Error = Texts.Explain(e);
-            }
-        }
-
         protected override void OnClosed()
         {
             _client.Events.ChatChanged -= OnChatChanged;
             _client.Events.PeerChanged -= OnChatChanged;
-            _client.Events.LoggedOut -= OnLoggedOut;
-        }
-
-        private void OnLoggedOut(string reason)
-        {
-            OnUi(() => LoggedOut?.Invoke());
         }
 
         private async void OnChatChanged(PeerId chat)
@@ -140,7 +120,7 @@ namespace Golub.Screens
         // Строки переставляются, а не создаются заново: список не мигает и не теряет место прокрутки.
         private void Refresh()
         {
-            var chats = _client.GetChats();
+            var chats = _client.GetChats(_folder);
             var known = Rows.ToDictionary(row => row.Id);
             var wanted = chats.ToDictionary(chat => chat.Id);
             foreach (var row in Rows.Where(row => !wanted.ContainsKey(row.Id)).ToList())
@@ -163,9 +143,9 @@ namespace Golub.Screens
 
         private void Fill(ChatRow row, ChatItem chat)
         {
-            row.Title = Texts.Title(chat.Title);
+            row.Show(_client);
             row.Preview = Preview(chat);
-            row.Time = Texts.Moment(chat.Date, DateTime.Now);
+            row.Time = (PeerRow.IsMuted(chat) ? "🔇 " : "") + (chat.IsPinned ? "📌 " : "") + Texts.Moment(chat.Date, DateTime.Now);
             row.Unread = chat.UnreadCount > 0 ? chat.UnreadCount.ToString() : chat.IsMarkedUnread ? "•" : "";
         }
 
@@ -174,9 +154,9 @@ namespace Golub.Screens
             var message = chat.LastMessage;
             if (message == null)
                 return "";
-            var text = Texts.Describe(message).Replace('\n', ' ');
+            var text = Texts.Describe(_client, message);
             if (message.IsOutgoing())
-                return "Вы: " + text;
+                return Texts.You + ": " + text;
             // В личном чате и так ясно, кто пишет, а в канале пишет сам канал.
             var author = message.Author(_client.Self.Id);
             return chat.Id.IsUser || author == chat.Id ? text : Texts.Title(_client.GetTitle(author)) + ": " + text;

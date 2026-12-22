@@ -1,0 +1,83 @@
+<Page
+    x:Class="Golub.App.ChatPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Golub.App"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+
+    <Page.BottomAppBar>
+        <CommandBar x:Name="Commands">
+            <AppBarButton x:Name="SendButton" Icon="Send" Click="OnSend" />
+            <AppBarButton x:Name="PhotoButton" Icon="Pictures" Click="OnSendPhoto" />
+            <AppBarButton x:Name="FileButton" Icon="Attach" Click="OnSendFile" />
+            <CommandBar.SecondaryCommands>
+                <AppBarButton x:Name="SearchButton" Click="OnSearch" />
+                <AppBarButton x:Name="InfoButton" Click="OnInfo" />
+            </CommandBar.SecondaryCommands>
+        </CommandBar>
+    </Page.BottomAppBar>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Margin="19,4,19,8" Background="Transparent" Tapped="OnHeaderTapped">
+            <TextBlock x:Name="TitleText" FontSize="26" FontWeight="SemiLight" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="StatusText" FontSize="15" Foreground="{ThemeResource PhoneMidBrush}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <ProgressBar x:Name="Progress" Grid.Row="1" IsIndeterminate="True" />
+
+        <ListView x:Name="List" Grid.Row="2" SelectionMode="None" ContainerContentChanging="OnRowShown" SizeChanged="OnListResized" Loaded="OnListLoaded">
+            <ListView.ItemContainerTransitions>
+                <TransitionCollection />
+            </ListView.ItemContainerTransitions>
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="Margin" Value="0" />
+                    <Setter Property="Padding" Value="0" />
+                </Style>
+            </ListView.ItemContainerStyle>
+            <ListView.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <!-- Подгрузка старых сообщений не сдвигает то, что на экране. -->
+                    <ItemsStackPanel ItemsUpdatingScrollMode="KeepItemsInView" VerticalAlignment="Bottom" />
+                </ItemsPanelTemplate>
+            </ListView.ItemsPanel>
+            <ListView.ItemTemplate>
+                <DataTemplate>
+                    <local:MessageView Row="{Binding}" MenuRequested="OnMenu" FileRequested="OnFile" ReplyRequested="OnReplyShown" LinkRequested="OnLink" />
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+
+        <TextBlock x:Name="ErrorText" Grid.Row="3" FontSize="16" TextWrapping="Wrap" Foreground="#FFE51400" Margin="19,6" />
+
+        <Grid x:Name="TargetBlock" Grid.Row="4" Margin="19,6,12,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border BorderThickness="3,0,0,0" BorderBrush="{ThemeResource PhoneAccentBrush}" Padding="10,0,0,0">
+                <StackPanel>
+                    <TextBlock x:Name="TargetTitleText" FontSize="16" Foreground="{ThemeResource PhoneAccentBrush}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="TargetBodyText" FontSize="16" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                </StackPanel>
+            </Border>
+            <Button Grid.Column="1" BorderThickness="0" MinWidth="50" Click="OnTargetClosed">
+                <SymbolIcon Symbol="Cancel" />
+            </Button>
+        </Grid>
+
+        <Grid Grid.Row="5" Margin="19,0,19,0">
+            <TextBox x:Name="Input" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="130" TextChanged="OnTextChanged" />
+            <TextBlock x:Name="CannotWriteText" FontSize="16" TextWrapping="Wrap" Foreground="{ThemeResource PhoneMidBrush}" Margin="0,6,0,12" />
+        </Grid>
+    </Grid>
+</Page>

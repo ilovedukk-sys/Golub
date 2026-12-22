@@ -36,7 +36,7 @@ namespace Golub.Screens
 
         private void Refresh()
         {
-            Text = !_client.IsConnected ? "соединение…" : _client.IsLoggedIn && _client.IsSyncing ? "обновление…" : null;
+            Text = !_client.IsConnected ? Texts.Connecting : _client.IsLoggedIn && _client.IsSyncing ? Texts.Updating : null;
         }
     }
 }
