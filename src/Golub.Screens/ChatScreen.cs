@@ -31,7 +31,9 @@ namespace Golub.Screens
         private readonly HashSet<int> _deletedWhileLoading = new HashSet<int>();
         private readonly Dictionary<int, MessageBase> _changedWhileLoading = new Dictionary<int, MessageBase>();
         private Task _loading;
-        private bool _isLost;
+
+        // Часть истории прошла мимо, и после этого сообщения на экране возможен пропуск. null — пропусков нет.
+        private int? _lostAfter;
 
         private readonly int _readAtStart;
         private int _seen;
@@ -202,21 +204,24 @@ namespace Golub.Screens
         private async Task RunLoadAsync(bool isNewest, int limit)
         {
             IsLoading = true;
+            int? lostAfter = null;
             try
             {
                 do
                 {
-                    _isLost = false;
                     _deletedWhileLoading.Clear();
                     _changedWhileLoading.Clear();
-                    var before = isNewest ? 0 : Rows.FirstOrDefault(row => row.Id != 0)?.Id ?? 0;
+                    // Пока есть пропуск, начинать нужно с новейших.
+                    lostAfter = _lostAfter;
+                    _lostAfter = null;
+                    var before = isNewest || lostAfter != null ? 0 : Rows.FirstOrDefault(row => row.Id != 0)?.Id ?? 0;
                     var page = await _client.GetHistoryAsync(Chat, before, limit, _closing.Token);
                     if (_closing.IsCancellationRequested)
                         return;
-                    Merge(page, before);
-                    isNewest = true; // если за это время часть истории потерялась, начать нужно с новейших
+                    Merge(page, before, lostAfter);
+                    lostAfter = null;
                 }
-                while (_isLost);
+                while (_lostAfter != null); // пока шла страница, история потерялась снова
                 Error = null;
                 MarkUnread();
             }
@@ -230,22 +235,34 @@ namespace Golub.Screens
             }
             finally
             {
+                if (lostAfter != null)
+                {
+                    // Не вышло: пропуск остался до следующей загрузки.
+                    _lostAfter = Math.Min(lostAfter.Value, _lostAfter ?? int.MaxValue);
+                    HasMore = true;
+                }
                 IsLoading = false;
             }
         }
 
-        private void Merge(HistoryPage page, int before)
+        private void Merge(HistoryPage page, int before, int? lostAfter)
         {
             var ids = new HashSet<int>(page.Messages.Select(message => message.Id()));
             var known = Rows.Where(row => row.Id != 0).ToList();
-            if (before == 0 && ids.Count > 0)
+            if (before == 0)
             {
                 // Между прежними сообщениями и этой страницей мог остаться пропуск. Тогда прежние убираем: они загрузятся снова.
-                var oldest = ids.Min();
-                var newest = ids.Max();
-                var isTouching = known.Any(row => ids.Contains(row.Id));
-                foreach (var row in known.Where(row => row.Id >= oldest && row.Id <= newest && !ids.Contains(row.Id) || row.Id < oldest && !isTouching))
-                    Remove(row);
+                // Пришедшие уже после потери ничего не доказывают: пропуск как раз перед ними.
+                var isTouching = ids.Count == 0 || known.Any(row => ids.Contains(row.Id) && row.Id <= (lostAfter ?? int.MaxValue));
+                var oldest = ids.DefaultIfEmpty().Min();
+                var newest = ids.DefaultIfEmpty().Max();
+                foreach (var row in known.Where(row => !ids.Contains(row.Id)))
+                {
+                    // Новее страницы бывают только что пришедшие. А если такое было известно ещё до потери, его удалили.
+                    var isGone = row.Id < oldest ? !isTouching : row.Id < newest || row.Id <= lostAfter;
+                    if (isGone)
+                        Remove(row);
+                }
                 if (!isTouching)
                     HasMore = true;
             }
@@ -486,10 +503,8 @@ namespace Golub.Screens
             OnUi(() =>
             {
                 _changedWhileLoading[message.Id()] = message;
-                // Старые сообщения, до которых не долистали, придут со своей страницей уже исправленными. А сообщение новее
-                // всех на экране для ядра не новое: оно успело попасть в кэш с какой-то страницей истории.
-                var last = Rows.LastOrDefault(row => row.Id != 0);
-                if (last != null && (message.Id() > last.Id || Find(message.Id()) != null))
+                // Старые сообщения, до которых не долистали, придут со своей страницей уже исправленными.
+                if (Find(message.Id()) != null)
                     Put(message);
             });
         }
@@ -516,7 +531,7 @@ namespace Golub.Screens
                 return;
             OnUi(() =>
             {
-                _isLost = true;
+                _lostAfter = Math.Min(_lostAfter ?? int.MaxValue, Rows.LastOrDefault(row => row.Id != 0)?.Id ?? 0);
                 if (_loading == null || _loading.IsCompleted)
                     OpenAsync();
             });

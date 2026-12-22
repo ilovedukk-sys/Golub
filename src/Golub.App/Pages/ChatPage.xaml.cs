@@ -44,6 +44,10 @@ namespace Golub.App
         private bool _isCheckPlanned;
         private bool _isPositioned;
 
+        // Если список прокручен до конца, он там и остаётся: и когда приходит сообщение, и когда открывается клавиатура.
+        private bool _isAtEnd;
+        private bool _isEndMoved;
+
         public ChatPage()
         {
             InitializeComponent();
@@ -74,7 +78,7 @@ namespace Golub.App
                 return;
 
             CloseScreen();
-            _isPositioned = false;
+            _isPositioned = _isAtEnd = _isEndMoved = false;
             _screen = new ChatScreen(App.Client, address.Chat);
             _screen.PropertyChanged += OnScreenChanged;
             _screen.Rows.CollectionChanged += OnRowsChanged;
@@ -148,6 +152,13 @@ namespace Golub.App
 
         private void OnRowsChanged(object sender, NotifyCollectionChangedEventArgs e)
         {
+            _isEndMoved |= _isAtEnd;
+            PlanCheck();
+        }
+
+        private void OnListResized(object sender, SizeChangedEventArgs e)
+        {
+            _isEndMoved |= _isAtEnd;
             PlanCheck();
         }
 
@@ -174,7 +185,15 @@ namespace Golub.App
             var panel = List.ItemsPanelRoot as ItemsStackPanel;
             if (panel == null || _screen == null || !_isPositioned || !Window.Current.Visible)
                 return;
+            if (_isEndMoved && _screen.Rows.Count > 0)
+            {
+                _isEndMoved = false;
+                List.ScrollIntoView(_screen.Rows.Last());
+                PlanCheck();
+                return;
+            }
             var last = panel.LastVisibleIndex;
+            _isAtEnd = last == _screen.Rows.Count - 1;
             if (last >= 0 && last < _screen.Rows.Count)
                 _screen.Seen(_screen.Rows[last]);
             if (panel.FirstVisibleIndex >= 0 && panel.FirstVisibleIndex < LoadAhead && _screen.HasMore && !_screen.IsLoading)
@@ -254,6 +273,7 @@ namespace Golub.App
             var text = Input.Text;
             // Поле очищается сразу: пока правка идёт на сервер, вторая копия по повторному нажатию не нужна.
             Input.Text = "";
+            _isAtEnd |= !_screen.IsEditing; // своё новое сообщение хочется увидеть, где бы ни стоял список
             if (!await _screen.SubmitAsync(text) && Input.Text == "")
                 Input.Text = text;
         }

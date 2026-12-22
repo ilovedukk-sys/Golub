@@ -161,17 +161,11 @@ public class ChatScreenTests : TelegramFixture
     [Fact]
     public async Task Gap_in_the_history_is_closed()
     {
-        ClientTimings.Idle = TimeSpan.FromMinutes(10);
-        for (var i = 0; i < 60; i++)
-            Telegram.Receive(_channel, $"{i}");
-        var client = await LogInAsync();
-        var screen = Open(client, _channel);
-        await client.SuspendAsync();
-        Telegram.LoseUpdate = () => true;
-        for (var i = 60; i < 200; i++)
-            Telegram.Receive(_channel, $"{i}");
-        Telegram.LoseUpdate = () => false;
-        Telegram.SliceSize = 5; // разница слишком велика, и сервер предложит начать историю заново
+        var (client, screen) = await LoseHistoryAsync(() =>
+        {
+            for (var i = 60; i < 200; i++)
+                Telegram.Receive(_channel, $"{i}");
+        });
         client.Resume();
         await Until(() => _ui.Run(() => screen.Rows.LastOrDefault()?.PlainText == "199" && !screen.IsLoading));
         while (screen.HasMore)
@@ -179,6 +173,112 @@ public class ChatScreenTests : TelegramFixture
         Assert.Equal(Enumerable.Range(0, 200).Select(i => i.ToString()), _ui.Run(() => screen.Rows.Select(r => r.PlainText).ToArray()));
         Assert.Empty(_ui.Errors);
         await Synced(client);
+    }
+
+    [Fact]
+    public async Task New_message_does_not_hide_a_gap()
+    {
+        var (client, screen) = await LoseHistoryAsync(() =>
+        {
+            for (var i = 60; i < 200; i++)
+                Telegram.Receive(_channel, $"{i}");
+        });
+        // Новое сообщение приходит раньше страницы, и страница до прежних сообщений не достаёт.
+        Telegram.HistoryPageSize = 30;
+        var isReceived = false;
+        Telegram.Override = call =>
+        {
+            if (call.Method != MessagesGetHistory.TLId || isReceived)
+                return null;
+            isReceived = true;
+            Telegram.Receive(_channel, "200");
+            return new RpcErrorObject(420, "FLOOD_WAIT_1");
+        };
+        client.Resume();
+        await Until(() => _ui.Run(() => screen.Rows.LastOrDefault()?.PlainText == "200" && !screen.IsLoading));
+        while (screen.HasMore)
+            await _ui.Run(screen.LoadOlderAsync);
+        Assert.Equal(Enumerable.Range(0, 201).Select(i => i.ToString()), Shown(screen));
+        Assert.Empty(_ui.Errors);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(60)]
+    public async Task Messages_deleted_during_a_gap_disappear(int deleted)
+    {
+        var (client, screen) = await LoseHistoryAsync(() =>
+        {
+            for (var i = 60; i < 200; i++)
+                Telegram.Receive(_channel, $"{i}");
+            foreach (var id in Telegram[_channel].Messages.Keys.Reverse().Take(140 + deleted).ToArray())
+                Telegram.Delete(_channel, id);
+        });
+        client.Resume();
+        await Until(() => _ui.Run(() => screen.Rows.LastOrDefault()?.PlainText == (deleted == 60 ? null : "56") && !screen.IsLoading));
+        while (screen.HasMore)
+            await _ui.Run(screen.LoadOlderAsync);
+        Assert.Equal(Enumerable.Range(0, 60 - deleted).Select(i => i.ToString()), Shown(screen));
+        Assert.Empty(_ui.Errors);
+    }
+
+    [Fact]
+    public async Task Gap_is_closed_after_a_failure()
+    {
+        var (client, screen) = await LoseHistoryAsync(() =>
+        {
+            for (var i = 60; i < 200; i++)
+                Telegram.Receive(_channel, $"{i}");
+        });
+        Telegram.Override = call => call.Method == MessagesGetHistory.TLId ? new RpcErrorObject(400, "CHAT_ID_INVALID") : null;
+        client.Resume();
+        await Until(() => _ui.Run(() => screen.Error != null && !screen.IsLoading));
+        Telegram.Override = _ => null;
+        await _ui.Run(screen.LoadOlderAsync); // список прокрутили вверх, а пропуск внизу
+        while (screen.HasMore)
+            await _ui.Run(screen.LoadOlderAsync);
+        Assert.Equal(Enumerable.Range(0, 200).Select(i => i.ToString()), Shown(screen));
+        Assert.Null(screen.Error);
+    }
+
+    /// <summary>Сервер сообщает о новых сообщениях уже после того, как страница истории с ними оказалась в кэше.</summary>
+    [Fact]
+    public async Task Page_may_come_before_the_updates()
+    {
+        Telegram.Receive(_anna, "0");
+        var client = await LogInAsync();
+        var screen = Open(client, _anna);
+        await Until(() => _ui.Run(() => !screen.IsLoading));
+        Telegram.HoldUpdates = true;
+        for (var i = 1; i < 5; i++)
+            Telegram.Receive(_anna, $"{i}");
+        await client.GetHistoryAsync(_anna, 0, 100, Token);
+        _ui.Run(() => client.SendMessage(_anna, "моё"));
+        await Until(() => client.GetOutgoing(_anna).Count == 0);
+        Telegram.Release(count => Enumerable.Range(0, count));
+        await Until(() => _ui.Run(() => screen.Rows.Count == 6));
+        Assert.Equal(["0", "1", "2", "3", "4", "моё"], Shown(screen));
+        await Synced(client);
+    }
+
+    string[] Shown(ChatScreen screen) => _ui.Run(() => screen.Rows.Select(r => r.PlainText).ToArray());
+
+    /// <summary>Пока приложение свёрнуто, в канале происходит столько, что сервер предложит начать историю заново.</summary>
+    async Task<(TelegramClient Client, ChatScreen Screen)> LoseHistoryAsync(Action changes)
+    {
+        ClientTimings.Idle = TimeSpan.FromMinutes(10);
+        for (var i = 0; i < 60; i++)
+            Telegram.Receive(_channel, $"{i}");
+        var client = await LogInAsync();
+        var screen = Open(client, _channel);
+        while (screen.HasMore)
+            await _ui.Run(screen.LoadOlderAsync);
+        await client.SuspendAsync();
+        Telegram.LoseUpdate = () => true;
+        changes();
+        Telegram.LoseUpdate = () => false;
+        Telegram.ChannelBoxSize = 3;
+        return (client, screen);
     }
 
     [Fact]

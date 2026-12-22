@@ -26,6 +26,10 @@ namespace Golub.Client
         /// <summary>Изменились имя, фото, права или состояние «в сети».</summary>
         public event Action<PeerId> PeerChanged;
 
+        /// <summary>
+        /// Новое сообщение. Изредка оно уже знакомо: страница истории с ним опередила обновление, или после сбоя сервер
+        /// повторил последние обновления.
+        /// </summary>
         public event Action<PeerId, MessageBase> MessageAdded;
 
         /// <summary>Сообщение изменилось. Его может и не быть в кэше: там хранятся только последние.</summary>

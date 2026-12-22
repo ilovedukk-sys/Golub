@@ -33,7 +33,7 @@
         </StackPanel>
         <ProgressBar x:Name="Progress" Grid.Row="1" IsIndeterminate="True" />
 
-        <ListView x:Name="List" Grid.Row="2" SelectionMode="None" ContainerContentChanging="OnRowShown" Loaded="OnListLoaded">
+        <ListView x:Name="List" Grid.Row="2" SelectionMode="None" ContainerContentChanging="OnRowShown" SizeChanged="OnListResized" Loaded="OnListLoaded">
             <ListView.ItemContainerTransitions>
                 <TransitionCollection />
             </ListView.ItemContainerTransitions>
@@ -46,8 +46,8 @@
             </ListView.ItemContainerStyle>
             <ListView.ItemsPanel>
                 <ItemsPanelTemplate>
-                    <!-- Новое сообщение видно сразу, если список прокручен до конца, а подгрузка старых его не сдвигает. -->
-                    <ItemsStackPanel ItemsUpdatingScrollMode="KeepLastItemInView" VerticalAlignment="Bottom" />
+                    <!-- Подгрузка старых сообщений не сдвигает то, что на экране. -->
+                    <ItemsStackPanel ItemsUpdatingScrollMode="KeepItemsInView" VerticalAlignment="Bottom" />
                 </ItemsPanelTemplate>
             </ListView.ItemsPanel>
             <ListView.ItemTemplate>

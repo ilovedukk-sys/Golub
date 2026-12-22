@@ -246,16 +246,13 @@ namespace Golub.Client
             if (message is MessageEmpty || chat.IsEmpty)
                 return;
             var id = message.Id();
-            var isNew = _history.Add(chat, message);
+            _history.Add(chat, message);
             Remember(chat, message);
 
             var sent = message.IsOutgoing() ? _outgoing.FindSent(chat, id) : null;
             if (sent != null)
                 RemoveOutgoing(sent, message); // раньше остальных: тогда на экране меняется отметка, а не появляется вторая копия
-            if (isNew)
-                _events.RaiseAdded(chat, message);
-            else
-                _events.RaiseChanged(chat, message);
+            _events.RaiseAdded(chat, message);
 
             var dialog = _dialogs.Find(chat);
             if (dialog == null)

@@ -62,21 +62,18 @@ namespace Golub.Client
         }
 
         /// <summary>Добавляет сообщение, о котором сообщил сервер. Вызывать в порядке обновлений.</summary>
-        /// <returns>false, если такое сообщение уже есть.</returns>
-        public bool Add(PeerId chat, MessageBase message)
+        public void Add(PeerId chat, MessageBase message)
         {
             var tail = TailOf(chat);
             var id = message.Id();
             var index = tail.Ids.BinarySearch(id);
-            var isNew = index < 0;
             // Старше хвоста: такое сообщение загрузится вместе с остальной историей.
-            if (isNew && ~index == 0 && tail.Ids.Count > 0 && !tail.HasStart)
-                return true;
-            if (isNew)
+            if (~index == 0 && tail.Ids.Count > 0 && !tail.HasStart)
+                return;
+            if (index < 0)
                 tail.Ids.Insert(~index, id);
             Store(chat, message);
             Trim(chat, tail);
-            return isNew;
         }
 
         /// <summary>Заменяет сообщение, если оно есть в кэше: его изменили.</summary>
