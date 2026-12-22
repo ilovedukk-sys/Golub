@@ -42,5 +42,25 @@ namespace Golub.Client
             var service = message as MessageService;
             return service != null && service.Mentioned && service.MediaUnread;
         }
+
+        /// <summary>Содержимое просмотрено: упоминание увидели, голосовое прослушали. Обратно это не отменяется.</summary>
+        internal static bool IsContentRead(this MessageBase message)
+        {
+            var ordinary = message as Message;
+            if (ordinary != null)
+                return !ordinary.MediaUnread;
+            var service = message as MessageService;
+            return service != null && !service.MediaUnread;
+        }
+
+        internal static void SetContentRead(this MessageBase message)
+        {
+            var ordinary = message as Message;
+            if (ordinary != null)
+                ordinary.MediaUnread = false;
+            var service = message as MessageService;
+            if (service != null)
+                service.MediaUnread = false;
+        }
     }
 }

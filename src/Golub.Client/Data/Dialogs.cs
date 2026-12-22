@@ -70,8 +70,9 @@ namespace Golub.Client
         /// </summary>
         public List<PeerId> WithUnseen(int messageId)
         {
-            return _entries.Where(pair => !pair.Key.IsChannel && pair.Value.Dialog.UnreadCount > 0
-                    && messageId > pair.Value.Dialog.ReadInboxMaxId && messageId < pair.Value.Dialog.TopMessage)
+            // Упоминания считаются отдельно: чат может быть прочитан дальше, а упоминание — ещё нет.
+            return _entries.Where(pair => !pair.Key.IsChannel && messageId < pair.Value.Dialog.TopMessage
+                    && (pair.Value.Dialog.UnreadCount > 0 && messageId > pair.Value.Dialog.ReadInboxMaxId || pair.Value.Dialog.UnreadMentionsCount > 0))
                 .Select(pair => pair.Key).ToList();
         }
 

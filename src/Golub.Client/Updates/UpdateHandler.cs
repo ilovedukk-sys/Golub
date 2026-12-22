@@ -323,9 +323,13 @@ namespace Golub.Client
                     DeleteMessages(group.Key, group.ToArray());
                     continue;
                 }
-                // Сообщений нет в кэше: чей счётчик изменился, знает только сервер.
-                foreach (var chat in group.SelectMany(id => _dialogs.WithUnseen(id)))
-                    DialogNeeded?.Invoke(chat);
+                foreach (var id in group)
+                {
+                    _history.RemoveUnknown(id);
+                    // Чей счётчик изменился, знает только сервер.
+                    foreach (var chat in _dialogs.WithUnseen(id))
+                        DialogNeeded?.Invoke(chat);
+                }
             }
             // Отправленное сообщение могли удалить с другого устройства раньше, чем мы о нём узнали.
             foreach (var sent in ids.Select(id => _outgoing.FindSent(id)).Where(m => m != null).ToList())
@@ -343,14 +347,17 @@ namespace Golub.Client
                 var sent = _outgoing.FindSent(chat, id);
                 if (sent != null)
                     RemoveOutgoing(sent, null);
-                if (dialog != null && message.IsUnreadMention())
+                // Сообщение новее top загружено вместе с историей, и в счётчиках его ещё нет.
+                if (dialog == null || message != null && id > dialog.TopMessage)
+                    continue;
+                if (message.IsUnreadMention())
                 {
                     dialog.UnreadMentionsCount = Math.Max(0, dialog.UnreadMentionsCount - 1);
                     isCountUnsure |= !isExact;
                 }
-                if (dialog != null && message == null && dialog.UnreadMentionsCount > 0)
+                if (message == null && dialog.UnreadMentionsCount > 0)
                     isCountUnsure = true;
-                if (dialog == null || id <= dialog.ReadInboxMaxId)
+                if (id <= dialog.ReadInboxMaxId)
                     continue;
                 if (message == null)
                 {
@@ -508,9 +515,10 @@ namespace Golub.Client
         {
             var message = _history.Get(chat, id);
             var dialog = _dialogs.Find(chat);
-            if (dialog != null && dialog.UnreadMentionsCount > 0)
+            var isMention = message.IsUnreadMention();
+            // Упоминание новее top загружено вместе с историей, и в счётчике его ещё нет.
+            if (dialog != null && dialog.UnreadMentionsCount > 0 && !(isMention && id > dialog.TopMessage))
             {
-                var isMention = message.IsUnreadMention();
                 if (isMention)
                 {
                     dialog.UnreadMentionsCount--;
@@ -521,13 +529,11 @@ namespace Golub.Client
                     DialogNeeded?.Invoke(chat);
             }
             if (message == null)
+            {
+                _history.ReadWhileLoading(chat, id);
                 return;
-            var ordinary = message as Message;
-            if (ordinary != null)
-                ordinary.MediaUnread = false;
-            var service = message as MessageService;
-            if (service != null)
-                service.MediaUnread = false;
+            }
+            message.SetContentRead();
             _history.Replace(chat, message);
             OnChanged(chat, message);
         }

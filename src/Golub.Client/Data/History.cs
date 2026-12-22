@@ -105,6 +105,16 @@ namespace Golub.Client
             return message;
         }
 
+        /// <summary>
+        /// Удалено сообщение личного чата или обычной группы, которого в кэше нет. Чат неизвестен, но страница
+        /// с этим сообщением уже может идти с сервера.
+        /// </summary>
+        public void RemoveUnknown(int id)
+        {
+            foreach (var tail in _tails.Where(t => !t.Key.IsChannel && t.Value.Loading > 0))
+                tail.Value.ChangedWhileLoading[id] = null;
+        }
+
         /// <summary>Забывает хвост: после него могли быть сообщения, о которых клиент не узнал.</summary>
         public void Reset(PeerId chat)
         {
@@ -164,6 +174,14 @@ namespace Golub.Client
             TailOf(chat).Loading++;
         }
 
+        /// <summary>Содержимое сообщения просмотрели, но в кэше его нет: оно может быть в ответе, который ещё идёт.</summary>
+        public void ReadWhileLoading(PeerId chat, int id)
+        {
+            Tail tail;
+            if (_tails.TryGetValue(chat, out tail) && tail.Loading > 0)
+                tail.ReadWhileLoading.Add(id);
+        }
+
         /// <summary>Сообщение удалили, пока шёл ответ, в котором оно ещё есть.</summary>
         public bool IsDeletedWhileLoading(PeerId chat, int id)
         {
@@ -175,8 +193,10 @@ namespace Golub.Client
         public void EndLoading(PeerId chat)
         {
             var tail = TailOf(chat);
-            if (--tail.Loading == 0)
-                tail.ChangedWhileLoading.Clear();
+            if (--tail.Loading > 0)
+                return;
+            tail.ChangedWhileLoading.Clear();
+            tail.ReadWhileLoading.Clear();
         }
 
         /// <summary>
@@ -210,6 +230,8 @@ namespace Golub.Client
         // null — сообщение уже удалено.
         private MessageBase Newest(PeerId chat, Tail tail, MessageBase loaded)
         {
+            if (tail.ReadWhileLoading.Contains(loaded.Id()))
+                loaded.SetContentRead();
             MessageBase known;
             if (tail.ChangedWhileLoading.TryGetValue(loaded.Id(), out known))
                 return known;
@@ -250,6 +272,9 @@ namespace Golub.Client
 
         private void Store(PeerId chat, MessageBase message)
         {
+            // Сервер мог собрать ответ раньше, чем узнал, что сообщение просмотрели здесь.
+            if (Get(chat, message.Id()).IsContentRead())
+                message.SetContentRead();
             _database.Put(Key(chat, message.Id()), message);
             if (!chat.IsChannel)
                 _chatOf[message.Id()] = chat;
@@ -274,6 +299,8 @@ namespace Golub.Client
 
             /// <summary>Новое состояние сообщений; null — удалено.</summary>
             public readonly Dictionary<int, MessageBase> ChangedWhileLoading = new Dictionary<int, MessageBase>();
+
+            public readonly HashSet<int> ReadWhileLoading = new HashSet<int>();
 
             /// <summary>Первое сообщение хвоста — первое во всей переписке.</summary>
             public bool HasStart;

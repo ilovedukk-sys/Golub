@@ -186,8 +186,8 @@ public class UpdateTests : TelegramFixture
 
     #region Счётчики, когда сообщения видны раньше обновлений о них
 
-    [Fact]
-    public async Task Deleted_message_known_only_from_history_is_not_subtracted()
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task Deleted_message_known_only_from_history_is_not_subtracted(bool isLast)
     {
         ClientTimings.Idle = TimeSpan.FromMinutes(10);
         var client = await LogInAsync();
@@ -196,12 +196,109 @@ public class UpdateTests : TelegramFixture
         await Synced(client);
         Telegram.LoseUpdate = () => true;
         var deleted = Telegram.Receive(_anna, "раз");
-        Telegram.Receive(_anna, "два");
+        if (!isLast)
+            Telegram.Receive(_anna, "два");
         await client.GetHistoryAsync(_anna, 0, 2, Token);
         Telegram.Delete(_anna, deleted.Id);
         Telegram.LoseUpdate = () => false;
         Server.SendUpdate(new UpdatesTooLong()); // удалённого сообщения в разнице нет, есть только само удаление
         await Synced(client);
+    }
+
+    [Fact]
+    public async Task Mention_known_only_from_history_is_not_subtracted()
+    {
+        ClientTimings.Idle = TimeSpan.FromMinutes(10);
+        Telegram.Receive(_group, "Вас зовут", from: 102, mentioned: true);
+        Telegram.Receive(_group, "и ещё", from: 102);
+        var client = await LogInAsync();
+        Telegram.Delete(_group, 12); // после этого счётчики точные
+        await Synced(client);
+        Telegram.LoseUpdate = () => true;
+        var last = Telegram.Receive(_group, "Вас зовут снова", from: 102, mentioned: true);
+        Telegram.LoseUpdate = () => false;
+        await client.GetHistoryAsync(_group, 0, 2, Token);
+        client.MarkRead(_group, last.Id);
+        Assert.Equal(1, client.GetChat(_group).UnreadMentionsCount);
+        await Until(() => Count(MessagesReadMessageContents.TLId) == 1);
+        Server.SendUpdate(new UpdatesTooLong());
+        await Synced(client);
+        Assert.Equal(1, client.GetChat(_group).UnreadMentionsCount);
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task Late_page_does_not_bring_back_deleted_messages(bool isChannel)
+    {
+        ClientTimings.Idle = TimeSpan.FromMinutes(10);
+        var client = await LogInAsync();
+        var chat = isChannel ? _channel : _anna;
+        Telegram.OnAnswer = answer =>
+        {
+            if (answer is MessagesMessages or MessagesChannelMessages) // страница уже собрана
+            {
+                Telegram.Delete(chat, 2);
+                Telegram.Edit(chat, 3, "изменено");
+            }
+            return answer;
+        };
+        var page = await client.GetHistoryAsync(chat, 0, 100, Token);
+        await Synced(client);
+        Assert.Equal([5, 4, 3, 1], page.Messages.Select(m => m.Id()));
+    }
+
+    [Fact]
+    public async Task Late_page_does_not_make_a_mention_unread_again()
+    {
+        var unseen = Telegram.Receive(_channel, "Вас зовут", from: 102, mentioned: true);
+        var seen = Telegram.Receive(_channel, "Вас зовут снова", from: 102, mentioned: true);
+        var client = await LogInAsync();
+        Telegram.OnAnswer = answer =>
+        {
+            if (answer is MessagesChannelMessages) // страница уже собрана
+            {
+                client.MarkRead(_channel, seen.Id);
+                Telegram.ReadContents(_channel, unseen.Id); // а это — с другого устройства
+            }
+            return answer;
+        };
+        var page = await client.GetHistoryAsync(_channel, 0, 100, Token);
+        Assert.DoesNotContain(page.Messages, m => m.IsUnreadMention());
+        Assert.DoesNotContain(client.GetCachedHistory(_channel, 100).Messages, m => m.IsUnreadMention());
+        await Until(() => client.GetChat(_channel).UnreadMentionsCount == 0);
+        await Synced(client);
+    }
+
+    [Fact]
+    public async Task Mention_seen_here_stays_seen_while_the_server_does_not_know()
+    {
+        var mention = Telegram.Receive(_group, "Вас зовут", from: 102, mentioned: true);
+        var client = await LogInAsync();
+        Telegram.Override = call => call.Method == MessagesReadMessageContents.TLId ? new RpcErrorObject(500, "INTERNAL") : null;
+        client.MarkRead(_group, mention.Id);
+        await client.GetHistoryAsync(_group, 0, 100, Token);
+        Assert.DoesNotContain(client.GetCachedHistory(_group, 100).Messages, m => m.IsUnreadMention());
+        Assert.Equal(0, client.GetChat(_group).UnreadMentionsCount);
+        Telegram.Override = _ => null;
+        await Synced(client);
+    }
+
+    [Fact]
+    public async Task Unseen_mention_can_be_deleted_from_a_read_chat()
+    {
+        ClientTimings.Idle = TimeSpan.FromMinutes(10);
+        foreach (var chat in new[] { _group, _channel })
+        {
+            Telegram.Receive(chat, "Вас зовут", from: 102, mentioned: true);
+            Telegram.ReadInbox(chat, Telegram.Receive(chat, "и ещё", from: 102).Id);
+        }
+        var client = await LogInAsync();
+        foreach (var chat in new[] { _group, _channel })
+        {
+            Assert.Equal((0, 1), (client.GetChat(chat).UnreadCount, client.GetChat(chat).UnreadMentionsCount));
+            Telegram.Delete(chat, Telegram[chat].Messages.Keys.TakeLast(2).First());
+        }
+        await Synced(client);
+        Assert.Equal(0, client.GetChat(_group).UnreadMentionsCount);
     }
 
     [Fact]
