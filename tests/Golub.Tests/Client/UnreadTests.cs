@@ -85,13 +85,16 @@ public sealed class UnreadTests : TelegramFixture
         Server.RefuseConnections = int.MaxValue;
         client = await ReopenAsync(client);
         Assert.Equal(1, client.GetUnread().Count); // без связи помнит прошлое
+        Assert.True(client.IsSyncing); // и по этому видно, что плитку обновлять рано
     }
 
     [Fact]
     public async Task Tells_only_about_the_new()
     {
-        Telegram.Receive(_anna, "старое");
         var client = await LogInAsync();
+        Assert.Equal(0, new Alerts(client.GetUnread(), 0).Since); // чатов ещё нет
+        Telegram.Receive(_anna, "старое");
+        await Synced(client);
         await client.CloseAsync();
         var first = new Alerts(client.GetUnread(), 0);
         Assert.Empty(first.News); // ещё не с чем сравнить

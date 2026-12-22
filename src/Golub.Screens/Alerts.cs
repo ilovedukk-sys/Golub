@@ -35,7 +35,7 @@ namespace Golub.Screens
         public Alerts(Unread unread, int since)
         {
             // Последнее сообщение могли удалить; от этого прежние не становятся новыми.
-            Since = Math.Max(Math.Max(since, unread.LastDate), 1);
+            Since = Math.Max(since, unread.LastDate);
             Count = unread.Count;
             var lines = new List<string>();
             var first = unread.Chats.FirstOrDefault();
@@ -55,7 +55,10 @@ namespace Golub.Screens
             News = news.Select((chat, index) => new Alert(chat, unread.Names, index == 0)).Reverse().ToList();
         }
 
-        /// <summary>Дата, до которой обо всём уже известно. Её нужно запомнить до следующего раза.</summary>
+        /// <summary>
+        /// Дата, до которой обо всём уже известно. Её нужно запомнить до следующего раза. 0 — чаты ещё не загрузились,
+        /// и что в них старое, а что новое, неизвестно.
+        /// </summary>
         public int Since { get; }
 
         /// <summary>Число на плитке; 0 — непрочитанного нет.</summary>

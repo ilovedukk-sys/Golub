@@ -128,8 +128,10 @@ namespace Golub.App
             {
                 if (Client != null)
                 {
+                    // Без связи приложение знает меньше, чем уже показала на плитке фоновая проверка.
+                    var isUpToDate = Client.IsLoggedIn && !Client.IsSyncing;
                     await Client.SuspendAsync();
-                    if (Client.IsLoggedIn)
+                    if (isUpToDate)
                         LiveTile.Show(Client.GetUnread(), false);
                 }
             }
