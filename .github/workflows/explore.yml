@@ -41,18 +41,13 @@ jobs:
             $out = & "$bin\MSBuild.exe" @args14 '/v:d' @extra 2>&1 | ForEach-Object { "$_" }
             Report $name (@($out | Where-Object { $_ -match '(error|warning) [A-Z]*\d|MakePRI|makepri\.exe|makeappx' -and $_ -notmatch 'false condition|csc\.exe' } | ForEach-Object { $_.Trim() } | ForEach-Object { $_.Substring(0, [Math]::Min(420, $_.Length)) } | Select-Object -Unique -First 14) + (Get-ChildItem src\Golub.App -Recurse -Include *.appx, *.pri | ForEach-Object { "$($_.Name) $($_.Length) $([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($_.FullName)[0..7]))" }))
           }
-          New-Item -ItemType Directory -Force "$pf\Microsoft Visual Studio 14.0\VC\bin" | Out-Null
-          Try-Build 'С папкой VC' @("/p:VCInstallDir=$pf\Microsoft Visual Studio 14.0\VC\\")
-          $phone = "$pf\Windows Phone Kits\8.1\bin\x86"
-          foreach ($file in "$phone\MrmEnvironmentExtDl.dll", "$pf\Microsoft SDKs\WindowsPhoneApp\v8.1\Tools\MDILXAPCompile\Framework\crossgen.exe") {
-            if (-not (Test-Path $file)) { continue }
-            $bytes = [IO.File]::ReadAllBytes($file)
-            $names = @([regex]::Matches([Text.Encoding]::ASCII.GetString($bytes), '[A-Za-z0-9_\-.]+\.dll', 'IgnoreCase')) + @([regex]::Matches([Text.Encoding]::Unicode.GetString($bytes), '[A-Za-z0-9_\-.]+\.dll', 'IgnoreCase')) | ForEach-Object { $_.Value.ToLower() } | Sort-Object -Unique
-            Report "DLL $(Split-Path $file -Leaf)" (($names | ForEach-Object { $ok = (Test-Path "$(Split-Path $file)\$_") -or (Test-Path "C:\Windows\SysWOW64\$_"); "$_$(if (-not $ok) { ' НЕТ' })" }) -join ', ')
-          }
-          Report 'Библиотеки Visual C++' ((Get-ChildItem C:\Windows\SysWOW64 -Include msvcr1*.dll, msvcp1*.dll, vcruntime*.dll -Recurse -Depth 0).Name -join ', ')
-          curl.exe -fsSL -o D:\vc2013.exe https://aka.ms/highdpimfc2013x86enu
-          Report 'Visual C++ 2013' "$((Get-Item D:\vc2013.exe).Length) $((Get-AuthenticodeSignature D:\vc2013.exe).Status) $((Get-Item D:\vc2013.exe).VersionInfo.FileDescription)"
-          $p = Start-Process D:\vc2013.exe -ArgumentList '/install', '/quiet', '/norestart' -Wait -PassThru
-          Report 'Установка Visual C++ 2013' $p.ExitCode
-          Try-Build 'С папкой VC и Visual C++ 2013' @("/p:VCInstallDir=$pf\Microsoft Visual Studio 14.0\VC\\")
+          curl.exe -fsSL -o D:\vc2010.exe https://download.microsoft.com/download/1/6/5/165255E7-1014-4D0A-B094-B6A430A6BFFC/vcredist_x86.exe
+          Report 'Visual C++ 2010' "$((Get-Item D:\vc2010.exe).Length) $((Get-AuthenticodeSignature D:\vc2010.exe).Status) $((Get-AuthenticodeSignature D:\vc2010.exe).SignerCertificate.Subject) $((Get-Item D:\vc2010.exe).VersionInfo.FileDescription)"
+          $p = Start-Process D:\vc2010.exe -ArgumentList '/q', '/norestart' -Wait -PassThru
+          Report 'Установка Visual C++ 2010' "$($p.ExitCode) $(Test-Path C:\Windows\SysWOW64\msvcr100.dll)"
+          Try-Build 'С Visual C++ 2010' @()
+          dotnet tool install ilspycmd --tool-path D:\ilspy | Out-Null
+          $dll = "$pf\MSBuild\Microsoft\WindowsXaml\v14.0\8.1\Microsoft.Windows.UI.Xaml.81.Build.Tasks.dll"
+          $code = D:\ilspy\ilspycmd.exe -t Microsoft.Windows.UI.Xaml.Build.Tasks.SaveState $dll 2>&1 | ForEach-Object { "$_" }
+          Report 'SaveState' ($code | Where-Object { $_.Trim() } | Select-Object -First 230)
+          Report 'Служебный файл' (Get-Content src\Golub.App\obj\ARM\Release\XamlSaveStateFile.xml)
