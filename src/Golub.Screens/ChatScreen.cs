@@ -31,6 +31,7 @@ namespace Golub.Screens
         private readonly HashSet<int> _deletedWhileLoading = new HashSet<int>();
         private readonly Dictionary<int, MessageBase> _changedWhileLoading = new Dictionary<int, MessageBase>();
         private Task _loading;
+        private readonly TaskCompletionSource<bool> _reachable = new TaskCompletionSource<bool>();
 
         // Часть истории прошла мимо, и после этого сообщения на экране возможен пропуск. null — пропусков нет.
         private int? _lostAfter;
@@ -207,6 +208,8 @@ namespace Golub.Screens
             int? lostAfter = null;
             try
             {
+                if (!_client.CanReach(Chat))
+                    await _reachable.Task; // чат открыли по уведомлению, а сведения о нём придут с обновлениями
                 do
                 {
                     _deletedWhileLoading.Clear();
@@ -470,6 +473,7 @@ namespace Golub.Screens
         protected override void OnClosed()
         {
             _closing.Cancel();
+            _reachable.TrySetCanceled();
             _client.CloseChat();
             _client.Events.MessageAdded -= OnMessage;
             _client.Events.MessageChanged -= OnChanged;
@@ -574,7 +578,12 @@ namespace Golub.Screens
         private void OnPeerChanged(PeerId peer)
         {
             if (peer == Chat)
-                OnUi(RefreshHeader);
+                OnUi(() =>
+                {
+                    RefreshHeader();
+                    if (_client.CanReach(Chat))
+                        _reachable.TrySetResult(true);
+                });
         }
 
         private void OnTyping(PeerId chat, PeerId who, SendMessageActionBase action)

@@ -167,6 +167,12 @@ namespace Golub.Client
             return Read(account => account.Peers.Title(id));
         }
 
+        /// <summary>К этому собеседнику уже можно обращаться. О новом чате фоновая проверка узнаёт раньше приложения.</summary>
+        public bool CanReach(PeerId id)
+        {
+            return Read(account => account.Peers.InputPeer(id) != null);
+        }
+
         /// <summary>Находит человека, группу или канал по имени пользователя.</summary>
         public Task<PeerId> ResolveUsernameAsync(string username, CancellationToken cancellation = default(CancellationToken))
         {

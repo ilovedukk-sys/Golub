@@ -262,6 +262,35 @@ public class ChatScreenTests : TelegramFixture
     }
 
     [Fact]
+    public async Task Chat_from_a_notification_may_be_unknown_yet()
+    {
+        var client = await LogInAsync();
+        await client.SuspendAsync();
+        Telegram.LoseUpdate = () => true;
+        var stranger = Telegram.AddUser(777, "Незнакомец");
+        Telegram.Receive(stranger, "привет");
+        var channel = Telegram.AddChannel(778, "Новый канал");
+        Telegram.Receive(channel, "новость");
+        Telegram.LoseUpdate = () => false;
+        ChatScreen Start(PeerId chat) => _ui.Run(() =>
+        {
+            var opened = new ChatScreen(client, chat);
+            _ = opened.OpenAsync();
+            return opened;
+        });
+        var closed = Start(channel);
+        _ui.Run(closed.Dispose); // не дождавшись
+        var screen = Start(stranger);
+        Assert.True(screen.IsLoading);
+        client.Resume();
+        await Until(() => _ui.Run(() => !screen.IsLoading));
+        Assert.Equal((null, "Незнакомец", true), (screen.Error, screen.Title, screen.CanWrite));
+        Assert.Equal(["привет"], Shown(screen));
+        Assert.Empty(_ui.Errors);
+        await Synced(client);
+    }
+
+    [Fact]
     public async Task Chat_closes_calmly_after_a_logout()
     {
         Telegram.Receive(_anna, "привет");

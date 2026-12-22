@@ -1,3 +1,5 @@
+using System.Text;
+using System.Xml.Linq;
 using Golub.Client;
 using Golub.Screens;
 using Golub.TL.Api;
@@ -142,6 +144,26 @@ public sealed class UnreadTests : TelegramFixture
         Assert.Equal(["Человек 35", "Человек 36", "Человек 37", "Человек 38", "Человек 39"], alerts.News.Select(n => n.Title));
         Assert.Equal([false, false, false, false, true], alerts.News.Select(n => n.PopsUp));
         Assert.Equal(30, alerts.Count); // дальше тридцати чатов проверка не смотрит
+    }
+
+    [Fact]
+    public async Task Any_text_fits_into_a_notification()
+    {
+        await LogInAsync();
+        var nasty = Telegram.AddUser(500, "<b>&\"Имя'\u0001\uFFFF" + new string('я', 100));
+        Telegram.Receive(nasty, "]]></text>\0\uD83D 😀" + string.Concat(Enumerable.Repeat("😀", 200)));
+        Telegram.Receive(_anna, "a & b");
+        var alerts = new Alerts(await CheckAsync(), 1);
+        var tile = XDocument.Parse(NotificationXml.Tile(alerts));
+        Assert.Equal(["Анна", "a & b"], tile.Descendants("text").Select(t => t.Value).Take(2));
+        Assert.Equal("2", XDocument.Parse(NotificationXml.Badge(alerts)).Root.Attribute("value").Value);
+        Assert.InRange(Encoding.UTF8.GetByteCount(NotificationXml.Tile(alerts)), 1, 5000);
+        var toast = XDocument.Parse(NotificationXml.Toast(alerts.News[0]));
+        Assert.StartsWith("<b>&\"Имя'яяя", toast.Descendants("text").First().Value);
+        Assert.StartsWith("]]></text>\uFFFD 😀😀", toast.Descendants("text").Last().Value);
+        Assert.EndsWith("😀…", toast.Descendants("text").Last().Value);
+        Assert.Equal(nasty, NotificationXml.ChatOf(toast.Root.Attribute("launch").Value));
+        Assert.All(["", null, "chat=", "chat=x", "123"], arguments => Assert.True(NotificationXml.ChatOf(arguments).IsEmpty));
     }
 
     [Fact]
