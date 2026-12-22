@@ -100,7 +100,8 @@
     <ApiKeyFile>$(IntermediateOutputPath)ApiKey.g.cs</ApiKeyFile>
     <TELEGRAM_API_ID Condition=" '$(TELEGRAM_API_ID)' == '' ">0</TELEGRAM_API_ID>
   </PropertyGroup>
-  <Target Name="WriteApiKey" BeforeTargets="CoreCompile">
+  <!-- До первого прохода компилятора: ради разметки код собирается дважды. -->
+  <Target Name="WriteApiKey" BeforeTargets="PrepareForBuild">
     <Warning Condition=" '$(TELEGRAM_API_ID)' == '0' " Text="TELEGRAM_API_ID и TELEGRAM_API_HASH не заданы: приложение соберётся, но войти не сможет" />
     <MakeDir Directories="$(IntermediateOutputPath)" />
     <WriteLinesToFile File="$(ApiKeyFile)" Overwrite="true" Lines="namespace Golub.App { internal static class ApiKey { public const int Id = $(TELEGRAM_API_ID)%3B public const string Hash = &quot;$(TELEGRAM_API_HASH)&quot;%3B } }" />
