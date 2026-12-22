@@ -1,4 +1,5 @@
 using System;
+using Golub.MTProto;
 
 namespace Golub.Screens
 {
@@ -14,6 +15,22 @@ namespace Golub.Screens
         public static string Settings { get { return T("настройки", "settings"); } }
         public static string Next { get { return T("далее", "next"); } }
         public static string PhoneSpeed { get { return T("скорость телефона", "phone speed"); } }
+        public static string Name(SpeedTestKind test)
+        {
+            switch (test)
+            {
+                case SpeedTestKind.Messages:
+                    return T("Сообщения и файлы, 1 МБ (AES-IGE)", "Messages and files, 1 MB (AES-IGE)");
+                case SpeedTestKind.Obfuscation:
+                    return T("Маскировка потока, 1 МБ (AES-CTR)", "Traffic obfuscation, 1 MB (AES-CTR)");
+                case SpeedTestKind.Hash:
+                    return T("Проверка данных, 1 МБ (SHA-256)", "Data checks, 1 MB (SHA-256)");
+                case SpeedTestKind.KeyExchange:
+                    return T("Создание ключа (Диффи — Хеллман)", "Key exchange (Diffie–Hellman)");
+                default:
+                    return T("Облачный пароль (PBKDF2)", "Cloud password (PBKDF2)");
+            }
+        }
         public static string AppMemory { get { return T("Память приложения", "App memory"); } }
 
         public static string WriteHint { get { return T("сообщение", "message"); } }

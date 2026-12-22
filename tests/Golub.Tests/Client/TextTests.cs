@@ -89,6 +89,8 @@ public class EnglishTests : IDisposable
             texts.Add(Texts.Explain(new RpcException(400, error)));
         texts.Add(Texts.Explain(new RpcException(400, "OTHER")));
         texts.AddRange([Texts.Members(1, true), Texts.Members(2, false), Texts.LastSeen(1, DateTime.Now), Texts.Day(1, DateTime.Now), Texts.FileSize(5000), Texts.Title(null), Texts.Title("")]);
+        texts.AddRange(Enum.GetValues<SpeedTestKind>().Select(Texts.Name));
+        texts.AddRange([Texts.LastCheck(0, null, DateTime.Now), Texts.LastCheck(1, null, DateTime.Now), Texts.LastCheck(1, "", DateTime.Now), Texts.LastCheck(1, "error", DateTime.Now)]);
         Assert.True(texts.Count > 60);
         Assert.All(texts, text => Assert.DoesNotMatch("[А-Яа-яЁё]", text ?? ""));
         Assert.Equal("2,000 members", Texts.Members(2000, false));

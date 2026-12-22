@@ -30,9 +30,13 @@ if ($unknown) {
 }
 $(if ($env:GITHUB_ACTIONS) { '::notice title=Тема::' }) + "использовано имён: $(@($used).Count), в теме их $(@($known).Count)"
 
+# Фоновой задаче нужен winmdexp. MSBuild 14 ищет его в SDK, который вместе с этими инструментами не ставится.
+$winmdexp = Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows" -Recurse -Filter winmdexp.exe -ErrorAction SilentlyContinue |
+    Where-Object { $_.Directory.Name -notmatch '64' } | Sort-Object FullName | Select-Object -Last 1
+if (-not $winmdexp) { throw 'Нет winmdexp.exe: поставьте .NET Framework 4.8 Developer Pack' }
 & $msbuild "$root\src\Golub.App\Golub.App.csproj" /nologo /v:m "/flp:LogFile=$root\out\phone\build.log;Verbosity=normal;Encoding=UTF-8" `
     /p:Configuration=$Configuration /p:Platform=ARM /p:VisualStudioVersion=14.0 /p:BuildNumber=$BuildNumber `
-    "/p:AppxPackageDir=$root\out\phone\package\\" /p:GenerateAppxPackageOnBuild=true 2>&1 | Tee-Object "$root\out\phone\console.log"
+    "/p:AppxPackageDir=$root\out\phone\package\\" /p:GenerateAppxPackageOnBuild=true "/p:WinMdExpToolPath=$($winmdexp.DirectoryName)" 2>&1 | Tee-Object "$root\out\phone\console.log"
 if ($LASTEXITCODE -ne 0) { throw 'Приложение не собралось' }
 
 $package = Get-ChildItem "$root\out\phone\package" -Recurse -Include *.appx | Where-Object { $_.Directory.Name -ne 'ARM' -and $_.Name -notmatch 'VCLibs' } | Select-Object -First 1
