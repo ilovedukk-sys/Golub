@@ -135,7 +135,8 @@ namespace Golub.App
 
         private void OnBackPressed(object sender, BackPressedEventArgs e)
         {
-            e.Handled = _screen.GoBack();
+            if (!e.Handled)
+                e.Handled = _screen.GoBack();
         }
 
         private static Visibility VisibleIf(bool condition)

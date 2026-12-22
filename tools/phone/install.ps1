@@ -13,7 +13,9 @@ $disk = (Mount-DiskImage $iso -PassThru | Get-Volume).DriveLetter
 $setup = "${disk}:\vs_community.exe"
 if ((Get-AuthenticodeSignature $setup).SignerCertificate.Subject -notlike 'CN=Microsoft Corporation,*') { throw 'Установщик подписан не Microsoft' }
 $log = Join-Path $Folder 'vs2015.log'
-$process = Start-Process $setup -Wait -PassThru -ArgumentList '/quiet', '/norestart', '/NoRefresh', '/InstallSelectableItems', 'ToolsForWin81_WP80_WP81V1', '/Log', $log
+# Второй пункт — инструменты C++: без их vcmeta.dll падает компилятор разметки (ошибка WMC9999).
+$items = 'ToolsForWin81_WP80_WP81V1;NativeLanguageSupport_VCV1'
+$process = Start-Process $setup -Wait -PassThru -ArgumentList '/quiet', '/norestart', '/NoRefresh', '/InstallSelectableItems', $items, '/Log', $log
 Dismount-DiskImage $iso | Out-Null
 if ($process.ExitCode -notin 0, 3010) { throw "Установка не удалась, код $($process.ExitCode), журнал: $log" }
 Remove-Item $iso

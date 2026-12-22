@@ -7,17 +7,19 @@ $folders = 'MSBuild\14.0', 'MSBuild\12.0', 'MSBuild\Microsoft', 'Reference Assem
     'Microsoft Visual Studio 14.0\VC\bin', 'Windows Phone Kits\8.1', 'Windows Kits\8.1\bin', 'Microsoft SDKs\WindowsPhoneApp', 'Microsoft SDKs\Windows\v8.1', 'Microsoft SDKs\Windows\v8.1A'
 $keys = 'VisualStudio\14.0\Setup', 'MSBuild\14.0', 'MSBuild\ToolsVersions', 'Microsoft SDKs', 'Windows Kits', 'Windows Phone Kits'
 
-# Без любого из этих файлов приложение не соберётся. genxbf.dll нужен компилятору разметки.
+# Без любого из этих файлов приложение не соберётся: vcmeta.dll нужен компилятору разметки, msvcr100.dll — MakePri.
 function Test-Tools($hint) {
     foreach ($needed in 'MSBuild\14.0\Bin\MSBuild.exe', 'MSBuild\Microsoft\WindowsXaml\v14.0\Microsoft.Windows.UI.Xaml.CSharp.targets',
         'Reference Assemblies\Microsoft\Framework\WindowsPhoneApp\v8.1\System.Runtime.dll', 'Windows Phone Kits\8.1\References',
-        'Microsoft Visual Studio 14.0\VC\bin\genxbf.dll') {
+        'Microsoft Visual Studio 14.0\VC\bin\vcmeta.dll', 'Windows Kits\8.1\bin\x86\msvcr100.dll') {
         if (-not (Test-Path "$root\$needed")) { throw "Не хватает $needed. $hint" }
     }
 }
 
 if ($Action -eq 'save') {
-    Test-Tools (Get-ChildItem "$root\Microsoft Visual Studio*" -Recurse -Filter genxbf.dll -ErrorAction SilentlyContinue | ForEach-Object FullName | Out-String)
+    # Библиотеки Visual C++ 2010 ставятся в папку Windows, поэтому нужная копируется к MakePri.
+    Copy-Item "$env:SystemRoot\SysWOW64\msvcr100.dll" "$root\Windows Kits\8.1\bin\x86\"
+    Test-Tools (Get-ChildItem "$root\Microsoft Visual Studio*" -Recurse -Filter vcmeta.dll -ErrorAction SilentlyContinue | ForEach-Object FullName | Out-String)
     $registry = New-Item -ItemType Directory -Force "$root\MSBuild\Microsoft\GolubRegistry"
     $i = 0
     foreach ($key in $keys) {

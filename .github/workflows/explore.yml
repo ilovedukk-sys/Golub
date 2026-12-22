@@ -41,11 +41,20 @@ jobs:
             $out = & "$bin\MSBuild.exe" @args14 '/v:d' @extra 2>&1 | ForEach-Object { "$_" }
             Report $name (@($out | Where-Object { $_ -match '(error|warning) [A-Z]*\d|MakePRI|makepri\.exe|makeappx' -and $_ -notmatch 'false condition|csc\.exe' } | ForEach-Object { $_.Trim() } | ForEach-Object { $_.Substring(0, [Math]::Min(420, $_.Length)) } | Select-Object -Unique -First 14) + (Get-ChildItem src\Golub.App -Recurse -Include *.appx, *.pri | ForEach-Object { "$($_.Name) $($_.Length) $([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($_.FullName)[0..7]))" }))
           }
-          Try-Build 'Обычная' @()
-          $env:DOTNET_ROLL_FORWARD = 'Major'
-          Report 'ilspy' (dotnet tool install ilspycmd --version 8.2.0.7535 --tool-path D:\ilspy 2>&1 | ForEach-Object { "$_" })
-          $dll = "$pf\MSBuild\Microsoft\WindowsXaml\v14.0\8.1\Microsoft.Windows.UI.Xaml.81.Build.Tasks.dll"
-          $code = @(D:\ilspy\ilspycmd.exe -t Microsoft.Windows.UI.Xaml.Build.Tasks.SaveState $dll 2>&1 | ForEach-Object { "$_" } | Where-Object { $_.Trim() } | ForEach-Object { $_ -replace "`t", ' ' })
-          Report 'Строк' $code.Count
-          for ($k = 0; $k -lt [Math]::Min($code.Count, 400); $k += 75) { Report "SaveState $k" ($code[$k..($k + 74)]) }
-          Report 'Служебный файл' (Get-Content src\Golub.App\obj\ARM\Release\XamlSaveStateFile.xml)
+          New-Item -ItemType Directory -Force "$pf\Microsoft Visual Studio 14.0\VC\bin" | Out-Null
+          curl.exe -fsSL -o D:\vc2010.exe https://download.microsoft.com/download/1/6/5/165255E7-1014-4D0A-B094-B6A430A6BFFC/vcredist_x86.exe
+          Start-Process D:\vc2010.exe -ArgumentList '/q', '/norestart' -Wait
+          $meta = Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\2022' -Recurse -Filter vcmeta.dll -ErrorAction SilentlyContinue
+          Report 'vcmeta' ($meta | ForEach-Object FullName)
+          Get-ChildItem (Split-Path ($meta | Where-Object { $_.FullName -match 'HostX86\\x86' } | Select-Object -Last 1).FullName) -Filter *.dll | Copy-Item -Destination "$pf\Microsoft Visual Studio 14.0\VC\bin\"
+          $env:VCInstallDir = "$pf\Microsoft Visual Studio 14.0\VC\"
+          $env:TELEGRAM_API_ID = '12345'; $env:TELEGRAM_API_HASH = '0123456789abcdef0123456789abcdef'
+          $result = try { tools/phone/build.ps1 -BuildNumber 7 2>&1 | ForEach-Object { "$_" } | Select-Object -Last 12 } catch { "$_" }
+          Report 'Полная сборка' $result
+          if (Test-Path out/phone/Golub.appx) {
+            Copy-Item out/phone/Golub.appx D:\golub.zip; Expand-Archive D:\golub.zip D:\golub -Force
+            Report 'Состав пакета' (Get-ChildItem D:\golub -Recurse -File | ForEach-Object { "$($_.FullName.Substring(9)) $($_.Length)" })
+            Report 'Манифест' (Get-Content D:\golub\AppxManifest.xml)
+            Report 'Подпись' (Get-AuthenticodeSignature out/phone/Golub.appx | Format-List Status, StatusMessage, SignerCertificate | Out-String)
+            Report 'Ключ внутри' ([Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes('D:\golub\Golub.App.exe')).Contains('0123456789abcdef0123456789abcdef'))
+          }

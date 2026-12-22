@@ -19,7 +19,6 @@ namespace Golub.App
     /// <summary>Запуск приложения и его жизнь в фоне.</summary>
     public sealed partial class App : Application
     {
-        private Task<TelegramClient> _opening;
         private Guid? _network;
 
         public App()
@@ -43,14 +42,19 @@ namespace Golub.App
 
         protected override async void OnLaunched(LaunchActivatedEventArgs e)
         {
-            if (Window.Current.Content == null)
+            try
             {
-                Window.Current.Content = new Frame { CacheSize = 1, ContentTransitions = new TransitionCollection { new NavigationThemeTransition() } };
-                _opening = _opening ?? OpenAsync();
-                Client = await _opening;
-                ShowStart();
+                if (Window.Current.Content == null)
+                {
+                    Window.Current.Content = new Frame { CacheSize = 1, ContentTransitions = new TransitionCollection { new NavigationThemeTransition() } };
+                    Client = await OpenAsync();
+                    ShowStart();
+                }
             }
-            Window.Current.Activate();
+            finally
+            {
+                Window.Current.Activate(); // и после ошибки: иначе сообщение о ней не появится
+            }
         }
 
         /// <summary>Показывает первый экран: чаты или вход. Вернуться с него некуда.</summary>
