@@ -59,6 +59,8 @@ namespace Golub.App
             _status = new StatusLine(App.Client);
             if (e.NavigationMode == NavigationMode.Back && Folders.Items.Count > 0 && Equals(_parameter, e.Parameter))
             {
+                if (_screen != null)
+                    _screen.IsHidden = false;
                 Current?.Show();
                 return;
             }
@@ -84,9 +86,14 @@ namespace Golub.App
         {
             _status.Dispose();
             if (e.NavigationMode == NavigationMode.Back)
+            {
                 Close();
-            else
-                Current?.Hide(); // пока открыт чат, список не тратит время на обновления
+                return;
+            }
+            // Пока открыт чат, список не тратит время на обновления.
+            Current?.Hide();
+            if (_screen != null)
+                _screen.IsHidden = true;
         }
 
         private void Close()

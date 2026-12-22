@@ -39,6 +39,7 @@ namespace Golub.Screens
         private readonly TelegramClient _client;
         private readonly TimeSpan _delay;
         private int _isCounting;
+        private bool _isHidden;
 
         public FoldersScreen(TelegramClient client) : this(client, TimeSpan.FromSeconds(1))
         {
@@ -58,6 +59,20 @@ namespace Golub.Screens
         /// <summary>Если папок нет, вкладка одна — со всеми чатами.</summary>
         public ObservableCollection<FolderTab> Tabs { get; }
 
+        /// <summary>Поверх открыт чат. Тогда непрочитанное не пересчитывается: в бурных группах это бывало бы каждую секунду.</summary>
+        public bool IsHidden
+        {
+            get { return _isHidden; }
+            set
+            {
+                if (_isHidden == value)
+                    return;
+                _isHidden = value;
+                if (!value)
+                    Refresh();
+            }
+        }
+
         protected override void OnClosed()
         {
             _client.Events.FoldersChanged -= OnFoldersChanged;
@@ -75,7 +90,11 @@ namespace Golub.Screens
                 return;
             await Task.Delay(_delay).ConfigureAwait(false);
             Interlocked.Exchange(ref _isCounting, 0);
-            OnUi(Refresh);
+            OnUi(() =>
+            {
+                if (!_isHidden)
+                    Refresh();
+            });
         }
 
         private void Refresh()

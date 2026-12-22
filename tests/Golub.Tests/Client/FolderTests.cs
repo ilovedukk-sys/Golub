@@ -175,6 +175,16 @@ public sealed class FolderTests : TelegramFixture
         client.MarkRead(_channel, Telegram[_channel].Top.Id());
         await Until(() => Tabs() is ["все 4", "Друзья 1", "Новости"]);
 
+        _ui.Run(() => screen.IsHidden = true);
+        Telegram.Receive(_channel, "новости");
+        await Synced(client);
+        await Task.Delay(100, Token);
+        Assert.Equal(["все 4", "Друзья 1", "Новости"], Tabs());
+        _ui.Run(() => screen.IsHidden = false);
+        Assert.Equal(["все 5", "Друзья 1", "Новости 1"], Tabs());
+        client.MarkRead(_channel, Telegram[_channel].Top.Id());
+        await Until(() => Tabs() is ["все 4", "Друзья 1", "Новости"]);
+
         Telegram.SetFolders(news, new DialogFilterDefault());
         await Until(() => Tabs() is ["Новости", "все 4"]);
         Assert.Same(tab, _ui.Run(() => screen.Tabs[0]));
