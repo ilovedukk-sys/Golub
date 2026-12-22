@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using Golub.Client;
 using Golub.MTProto;
+using Golub.Screens;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
 using Windows.Networking.Connectivity;
@@ -42,11 +43,32 @@ namespace Golub.App
 
         protected override async void OnLaunched(LaunchActivatedEventArgs e)
         {
+            await StartAsync();
+        }
+
+        /// <summary>Пользователь выбрал файл. Пока он выбирал, система могла закрыть приложение, и тогда это новый запуск.</summary>
+        protected override async void OnActivated(IActivatedEventArgs e)
+        {
+            await StartAsync();
+            var answer = e as FileOpenPickerContinuationEventArgs;
+            if (answer == null || Client?.IsLoggedIn != true)
+                return;
+            PeerId chat;
+            bool isPhoto;
+            var file = PhoneFiles.Picked(answer, out chat, out isPhoto);
+            if ((Frame.Content as ChatPage)?.Chat != chat)
+                Frame.Navigate(typeof(ChatPage), new ChatAddress(chat));
+            if (file != null)
+                await ((ChatPage)Frame.Content).SendAsync(file, isPhoto);
+        }
+
+        private static async Task StartAsync()
+        {
             try
             {
                 if (Window.Current.Content == null)
                 {
-                    Window.Current.Content = new Frame { CacheSize = 1, ContentTransitions = new TransitionCollection { new NavigationThemeTransition() } };
+                    Window.Current.Content = new Frame { CacheSize = 3, ContentTransitions = new TransitionCollection { new NavigationThemeTransition() } };
                     Client = await OpenAsync();
                     ShowStart();
                 }
@@ -60,6 +82,8 @@ namespace Golub.App
         /// <summary>Показывает первый экран: чаты или вход. Вернуться с него некуда.</summary>
         internal static void ShowStart()
         {
+            if (!Client.IsLoggedIn)
+                Pictures.Forget();
             Frame.Navigate(Client.IsLoggedIn ? typeof(ChatsPage) : typeof(LoginPage));
             Frame.BackStack.Clear();
         }
@@ -148,7 +172,7 @@ namespace Golub.App
             e.Handled = true;
             try
             {
-                await new MessageDialog(e.Message, "Ошибка в приложении").ShowAsync();
+                await new MessageDialog(e.Message, Texts.AppError).ShowAsync();
             }
             catch (Exception)
             {

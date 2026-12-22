@@ -1,0 +1,33 @@
+<Page
+    x:Class="Golub.App.ContactsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Golub.App"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <TextBlock x:Name="TitleText" FontSize="38" FontWeight="Light" Margin="19,0,19,12" />
+        <StackPanel Grid.Row="1">
+            <ProgressBar x:Name="Progress" IsIndeterminate="True" />
+            <TextBlock x:Name="NoteText" FontSize="18" TextWrapping="Wrap" Foreground="{ThemeResource PhoneMidBrush}" Margin="19,0,19,12" />
+        </StackPanel>
+        <ListView x:Name="List" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnPersonClicked">
+            <ListView.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Orientation="Horizontal" Margin="19,0,19,16">
+                        <local:Avatar Peer="{Binding}" Width="52" Height="52" Margin="0,2,12,0" />
+                        <StackPanel>
+                            <TextBlock Text="{Binding Title}" FontSize="21" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding Subtitle}" FontSize="16" Foreground="{ThemeResource PhoneMidBrush}" />
+                        </StackPanel>
+                    </StackPanel>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+    </Grid>
+</Page>

@@ -130,6 +130,23 @@ namespace Golub.Screens
             private set { Set(ref _target, value); }
         }
 
+        /// <summary>«Ответ: Анна» или «правка сообщения».</summary>
+        public string TargetTitle
+        {
+            get
+            {
+                if (IsEditing)
+                    return Texts.Edit;
+                return Texts.Reply + (Target.IsOutgoing ? Texts.You : Texts.Title(_client.GetTitle(Target.AuthorId)));
+            }
+        }
+
+        /// <summary>Начало сообщения, о котором идёт речь.</summary>
+        public string TargetText
+        {
+            get { return Texts.Describe(_client, Target.Message); }
+        }
+
         public bool IsEditing
         {
             get { return _isEditing; }

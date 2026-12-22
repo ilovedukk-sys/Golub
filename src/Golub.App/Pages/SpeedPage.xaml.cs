@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using Golub.MTProto;
+using Golub.Screens;
 using Windows.Security.ExchangeActiveSyncProvisioning;
 using Windows.System;
 using Windows.UI.Xaml;
@@ -15,6 +16,7 @@ namespace Golub.App
         public SpeedPage()
         {
             InitializeComponent();
+            TitleText.Text = Texts.PhoneSpeed;
         }
 
         protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -26,9 +28,9 @@ namespace Golub.App
                 var action = test.Value;
                 await Task.Run(() => SpeedTest.Measure(action)); // первый запуск включает компиляцию кода и в счёт не идёт
                 var time = await Task.Run(() => SpeedTest.Measure(action));
-                ResultsText.Text += "\n\n" + test.Key + "\n" + time.TotalMilliseconds.ToString("0") + " мс";
+                ResultsText.Text += "\n\n" + test.Key + "\n" + time.TotalMilliseconds.ToString("0") + Texts.Milliseconds;
             }
-            ResultsText.Text += "\n\nПамять приложения\n" + MemoryManager.AppMemoryUsage / 1048576 + " из " + MemoryManager.AppMemoryUsageLimit / 1048576 + " МБ";
+            ResultsText.Text += "\n\n" + Texts.AppMemory + "\n" + MemoryManager.AppMemoryUsage / 1048576 + Texts.Of + MemoryManager.AppMemoryUsageLimit / 1048576 + Texts.Megabytes;
             Progress.Visibility = Visibility.Collapsed;
         }
     }

@@ -1,0 +1,25 @@
+<Page
+    x:Class="Golub.App.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+
+    <ScrollViewer>
+        <StackPanel Margin="19,0,19,24">
+            <TextBlock x:Name="TitleText" FontSize="38" FontWeight="Light" Margin="0,0,0,18" />
+            <TextBlock x:Name="NameText" FontSize="24" TextWrapping="Wrap" />
+            <TextBlock x:Name="PhoneText" FontSize="18" Foreground="{ThemeResource PhoneMidBrush}" Margin="0,2,0,24" />
+
+            <TextBlock x:Name="FilesTitleText" FontSize="20" />
+            <TextBlock x:Name="FilesText" FontSize="17" Foreground="{ThemeResource PhoneMidBrush}" />
+            <Button x:Name="ClearButton" Click="OnClear" Margin="0,0,0,18" />
+
+            <ProgressBar x:Name="Progress" IsIndeterminate="True" />
+            <TextBlock x:Name="ErrorText" FontSize="16" TextWrapping="Wrap" Foreground="#FFE51400" Margin="0,6" />
+
+            <HyperlinkButton x:Name="SpeedButton" Click="OnSpeed" FontSize="20" Margin="0,6" />
+            <HyperlinkButton x:Name="LogOutButton" Click="OnLogOut" FontSize="20" Margin="0,6" />
+            <TextBlock x:Name="AboutText" FontSize="16" TextWrapping="Wrap" Foreground="{ThemeResource PhoneMidBrush}" Margin="0,24,0,0" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

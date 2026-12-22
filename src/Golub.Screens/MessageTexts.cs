@@ -127,7 +127,7 @@ namespace Golub.Screens
         }
 
         internal static string Edited { get { return T("изм. ", "edited "); } }
-        internal static string NewMessages { get { return T("новые сообщения", "new messages"); } }
+        public static string NewMessages { get { return T("новые сообщения", "new messages"); } }
         internal static string Reply { get { return T("ответ: ", "reply to "); } }
         internal static string Edit { get { return T("правка сообщения", "editing"); } }
 

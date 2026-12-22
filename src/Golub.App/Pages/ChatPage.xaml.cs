@@ -1,0 +1,417 @@
+using System;
+using System.Collections.Specialized;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Golub.Client;
+using Golub.Screens;
+using Windows.Storage;
+using Windows.UI.Core;
+using Windows.UI.Popups;
+using Windows.UI.Xaml;
+using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Input;
+using Windows.UI.Xaml.Media;
+using Windows.UI.Xaml.Navigation;
+
+namespace Golub.App
+{
+    /// <summary>Куда открыть переписку.</summary>
+    public sealed class ChatAddress
+    {
+        public ChatAddress(PeerId chat, int messageId = 0)
+        {
+            Chat = chat;
+            MessageId = messageId;
+        }
+
+        public PeerId Chat { get; }
+
+        /// <summary>Сообщение, которое нужно показать; 0 — последние.</summary>
+        public int MessageId { get; }
+    }
+
+    /// <summary>Переписка. Что происходит с сообщениями, решает <see cref="ChatScreen"/>, здесь — показ и прокрутка.</summary>
+    public sealed partial class ChatPage : Page
+    {
+        // За сколько строк до верха загружать следующую часть.
+        private const int LoadAhead = 12;
+
+        private ChatScreen _screen;
+        private StatusLine _status;
+        private ScrollViewer _scroll;
+        private bool _isCheckPlanned;
+        private bool _isPositioned;
+
+        public ChatPage()
+        {
+            InitializeComponent();
+            NavigationCacheMode = NavigationCacheMode.Required; // после просмотра фото прокрутка останется на месте
+            Input.PlaceholderText = Texts.WriteHint;
+            CannotWriteText.Text = Texts.CannotWrite;
+            PhotoButton.Label = Texts.Photo;
+            FileButton.Label = Texts.File;
+            SearchButton.Label = Texts.Search;
+            InfoButton.Label = Texts.Info;
+        }
+
+        /// <summary>Открытый чат; пустой, если страница закрыта.</summary>
+        internal PeerId Chat
+        {
+            get { return _screen?.Chat ?? default(PeerId); }
+        }
+
+        #region Переходы
+
+        protected override async void OnNavigatedTo(NavigationEventArgs e)
+        {
+            _status = new StatusLine(App.Client);
+            Window.Current.VisibilityChanged += OnVisibilityChanged;
+            var address = (ChatAddress)e.Parameter;
+            var isReturning = e.NavigationMode == NavigationMode.Back && _screen?.Chat == address.Chat;
+            if (isReturning)
+                return;
+
+            CloseScreen();
+            _isPositioned = false;
+            _screen = new ChatScreen(App.Client, address.Chat);
+            _screen.PropertyChanged += OnScreenChanged;
+            _screen.Rows.CollectionChanged += OnRowsChanged;
+            List.ItemsSource = _screen.Rows;
+            Input.Text = _screen.Draft;
+            Refresh();
+            var screen = _screen;
+            await screen.OpenAsync();
+            if (screen != _screen)
+                return; // пока грузилось, открыли другой чат
+            if (address.MessageId != 0)
+                await ShowAsync(address.MessageId);
+            else
+                ShowStart();
+            _isPositioned = true;
+            PlanCheck();
+        }
+
+        protected override void OnNavigatedFrom(NavigationEventArgs e)
+        {
+            Window.Current.VisibilityChanged -= OnVisibilityChanged;
+            _status.Dispose();
+            _screen.SaveDraft(Input.Text);
+            if (e.NavigationMode != NavigationMode.Back)
+                return;
+            CloseScreen();
+            NavigationCacheMode = NavigationCacheMode.Disabled;
+        }
+
+        private void CloseScreen()
+        {
+            if (_screen == null)
+                return;
+            List.ItemsSource = null;
+            _screen.Dispose();
+            _screen = null;
+        }
+
+        // Приложение сворачивают: система может закрыть его совсем, и недописанное пропало бы.
+        private void OnVisibilityChanged(object sender, VisibilityChangedEventArgs e)
+        {
+            if (!e.Visible)
+                _screen.SaveDraft(Input.Text);
+            else
+                PlanCheck();
+        }
+
+        #endregion
+
+        #region Прокрутка
+
+        private void OnListLoaded(object sender, RoutedEventArgs e)
+        {
+            if (_scroll != null)
+                return;
+            _scroll = FindScroll(List);
+            _scroll.ViewChanged += (s, args) => PlanCheck();
+        }
+
+        private static ScrollViewer FindScroll(DependencyObject parent)
+        {
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                var found = child as ScrollViewer ?? FindScroll(child);
+                if (found != null)
+                    return found;
+            }
+            return null;
+        }
+
+        private void OnRowsChanged(object sender, NotifyCollectionChangedEventArgs e)
+        {
+            PlanCheck();
+        }
+
+        private void OnRowShown(ListViewBase sender, ContainerContentChangingEventArgs e)
+        {
+            PlanCheck();
+        }
+
+        // Какие строки видны, известно только после того, как список их расставит.
+        private async void PlanCheck()
+        {
+            if (_isCheckPlanned)
+                return;
+            _isCheckPlanned = true;
+            await Dispatcher.RunAsync(CoreDispatcherPriority.Low, () =>
+            {
+                _isCheckPlanned = false;
+                CheckVisible();
+            });
+        }
+
+        private void CheckVisible()
+        {
+            var panel = List.ItemsPanelRoot as ItemsStackPanel;
+            if (panel == null || _screen == null || !_isPositioned || !Window.Current.Visible)
+                return;
+            var last = panel.LastVisibleIndex;
+            if (last >= 0 && last < _screen.Rows.Count)
+                _screen.Seen(_screen.Rows[last]);
+            if (panel.FirstVisibleIndex >= 0 && panel.FirstVisibleIndex < LoadAhead && _screen.HasMore && !_screen.IsLoading)
+                LoadOlder();
+        }
+
+        private async void LoadOlder()
+        {
+            await _screen.LoadOlderAsync();
+        }
+
+        private void ShowStart()
+        {
+            if (_screen.FirstUnread != null)
+                List.ScrollIntoView(_screen.FirstUnread, ScrollIntoViewAlignment.Leading);
+            else if (_screen.Rows.Count > 0)
+                List.ScrollIntoView(_screen.Rows.Last());
+        }
+
+        private async Task ShowAsync(int messageId)
+        {
+            var row = await _screen.FindAsync(messageId);
+            if (row != null)
+                List.ScrollIntoView(row, ScrollIntoViewAlignment.Leading);
+            else
+                await new MessageDialog(Texts.MessageNotFound).ShowAsync();
+        }
+
+        #endregion
+
+        #region Показ
+
+        private void OnScreenChanged(object sender, PropertyChangedEventArgs e)
+        {
+            Refresh();
+        }
+
+        private void Refresh()
+        {
+            TitleText.Text = _screen.Title ?? "";
+            StatusText.Text = _screen.Status ?? "";
+            ErrorText.Text = _screen.Error ?? "";
+            ErrorText.Visibility = VisibleIf(_screen.Error != null);
+            Progress.Visibility = VisibleIf(_screen.IsLoading);
+            Input.Visibility = VisibleIf(_screen.CanWrite);
+            CannotWriteText.Visibility = VisibleIf(!_screen.CanWrite);
+            PhotoButton.IsEnabled = FileButton.IsEnabled = _screen.CanWrite && !_screen.IsEditing;
+            SendButton.Label = _screen.IsEditing ? Texts.Save : Texts.Send;
+            SendButton.Icon = new SymbolIcon(_screen.IsEditing ? Symbol.Accept : Symbol.Send);
+            SendButton.IsEnabled = _screen.CanWrite && Input.Text.Trim() != "";
+            TargetBlock.Visibility = VisibleIf(_screen.Target != null);
+            if (_screen.Target == null)
+                return;
+            TargetTitleText.Text = _screen.TargetTitle;
+            TargetBodyText.Text = _screen.TargetText;
+        }
+
+        private static Visibility VisibleIf(bool condition)
+        {
+            return condition ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        #endregion
+
+        #region Отправка
+
+        private void OnTextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (_screen == null)
+                return;
+            _screen.Typed(Input.Text);
+            SendButton.IsEnabled = _screen.CanWrite && Input.Text.Trim() != "";
+        }
+
+        private async void OnSend(object sender, RoutedEventArgs e)
+        {
+            var text = Input.Text;
+            // Поле очищается сразу: пока правка идёт на сервер, вторая копия по повторному нажатию не нужна.
+            Input.Text = "";
+            if (!await _screen.SubmitAsync(text) && Input.Text == "")
+                Input.Text = text;
+        }
+
+        private void OnSendPhoto(object sender, RoutedEventArgs e)
+        {
+            PhoneFiles.Pick(_screen.Chat, true);
+        }
+
+        private void OnSendFile(object sender, RoutedEventArgs e)
+        {
+            PhoneFiles.Pick(_screen.Chat, false);
+        }
+
+        /// <summary>Пользователь выбрал файл. То, что написано в поле ввода, станет подписью.</summary>
+        internal async Task SendAsync(StorageFile file, bool isPhoto)
+        {
+            var caption = Input.Text;
+            Input.Text = "";
+            if (!await SendAsync(file, isPhoto, caption))
+                Input.Text = caption;
+        }
+
+        private async Task<bool> SendAsync(StorageFile file, bool isPhoto, string caption)
+        {
+            if (isPhoto)
+            {
+                var photo = await PhoneFiles.ShrinkAsync(file);
+                if (photo != null)
+                    using (photo)
+                        return await _screen.SendFileAsync(photo, "photo.jpg", "image/jpeg", true, caption);
+            }
+            // Картинку, которую телефон не понял, отправляем как есть.
+            using (var content = await file.OpenStreamForReadAsync())
+                return await _screen.SendFileAsync(content, file.Name, FileNames.MimeTypeOf(file.Name), false, caption);
+        }
+
+        private void OnTargetClosed(object sender, RoutedEventArgs e)
+        {
+            if (_screen.IsEditing)
+                Input.Text = "";
+            _screen.StopTargeting();
+        }
+
+        #endregion
+
+        #region Действия с сообщением
+
+        private void OnMenu(MessageView view, MessageRow row)
+        {
+            var menu = new MenuFlyout();
+            if (row.State == MessageState.Failed)
+                Add(menu, Texts.ResendAction, () => _screen.Resend(row));
+            if (_screen.CanReply(row))
+                Add(menu, Texts.ReplyAction, () => _screen.Reply(row));
+            if (row.PlainText != "")
+                Add(menu, Texts.CopyAction, () => ShowTextAsync(row));
+            if (_screen.CanForward(row))
+                Add(menu, Texts.ForwardAction, () => Frame.Navigate(typeof(ChatsPage), new ForwardRequest(_screen, row)));
+            if (_screen.CanEdit(row))
+                Add(menu, Texts.EditAction, () =>
+                {
+                    _screen.Edit(row);
+                    Input.Text = row.PlainText;
+                    Input.SelectionStart = Input.Text.Length;
+                    Input.Focus(FocusState.Programmatic);
+                });
+            if (_screen.CanDeleteForEveryone(row))
+            {
+                Add(menu, Texts.DeleteForMe, () => _screen.DeleteAsync(row, false));
+                Add(menu, Texts.DeleteForAll, () => _screen.DeleteAsync(row, true));
+            }
+            else if (_screen.CanDelete(row))
+            {
+                Add(menu, Texts.DeleteAction, () => _screen.DeleteAsync(row, true));
+            }
+            menu.ShowAt(view);
+        }
+
+        private static void Add(MenuFlyout menu, string text, Action action)
+        {
+            var item = new MenuFlyoutItem { Text = text };
+            item.Click += (sender, e) => action();
+            menu.Items.Add(item);
+        }
+
+        private static void Add(MenuFlyout menu, string text, Func<Task> action)
+        {
+            var item = new MenuFlyoutItem { Text = text };
+            item.Click += async (sender, e) => await action();
+            menu.Items.Add(item);
+        }
+
+        // Скопировать текст приложение не может: буфер обмена в Windows Phone 8.1 доступен только полю ввода.
+        private static async Task ShowTextAsync(MessageRow row)
+        {
+            var box = new TextBox { Text = row.PlainText, IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
+            await new ContentDialog { Content = new ScrollViewer { Content = box }, PrimaryButtonText = Texts.Close, FullSizeDesired = true }.ShowAsync();
+        }
+
+        private async void OnFile(MessageView view, MessageRow row)
+        {
+            if (row.File == null || row.Progress > 0)
+                return;
+            if (row.FileName == null)
+            {
+                Frame.Navigate(typeof(PhotoPage), row.File);
+                return;
+            }
+            var stream = await _screen.OpenFileAsync(row);
+            if (stream != null)
+                using (stream)
+                    await PhoneFiles.LaunchAsync(stream, FileNames.Safe(row.File, row.Id));
+        }
+
+        private async void OnReplyShown(MessageView view, MessageRow row)
+        {
+            await ShowAsync(row.ReplyToId);
+        }
+
+        private async void OnLink(TextPart link)
+        {
+            if (link.Link != null)
+            {
+                if (link.IsMasked && !await ConfirmAsync(link.Link.AbsoluteUri))
+                    return;
+                await Windows.System.Launcher.LaunchUriAsync(link.Link);
+                return;
+            }
+            var chat = await _screen.FindMentionedAsync(link);
+            if (!chat.IsEmpty)
+                Frame.Navigate(typeof(ProfilePage), chat);
+        }
+
+        private static async Task<bool> ConfirmAsync(string address)
+        {
+            var open = new UICommand(Texts.Open);
+            var question = new MessageDialog(address, Texts.OpenLinkTitle);
+            question.Commands.Add(open);
+            question.Commands.Add(new UICommand(Texts.Cancel));
+            return await question.ShowAsync() == open;
+        }
+
+        private void OnHeaderTapped(object sender, TappedRoutedEventArgs e)
+        {
+            Frame.Navigate(typeof(ProfilePage), _screen.Chat);
+        }
+
+        private void OnInfo(object sender, RoutedEventArgs e)
+        {
+            Frame.Navigate(typeof(ProfilePage), _screen.Chat);
+        }
+
+        private void OnSearch(object sender, RoutedEventArgs e)
+        {
+            Frame.Navigate(typeof(SearchPage), _screen.Chat);
+        }
+
+        #endregion
+    }
+}
