@@ -27,6 +27,7 @@ namespace Golub.MTProto
         private readonly Dictionary<int, MtpSession> _sessions = new Dictionary<int, MtpSession>();
         private readonly Dictionary<int, FileSession> _fileSessions = new Dictionary<int, FileSession>();
         private int _mainDc;
+        private bool _isPaused;
         private bool _isDisposed;
 
         public MtpClient(ClientOptions options)
@@ -144,6 +145,35 @@ namespace Golub.MTProto
             }
         }
 
+        /// <summary>
+        /// Закрывает соединения до вызова <see cref="Reconnect"/>. Нужно, когда приложение уходит в фон: система всё равно
+        /// их оборвёт. Запросы никуда не денутся и выполнятся потом.
+        /// </summary>
+        public void Pause()
+        {
+            foreach (var session in SessionsWhen(true))
+                session.Pause();
+        }
+
+        /// <summary>
+        /// Соединяется заново сразу, не дожидаясь паузы между попытками. Нужно, когда приложение вернулось из фона
+        /// или телефон сменил сеть.
+        /// </summary>
+        public void Reconnect()
+        {
+            foreach (var session in SessionsWhen(false))
+                session.Reconnect();
+        }
+
+        private List<MtpSession> SessionsWhen(bool isPaused)
+        {
+            lock (_lock)
+            {
+                _isPaused = isPaused;
+                return _sessions.Values.Concat(_fileSessions.Values.Select(f => f.Session)).ToList();
+            }
+        }
+
         public void Dispose()
         {
             List<MtpSession> sessions;
@@ -258,6 +288,8 @@ namespace Golub.MTProto
             session.StateChanged += _options.Store.Save;
             session.KeyLost += () => OnKeyLost(dc);
             session.Disconnected += error => Disconnected?.Invoke(error);
+            if (_isPaused)
+                session.Pause();
             return session;
         }
 

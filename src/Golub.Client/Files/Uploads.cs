@@ -85,9 +85,9 @@ namespace Golub.Client
                 try
                 {
                     using (_store.Use(message.FileName))
-                    using (var stream = await _store.OpenAsync(message.FileName).ConfigureAwait(false))
+                    using (var stream = await _store.OpenReadAsync(message.FileName).ConfigureAwait(false))
                     {
-                        if (stream.Length != message.File.Size)
+                        if (stream?.Length != message.File.Size)
                             throw new IOException("Копия файла пропала");
                         await UploadAsync(message, stream, cancellation).ConfigureAwait(false);
                     }

@@ -120,6 +120,31 @@ public class UpdateTests : TelegramFixture
         Assert.Empty(Errors);
     }
 
+    [Fact]
+    public async Task Return_from_the_background_brings_everything_missed()
+    {
+        ClientTimings.Idle = TimeSpan.FromMinutes(10);
+        Timings.MinReconnectDelay = Timings.MaxReconnectDelay = TimeSpan.FromMinutes(1);
+        var client = await LogInAsync();
+        await client.SuspendAsync();
+        Telegram.LoseUpdate = () => true; // долгое отсутствие: сервер обновления не хранил
+        foreach (var chat in All)
+            Telegram.Receive(chat, "пока вас не было");
+        Telegram.LoseUpdate = () => false;
+        var mine = client.SendMessage(_anna, "написано без связи");
+        await Task.Delay(100, Token);
+        Assert.False(client.IsConnected);
+        Assert.Contains(mine, client.GetOutgoing(_anna));
+
+        client.Resume();
+        await Until(() => client.GetOutgoing(_anna).Count == 0);
+        await Synced(client);
+        client.Resume(); // лишний вызов не мешает
+        await Synced(client);
+        await client.CloseAsync();
+        client.Resume();
+    }
+
     // Ответ сервера о пропущенном уже готов, и тут теряется ещё одно сообщение.
     [Theory, InlineData(false), InlineData(true)]
     public async Task Loss_during_a_request_is_noticed(bool isChannel)

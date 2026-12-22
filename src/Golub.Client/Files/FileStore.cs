@@ -52,6 +52,12 @@ namespace Golub.Client
             return WithDiskAsync(() => _storage.OpenAsync(name));
         }
 
+        /// <returns>null, если файла нет.</returns>
+        public Task<Stream> OpenReadAsync(string name)
+        {
+            return WithDiskAsync(() => _storage.OpenReadAsync(name));
+        }
+
         public Task MoveAsync(string name, string newName)
         {
             return WithDiskAsync(async () =>

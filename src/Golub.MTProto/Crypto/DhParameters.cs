@@ -18,6 +18,12 @@ namespace Golub.MTProto
             "6f4fadf034b10403119cd8e3b92fcc5b";
 
         private static readonly BigInteger Known = Bytes.ToBigInteger(Hex.Parse(KnownPrime));
+        /// <summary>Обычное число dh_prime.</summary>
+        public static BigInteger KnownPrimeValue
+        {
+            get { return Known; }
+        }
+
         private static readonly BigInteger Margin = BigInteger.One << 2048 - 64;
 
         public static void CheckGroup(BigInteger p, int g, ICrypto crypto)

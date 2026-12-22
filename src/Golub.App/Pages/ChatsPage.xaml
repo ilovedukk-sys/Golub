@@ -1,0 +1,50 @@
+<Page
+    x:Class="Golub.App.ChatsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+
+    <Page.BottomAppBar>
+        <CommandBar ClosedDisplayMode="Minimal">
+            <CommandBar.SecondaryCommands>
+                <AppBarButton Label="скорость телефона" Click="OnSpeed" />
+                <AppBarButton Label="выйти из аккаунта" Click="OnLogOut" />
+            </CommandBar.SecondaryCommands>
+        </CommandBar>
+    </Page.BottomAppBar>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Text="чаты" Style="{ThemeResource HeaderTextBlockStyle}" Margin="19,0,19,12" />
+        <TextBlock x:Name="ErrorText" Grid.Row="1" Style="{ThemeResource BodyTextBlockStyle}" Foreground="#FFE51400" Margin="19,0,19,12" />
+
+        <ListView x:Name="List" Grid.Row="2" SelectionMode="None" ContainerContentChanging="OnRowShown">
+            <ListView.ItemTemplate>
+                <DataTemplate>
+                    <Grid Margin="19,0,19,18">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="{Binding Title}" FontSize="22" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Time}" Grid.Column="1" FontSize="16" Margin="12,5,0,0"
+                                   Foreground="{ThemeResource PhoneMidBrush}" />
+                        <TextBlock Text="{Binding Preview}" Grid.Row="1" FontSize="17" TextTrimming="CharacterEllipsis" MaxLines="1"
+                                   Foreground="{ThemeResource PhoneMidBrush}" />
+                        <TextBlock Text="{Binding Unread}" Grid.Row="1" Grid.Column="1" FontSize="17" HorizontalAlignment="Right" Margin="12,0,0,0"
+                                   Foreground="{ThemeResource PhoneAccentBrush}" />
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+    </Grid>
+</Page>

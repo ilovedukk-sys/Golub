@@ -1,0 +1,35 @@
+<Page
+    x:Class="Golub.App.LoginPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Margin="19,12,19,0">
+            <TextBlock Text="ГОЛУБЬ" Style="{ThemeResource TitleTextBlockStyle}" />
+            <TextBlock x:Name="TitleText" Style="{ThemeResource SubheaderTextBlockStyle}" Margin="0,8,0,12" />
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="1">
+            <StackPanel Margin="19,0,19,24">
+                <TextBlock x:Name="ExplanationText" Style="{ThemeResource BodyTextBlockStyle}" Margin="0,0,0,12" />
+                <TextBox x:Name="AnswerBox" TextChanged="OnAnswerChanged" KeyDown="OnKeyDown" />
+                <PasswordBox x:Name="SecretBox" KeyDown="OnKeyDown" />
+                <!-- Вокруг кода нужно белое поле, даже на тёмной теме: иначе камера его не распознает. -->
+                <Border x:Name="QrBorder" Background="White" Padding="24" HorizontalAlignment="Left" Margin="0,0,0,12">
+                    <Image x:Name="QrImage" Width="240" Height="240" Stretch="None" />
+                </Border>
+                <TextBlock x:Name="ErrorText" Style="{ThemeResource BodyTextBlockStyle}" Foreground="#FFE51400" Margin="0,6,0,0" />
+                <ProgressBar x:Name="Progress" IsIndeterminate="True" Margin="0,12,0,0" />
+                <Button x:Name="NextButton" Content="далее" Click="OnNext" Margin="0,6,0,0" />
+                <HyperlinkButton x:Name="AlternativeButton" Click="OnAlternative" FontSize="18" Margin="0,12,0,0" />
+                <HyperlinkButton Content="проверить скорость телефона" Click="OnSpeed" FontSize="18" Margin="0,24,0,0" />
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

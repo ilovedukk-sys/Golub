@@ -235,4 +235,12 @@ public class CryptoTests
     static byte[] Random(int count) => RandomNumberGenerator.GetBytes(count);
 
     static byte[] BigEndian(BigInteger value) => value.ToByteArray(isUnsigned: true, isBigEndian: true);
+
+    [Fact]
+    public void Speed_can_be_measured()
+    {
+        var tests = SpeedTest.Tests(new TestCrypto()).ToList();
+        Assert.Equal(5, tests.Select(t => t.Key).Distinct().Count());
+        Assert.All(tests, t => Assert.True(SpeedTest.Measure(t.Value) > TimeSpan.Zero));
+    }
 }

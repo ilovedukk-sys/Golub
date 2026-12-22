@@ -61,10 +61,10 @@ namespace Golub.Client
                 while (true)
                 {
                     await LoadAsync(file, progress, cancellation).ConfigureAwait(false);
-                    var stream = await _store.OpenAsync(file.Key.Name).ConfigureAwait(false);
+                    var stream = await _store.OpenReadAsync(file.Key.Name).ConfigureAwait(false);
                     lock (_sync)
                     {
-                        if (stream.Length == _cache.LoadedOf(file.Key))
+                        if (stream?.Length == _cache.LoadedOf(file.Key))
                         {
                             _cache.Touch(file.Key);
                             return stream;
@@ -72,7 +72,7 @@ namespace Golub.Client
                         // Файл стёрли или испортили без нашего ведома, например при очистке памяти телефона.
                         _cache.Remove(file.Key);
                     }
-                    stream.Dispose();
+                    stream?.Dispose();
                 }
             }
         }

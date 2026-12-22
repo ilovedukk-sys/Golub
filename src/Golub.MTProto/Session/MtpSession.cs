@@ -70,6 +70,11 @@ namespace Golub.MTProto
         private TimeSpan _pingAt;
         private TimeSpan _receivedAt;
         private Exception _fatal;
+        private PacketConnection _connection;
+
+        // Завершается, когда ждать больше незачем: связь появилась или приложение вернулось из фона.
+        private TaskCompletionSource<bool> _hurry = new TaskCompletionSource<bool>();
+        private bool _isPaused;
 
         /// <param name="initPrefix">Начало invokeWithLayer(initConnection(...)): к нему дописывается первый запрос сессии.</param>
         public MtpSession(DcState state, Func<DataCenter> address, RsaKey rsa, byte[] initPrefix,
@@ -125,6 +130,34 @@ namespace Golub.MTProto
                 return await call.Task.ConfigureAwait(false);
         }
 
+        /// <summary>Закрывает соединение до вызова <see cref="Reconnect"/>. Запросы остаются в очереди.</summary>
+        public void Pause()
+        {
+            PacketConnection connection;
+            lock (_lock)
+            {
+                _isPaused = true;
+                connection = _connection;
+            }
+            connection?.Dispose();
+        }
+
+        /// <summary>Соединяется заново сразу, без паузы между попытками.</summary>
+        public void Reconnect()
+        {
+            PacketConnection connection;
+            TaskCompletionSource<bool> hurry;
+            lock (_lock)
+            {
+                _isPaused = false;
+                connection = _connection;
+                hurry = _hurry;
+                _hurry = new TaskCompletionSource<bool>();
+            }
+            connection?.Dispose();
+            Task.Run(() => hurry.TrySetResult(true)); // продолжение не должно выполняться в потоке того, кто вызвал
+        }
+
         public void Dispose()
         {
             Stop(new ObjectDisposedException(nameof(MtpSession)));
@@ -163,6 +196,19 @@ namespace Golub.MTProto
             while (!_stop.IsCancellationRequested)
             {
                 Exception error = null;
+                Task hurry;
+                bool isPaused;
+                lock (_lock)
+                {
+                    hurry = _hurry.Task;
+                    isPaused = _isPaused;
+                }
+                if (isPaused)
+                {
+                    await Task.WhenAny(hurry, Task.Delay(Timeout.Infinite, _stop.Token)).ConfigureAwait(false);
+                    delay = _timings.MinReconnectDelay;
+                    continue;
+                }
                 _isAlive = false;
                 var hadKey = _cipher != null;
                 try
@@ -176,6 +222,8 @@ namespace Golub.MTProto
                 }
                 if (_stop.IsCancellationRequested)
                     return;
+                if (error == null)
+                    continue; // пока устанавливалось соединение, клиента приостановили
 
                 if (_isAlive)
                 {
@@ -194,8 +242,8 @@ namespace Golub.MTProto
                     delay = _timings.MaxReconnectDelay;
 
                 Disconnected?.Invoke(error);
-                await Task.WhenAny(Task.Delay(delay, _stop.Token)).ConfigureAwait(false);
-                delay = Min(delay + delay, _timings.MaxReconnectDelay);
+                await Task.WhenAny(hurry, Task.Delay(delay, _stop.Token)).ConfigureAwait(false);
+                delay = hurry.IsCompleted ? _timings.MinReconnectDelay : Min(delay + delay, _timings.MaxReconnectDelay);
             }
         }
 
@@ -205,6 +253,12 @@ namespace Golub.MTProto
             using (var connection = new PacketConnection(await ConnectAsync(address).ConfigureAwait(false), _crypto))
             using (_stop.Token.Register(connection.Dispose))
             {
+                lock (_lock)
+                {
+                    if (_isPaused)
+                        return;
+                    _connection = connection;
+                }
                 if (_cipher == null)
                     await CreateKeyAsync(connection, address).ConfigureAwait(false);
                 lock (_lock)
