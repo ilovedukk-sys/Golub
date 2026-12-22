@@ -110,4 +110,17 @@
       <FileWrites Include="$(ApiKeyFile)" />
     </ItemGroup>
   </Target>
+  <!-- Телефон не поставит пакет с прежним номером версии, поэтому последнее число — номер сборки. -->
+  <PropertyGroup>
+    <BuildNumber Condition=" '$(BuildNumber)' == '' ">0</BuildNumber>
+    <NumberedManifest>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)Numbered\Package.appxmanifest</NumberedManifest>
+  </PropertyGroup>
+  <Target Name="NumberManifest" BeforeTargets="_ValidatePresenceOfAppxManifestItems">
+    <Copy SourceFiles="Package.appxmanifest" DestinationFiles="$(NumberedManifest)" />
+    <XmlPoke XmlInputPath="$(NumberedManifest)" Query="/*[local-name()='Package']/*[local-name()='Identity']/@Version" Value="0.1.0.$(BuildNumber)" />
+    <ItemGroup>
+      <AppxManifest Remove="@(AppxManifest)" />
+      <AppxManifest Include="$(NumberedManifest)" />
+    </ItemGroup>
+  </Target>
 </Project>

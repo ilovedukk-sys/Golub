@@ -1,4 +1,4 @@
-# Ставит инструменты Windows Phone 8.1 с образа Visual Studio 2015: 7 ГБ загрузки и около 20 минут установки.
+﻿# Ставит инструменты Windows Phone 8.1 с образа Visual Studio 2015: 7 ГБ загрузки и около 20 минут установки.
 # Запуск от имени администратора: powershell -File tools/phone/install.ps1
 # Маленький установщик с сайта Microsoft больше не работает: часть ссылок внутри него мертва.
 param([string]$Folder = $env:TEMP)

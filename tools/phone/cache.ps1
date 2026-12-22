@@ -1,13 +1,23 @@
-# Для сборки на GitHub: складывает поставленные инструменты в один файл и достаёт их из него на другой машине.
+﻿# Для сборки на GitHub: складывает поставленные инструменты в один файл и достаёт их из него на другой машине.
 param([ValidateSet('save', 'restore')][string]$Action, [string]$File)
 
 $ErrorActionPreference = 'Stop'
 $root = ${env:ProgramFiles(x86)}
 $folders = 'MSBuild\14.0', 'MSBuild\12.0', 'MSBuild\Microsoft', 'Reference Assemblies\Microsoft\Framework\WindowsPhoneApp',
-    'Windows Phone Kits\8.1', 'Windows Kits\8.1\bin', 'Microsoft SDKs\WindowsPhoneApp', 'Microsoft SDKs\Windows\v8.1', 'Microsoft SDKs\Windows\v8.1A'
-$keys = 'MSBuild\14.0', 'MSBuild\ToolsVersions', 'Microsoft SDKs', 'Windows Kits', 'Windows Phone Kits'
+    'Microsoft Visual Studio 14.0\VC\bin', 'Windows Phone Kits\8.1', 'Windows Kits\8.1\bin', 'Microsoft SDKs\WindowsPhoneApp', 'Microsoft SDKs\Windows\v8.1', 'Microsoft SDKs\Windows\v8.1A'
+$keys = 'VisualStudio\14.0\Setup', 'MSBuild\14.0', 'MSBuild\ToolsVersions', 'Microsoft SDKs', 'Windows Kits', 'Windows Phone Kits'
+
+# Без любого из этих файлов приложение не соберётся. genxbf.dll нужен компилятору разметки.
+function Test-Tools($hint) {
+    foreach ($needed in 'MSBuild\14.0\Bin\MSBuild.exe', 'MSBuild\Microsoft\WindowsXaml\v14.0\Microsoft.Windows.UI.Xaml.CSharp.targets',
+        'Reference Assemblies\Microsoft\Framework\WindowsPhoneApp\v8.1\System.Runtime.dll', 'Windows Phone Kits\8.1\References',
+        'Microsoft Visual Studio 14.0\VC\bin\genxbf.dll') {
+        if (-not (Test-Path "$root\$needed")) { throw "Не хватает $needed. $hint" }
+    }
+}
 
 if ($Action -eq 'save') {
+    Test-Tools (Get-ChildItem "$root\Microsoft Visual Studio*" -Recurse -Filter genxbf.dll -ErrorAction SilentlyContinue | ForEach-Object FullName | Out-String)
     $registry = New-Item -ItemType Directory -Force "$root\MSBuild\Microsoft\GolubRegistry"
     $i = 0
     foreach ($key in $keys) {
@@ -28,10 +38,7 @@ else {
 
     # Часть файлов на новой машине уже есть, и заменить их система не даёт. Поэтому важен не код tar, а то, что получилось.
     $errors = & "$env:SystemRoot\System32\tar.exe" -xkf $File -C $root 2>&1 | Select-Object -Last 5 | Out-String
-    foreach ($needed in 'MSBuild\14.0\Bin\MSBuild.exe', 'MSBuild\Microsoft\WindowsXaml\v14.0\Microsoft.Windows.UI.Xaml.CSharp.targets',
-        'Reference Assemblies\Microsoft\Framework\WindowsPhoneApp\v8.1\System.Runtime.dll', 'Windows Phone Kits\8.1\References') {
-        if (-not (Test-Path "$root\$needed")) { throw "В архиве не хватает $needed. $errors" }
-    }
+    Test-Tools $errors
     Get-ChildItem $package -Recurse -Filter System.Threading.Tasks.Dataflow.dll | Select-Object -First 1 | Copy-Item -Destination "$root\MSBuild\14.0\Bin\"
     Get-ChildItem "$root\MSBuild\Microsoft\GolubRegistry\*.reg" | ForEach-Object { reg.exe import $_.FullName 2>&1 | Out-Null }
 }

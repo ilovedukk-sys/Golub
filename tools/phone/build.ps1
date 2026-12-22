@@ -1,7 +1,8 @@
-# Собирает приложение для Windows Phone 8.1. Нужны .NET SDK 10 и MSBuild 14 с инструментами Windows Phone 8.1.
+﻿# Собирает приложение для Windows Phone 8.1. Нужны .NET SDK 10 и MSBuild 14 с инструментами Windows Phone 8.1.
 # Запуск: powershell -File tools/phone/build.ps1
 # Готовый файл: out/phone/Golub.appx
-param([string]$Configuration = 'Release')
+# Чтобы поставить новую сборку поверх прежней, увеличьте номер: -BuildNumber 2
+param([string]$Configuration = 'Release', [int]$BuildNumber = 0)
 
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path "$PSScriptRoot\..\.."
@@ -15,10 +16,23 @@ if ($LASTEXITCODE -ne 0) { throw 'Ядро не собралось' }
 # Журнал нужен и в файле: на GitHub из него берётся текст ошибок.
 New-Item -ItemType Directory -Force "$root\out\phone" | Out-Null
 & $msbuild "$root\src\Golub.App\Golub.App.csproj" /nologo /v:m "/flp:LogFile=$root\out\phone\build.log;Verbosity=normal;Encoding=UTF-8" `
-    /p:Configuration=$Configuration /p:Platform=ARM /p:VisualStudioVersion=14.0 `
+    /p:Configuration=$Configuration /p:Platform=ARM /p:VisualStudioVersion=14.0 /p:BuildNumber=$BuildNumber `
     "/p:AppxPackageDir=$root\out\phone\package\\" /p:GenerateAppxPackageOnBuild=true 2>&1 | Tee-Object "$root\out\phone\console.log"
 if ($LASTEXITCODE -ne 0) { throw 'Приложение не собралось' }
 
 $package = Get-ChildItem "$root\out\phone\package" -Recurse -Include *.appx | Where-Object { $_.Directory.Name -ne 'ARM' -and $_.Name -notmatch 'VCLibs' } | Select-Object -First 1
-Copy-Item $package.FullName "$root\out\phone\Golub.appx"
-"Готово: $root\out\phone\Golub.appx, $([Math]::Round($package.Length / 1MB, 1)) МБ"
+$result = "$root\out\phone\Golub.appx"
+Copy-Item $package.FullName $result
+
+# Без подписи телефон пакет не поставит, а самодельного сертификата для установки с компьютера хватает.
+# Он создаётся на одну сборку; имя в нём должно совпадать с Publisher в манифесте.
+$certificate = New-SelfSignedCertificate -Type Custom -Subject 'CN=Golub' -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My `
+    -NotAfter (Get-Date).AddYears(10) -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}'
+try {
+    $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\*\bin" -Recurse -Filter signtool.exe |
+        Where-Object { $_.Directory.Name -in 'x86', 'x64' } | Sort-Object FullName | Select-Object -Last 1
+    & $signtool.FullName sign /q /fd SHA256 /sha1 $certificate.Thumbprint $result
+    if ($LASTEXITCODE -ne 0) { throw 'Пакет не подписан' }
+}
+finally { Remove-Item "Cert:\CurrentUser\My\$($certificate.Thumbprint)" }
+"Готово: $result, $([Math]::Round((Get-Item $result).Length / 1MB, 1)) МБ"

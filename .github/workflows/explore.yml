@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  trace:
+  noxbf:
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
@@ -23,38 +23,42 @@ jobs:
           path: D:/wp81.tar
           key: wp81-none
           restore-keys: wp81-
-      - name: Распаковка
+      - name: Сборка без xbf
+        continue-on-error: true
         shell: pwsh
-        run: tools/phone/cache.ps1 restore D:/wp81.tar
-      - name: След исключения
+        env:
+          DisableXbfGeneration: 'true'
+          TELEGRAM_API_ID: '12345'
+          TELEGRAM_API_HASH: 0123456789abcdef0123456789abcdef
+        run: |
+          function Report($title, $text) { Write-Output ("::notice title=$title::" + (($text | Out-String).Trim() -replace '%','%25' -replace "`r",'' -replace "`n",'%0A')) }
+          $pf = 'C:\Program Files (x86)'
+          try { tools/phone/cache.ps1 restore D:/wp81.tar } catch { Report 'Распаковка' $_ }
+          $dataflow = Get-ChildItem D:\dataflow -Recurse -Filter System.Threading.Tasks.Dataflow.dll | Select-Object -First 1
+          Copy-Item $dataflow.FullName "$pf\MSBuild\14.0\Bin\"
+          Get-ChildItem "$pf\MSBuild\Microsoft\GolubRegistry\*.reg" | ForEach-Object { reg.exe import $_.FullName 2>&1 | Out-Null }
+          Report 'Упоминания' (Select-String -Path "$pf\MSBuild\Microsoft\WindowsXaml\v14.0\8.1\*.targets", "$pf\MSBuild\Microsoft\WindowsXaml\v14.0\*.targets" -Pattern 'VCInstallDir|Xbf' | ForEach-Object { "$($_.Filename):$($_.LineNumber) $($_.Line.Trim())" } | Select-Object -First 25)
+          $result = try { tools/phone/build.ps1 -BuildNumber 7 2>&1 | Select-Object -Last 15 } catch { "$_" }
+          Report 'Сборка' $result
+          Report 'Ошибки' (Get-Content out/phone/build.log | Where-Object { $_ -match '(error|warning) [A-Z]+\d+' } | ForEach-Object { $_.Trim() } | Select-Object -Unique -First 30)
+          if (Test-Path out/phone/Golub.appx) {
+            Copy-Item out/phone/Golub.appx D:\golub.zip; Expand-Archive D:\golub.zip D:\golub -Force
+            Report 'Состав пакета' (Get-ChildItem D:\golub -Recurse -File | ForEach-Object { "$($_.FullName.Substring(9)) $($_.Length)" })
+            Report 'Манифест' (Get-Content D:\golub\AppxManifest.xml)
+          }
+  withvc:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Установка вместе с Visual C++
         continue-on-error: true
         shell: pwsh
         run: |
           function Report($title, $text) { Write-Output ("::notice title=$title::" + (($text | Out-String).Trim() -replace '%','%25' -replace "`r",'' -replace "`n",'%0A')) }
-          $pf = 'C:\Program Files (x86)'
-          $bin = "$pf\MSBuild\14.0\Bin"
-          try { tools/phone/build.ps1 | Out-Null } catch { Report 'Обычная сборка' $_ }
-          $targets = Get-Content "$pf\MSBuild\Microsoft\WindowsXaml\v14.0\8.1\Microsoft.Windows.UI.Xaml.Common.targets"
-          Report 'Вызов компилятора' ($targets[295..375])
-          Report 'Файлы и реестр' (@("$pf\Windows Kits\8.1\bin\x86", "$pf\Windows Kits\8.1", "$pf\Microsoft SDKs\Windows\v8.1", "$pf\Microsoft SDKs\Windows\v8.1\ExtensionSDKs", "$pf\Microsoft SDKs\WindowsPhoneApp\v8.1\ExtensionSDKs", "$pf\Windows Phone Kits\8.1", "$pf\Windows Phone Kits\8.1\bin", "$pf\MSBuild\Microsoft\WindowsXaml\v14.0\8.1") |
-            ForEach-Object { "$_ => " + ((Get-ChildItem $_ -ErrorAction SilentlyContinue).Name -join ', ') })
-          @'
-          using System; using System.IO; using System.Reflection;
-          public class Manager : AppDomainManager {
-            [ThreadStatic] static bool busy;
-            public override void InitializeNewDomain(AppDomainSetup s) {
-              AppDomain.CurrentDomain.FirstChanceException += (o, e) => {
-                if (busy || !(e.Exception is System.Collections.Generic.KeyNotFoundException)) return;
-                busy = true;
-                try { File.AppendAllText(@"D:\trace.txt", e.Exception.Message + "\n" + new System.Diagnostics.StackTrace(false) + "\n=====\n"); } finally { busy = false; }
-              };
-            }
-          }
-          public static class Trace { public static int Main() { return (int)Microsoft.Build.CommandLine.MSBuildApp.Execute(Environment.CommandLine); } }
-          '@ | Set-Content D:\Trace.cs
-          Report 'Компиляция' (& C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe /nologo /platform:x86 "/r:$bin\MSBuild.exe" "/out:$bin\Trace.exe" D:\Trace.cs 2>&1)
-          $config = (Get-Content "$bin\MSBuild.exe.config" -Raw) -replace '<runtime>', '<runtime><appDomainManagerType value="Manager"/><appDomainManagerAssembly value="Trace, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null"/>'
-          Set-Content "$bin\Trace.exe.config" $config
-          $out = & "$bin\Trace.exe" src\Golub.App\Golub.App.csproj /nologo /v:m /nr:false /p:Configuration=Release /p:Platform=ARM /p:VisualStudioVersion=14.0 2>&1
-          Report 'Вывод' ($out | Select-Object -Last 12)
-          Report 'След' (Get-Content D:\trace.txt -ErrorAction SilentlyContinue | Select-Object -First 45)
+          $script = (Get-Content tools/phone/install.ps1 -Raw).Replace("'ToolsForWin81_WP80_WP81V1'", "'ToolsForWin81_WP80_WP81V1;NativeLanguageSupport_VCV1'")
+          Set-Content D:\install.ps1 $script -Encoding utf8BOM
+          $t = Get-Date
+          try { D:\install.ps1 D:/ } catch { Report 'Установка' $_ }
+          Report 'Время' "$([int]((Get-Date) - $t).TotalMinutes) минут"
+          Report 'genxbf' (Get-ChildItem 'C:\Program Files (x86)\Microsoft Visual Studio 1*', 'C:\Program Files (x86)\Windows Kits\8.1' -Recurse -Filter genxbf.dll -ErrorAction SilentlyContinue | ForEach-Object FullName)
