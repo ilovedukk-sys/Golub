@@ -48,6 +48,8 @@ jobs:
           Report 'vcmeta' ($meta | ForEach-Object FullName)
           Get-ChildItem (Split-Path ($meta | Where-Object { $_.FullName -match 'HostX86\\x86' } | Select-Object -Last 1).FullName) -Filter *.dll | Copy-Item -Destination "$pf\Microsoft Visual Studio 14.0\VC\bin\"
           $env:VCInstallDir = "$pf\Microsoft Visual Studio 14.0\VC\"
+          Report 'Условия архива' (Select-String -Path "$pf\MSBuild\Microsoft\VisualStudio\v14.0\AppxPackage\Microsoft.AppXPackage.Targets" -Pattern 'AppxSymbolPackageEnabled|_CreateAppStoreContainer|AppStoreContainer|BuildAppxUpload' | ForEach-Object { "$($_.LineNumber) $($_.Line.Trim())" } | Select-Object -First 30)
+          $env:AppxSymbolPackageEnabled = 'false'
           $env:TELEGRAM_API_ID = '12345'; $env:TELEGRAM_API_HASH = '0123456789abcdef0123456789abcdef'
           $result = try { tools/phone/build.ps1 -BuildNumber 7 2>&1 | ForEach-Object { "$_" } | Select-Object -Last 12 } catch { "$_" }
           Report 'Полная сборка' $result
