@@ -31,6 +31,10 @@ namespace Golub.App
                 ResultsText.Text += "\n\n" + test.Key + "\n" + time.TotalMilliseconds.ToString("0") + Texts.Milliseconds;
             }
             ResultsText.Text += "\n\n" + Texts.AppMemory + "\n" + MemoryManager.AppMemoryUsage / 1048576 + Texts.Of + MemoryManager.AppMemoryUsageLimit / 1048576 + Texts.Megabytes;
+            var check = CheckReport.Read();
+            if (check.Time != 0)
+                ResultsText.Text += "\n\n" + Texts.CheckCost + "\n" + check.Seconds.ToString("0.0") + Texts.Seconds + ", "
+                    + check.MemoryMegabytes + Texts.Of + check.LimitMegabytes + Texts.Megabytes;
             Progress.Visibility = Visibility.Collapsed;
         }
     }

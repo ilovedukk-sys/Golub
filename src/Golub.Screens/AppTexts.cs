@@ -1,3 +1,5 @@
+using System;
+
 namespace Golub.Screens
 {
     // Надписи, которые ставит разметка приложения.
@@ -48,6 +50,33 @@ namespace Golub.Screens
 
         public static string DownloadedFiles { get { return T("скачанные файлы", "downloaded files"); } }
         public static string Clear { get { return T("очистить", "clear"); } }
+        public static string CheckSwitch { get { return T("проверять новое в фоне", "check for new messages"); } }
+        public static string CheckNote
+        {
+            get
+            {
+                return T("Когда приложение закрыто, раз в полчаса: чаще телефон не разрешает. Новое появится на плитке и в центре уведомлений.",
+                    "While the app is closed, every half hour: the phone allows no more. New messages appear on the tile and in the action center.");
+            }
+        }
+        public static string CheckDenied
+        {
+            get { return T("Телефон не разрешил работать в фоне. Проверьте «Экономию заряда».", "The phone does not allow background work. Check Battery Saver."); }
+        }
+        public static string CheckCost { get { return T("Фоновая проверка", "Background check"); } }
+        public static string Seconds { get { return T(" с", " s"); } }
+        public static string NoConnection { get { return T("нет связи", "no connection"); } }
+
+        /// <param name="time">Когда была последняя фоновая проверка, секунды с 1970 года; 0 — ни разу.</param>
+        /// <param name="error">null — всё получилось, пустая строка — система остановила её на полпути.</param>
+        public static string LastCheck(int time, string error, DateTime now)
+        {
+            if (time == 0)
+                return T("Проверок ещё не было.", "No checks yet.");
+            return T("Последняя: ", "Last check: ") + Moment(time, now)
+                + (error == null ? "" : T(", не удалась: ", ", failed: ") + (error == "" ? T("телефон остановил её", "the phone stopped it") : error));
+        }
+
         public static string LogOut { get { return T("выйти из аккаунта", "log out"); } }
         public static string LogOutTitle { get { return T("Выйти из аккаунта?", "Log out?"); } }
         public static string LogOutExplanation

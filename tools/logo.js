@@ -14,6 +14,9 @@ const pictures = [
   ['Square71x71Logo', 170, 170, 0.7],
   ['WideLogo', 744, 360, 0.55],
   ['StoreLogo', 120, 120, 0.8],
+  ['TileIcon', 202, 202, 1], // рядом с ней система рисует число
+  ['TileIconSmall', 110, 110, 1],
+  ['BadgeLogo', 58, 58, 1], // экран блокировки
   ['SplashScreen', 1152, 1920, 0.4],
 ];
 

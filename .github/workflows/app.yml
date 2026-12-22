@@ -7,6 +7,7 @@ on:
     branches: [main, 'stage-*']
     paths:
       - src/Golub.App/**
+      - src/Golub.Background/**
       - src/Golub.Screens/**
       - src/Golub.Client/**
       - src/Golub.MTProto/**
