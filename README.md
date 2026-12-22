@@ -10,6 +10,8 @@
 | `src/Golub.TL` | Чтение и запись данных Telegram. `Runtime` написан вручную, `Generated` создаётся из схемы |
 | `src/Golub.MTProto` | Протокол MTProto 2.0: шифрование, создание ключа, соединение, доставка запросов |
 | `src/Golub.Client` | Вход, список чатов, история, отправка, файлы, обновления, кэш на диске |
+| `src/Golub.Screens` | Содержимое экранов приложения без привязки к телефону |
+| `src/Golub.App` | Приложение для Windows Phone 8.1: разметка и всё, что зависит от телефона |
 | `src/Golub.TLGen` | Генератор: схема → классы C# 6 и таблица пропуска |
 | `src/Golub.Console` | Консольный клиент: проверка ядра на настоящих серверах |
 | `schema` | Схема API из TDLib, служебная схема MTProto, список нужных методов и типов |
@@ -30,6 +32,32 @@ dotnet test --solution Golub.sln
 ```bash
 for i in 100 200 300 400 500; do GOLUB_CHAOS=$i dotnet run --project tests/Golub.Tests -- -method "*Any_mix*" || break; done
 ```
+
+## Приложение для телефона
+
+Его собирает GitHub Actions: «Приложение для телефона» → последний запуск → файл `golub-phone`, внутри `Golub.appx`.
+Секреты `TELEGRAM_API_ID` и `TELEGRAM_API_HASH` нужны те же, что и для консольного клиента.
+
+**Разблокировка.** Windows Phone 8.1 ставит свои приложения только после разблокировки, а сервер Microsoft, который
+её выдавал, закрыт. На Lumia её включает [WPInternals](https://github.com/ReneLergner/WPinternals): это вмешательство
+в систему телефона, поэтому сначала сделайте резервную копию и прочитайте инструкцию к своей модели.
+
+**Установка.** Подключите телефон к компьютеру и поставьте `Golub.appx` программой Windows Phone Application
+Deployment 8.1 из Windows Phone SDK 8.1.
+
+**Сборка у себя.** Нужны Windows, .NET SDK 10 и инструменты Windows Phone 8.1. Инструменты ставит от имени администратора
+первая команда (загрузка 7 ГБ), приложение собирает вторая:
+
+```bash
+powershell -ExecutionPolicy Bypass -File tools/phone/install.ps1
+```
+
+```bash
+powershell -ExecutionPolicy Bypass -File tools/phone/build.ps1
+```
+
+Проект открывается и в Visual Studio 2015: `src/Golub.App/Golub.App.csproj`. Ключи приложения берутся из переменных
+окружения `TELEGRAM_API_ID` и `TELEGRAM_API_HASH` или из файла `secrets.local.props` в корне репозитория.
 
 ## Консольный клиент
 

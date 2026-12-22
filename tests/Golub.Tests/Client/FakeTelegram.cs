@@ -20,7 +20,9 @@ sealed partial class FakeTelegram
     readonly Dictionary<PeerId, FakeChat> _chats = [];
     readonly Box _common = new();
     readonly Dictionary<long, MessageBase> _sentByRandomId = [];
-    readonly List<UpdatesBase> _held = [];
+    readonly List<(UpdatesBase Updates, long Except)> _held = [];
+    long _caller; // сессия, запрос которой выполняется
+    long _except; // сессия, которой сообщать об изменении не нужно
     int _commonMessageId;
     int _seq = 1;
     int _clock;
@@ -282,16 +284,16 @@ sealed partial class FakeTelegram
     public void SendNow(UpdatesBase updates)
     {
         if (HoldUpdates)
-            _held.Add(updates);
+            _held.Add((updates, _except));
         else
-            _server.SendUpdate(updates);
+            _server.SendUpdate(updates, _except);
     }
 
     /// <summary>Отдаёт накопленные обновления в указанном порядке. Номера могут повторяться и пропускаться.</summary>
     public void Release(Func<int, IEnumerable<int>> order) => _server.Locked(() =>
     {
         foreach (var index in order(_held.Count).ToList())
-            _server.SendUpdate(_held[index]);
+            _server.SendUpdate(_held[index].Updates, _held[index].Except);
         _held.Clear();
         HoldUpdates = false;
     });
@@ -384,6 +386,7 @@ sealed partial class FakeTelegram
     TLObject Answer(ServerCall call)
     {
         Methods.Add(call.Method);
+        _caller = call.Session;
         return OnAnswer(Override(call) ?? AnswerFiles(call) ?? AnswerLogin(call) ?? AnswerAccount(call));
     }
 
@@ -456,13 +459,13 @@ sealed partial class FakeTelegram
         }
     }
 
-    // Тому, кто сам сделал изменение, сервер обновления о нём не присылает: всё нужное есть в ответе.
+    // Тому, кто сам сделал изменение, сервер обновления о нём не присылает: всё нужное есть в ответе. Другие сеансы,
+    // в том числе открытый после перезапуска, узнают как обычно.
     void Quietly(Action change)
     {
-        var lose = LoseUpdate;
-        LoseUpdate = () => true;
+        _except = _caller;
         change();
-        LoseUpdate = lose;
+        _except = 0;
     }
 
     static Config Config(int dc) => new()
@@ -555,8 +558,7 @@ sealed partial class FakeTelegram
                 added.ReplyTo = new MessageReplyHeader { ReplyToMsgId = reply.ReplyToMsgId };
             message = added;
             _sentByRandomId.Add(randomId, message);
-            chat.Box.Pts++;
-            chat.Box.Log.Add(new(chat.Box.Pts, Numbered(chat, new UpdateNewMessage { Message = message }, 1)));
+            Quietly(() => Publish(chat, new UpdateNewMessage { Message = message }));
         }
         var update = chat.Box.Log.Select(e => e.Update).First(u => ((u as UpdateNewMessage)?.Message ?? (u as UpdateNewChannelMessage)?.Message)?.Id() == message.Id());
         if (ShortForm && update is UpdateNewMessage { Message: Message { Media: null } } n)

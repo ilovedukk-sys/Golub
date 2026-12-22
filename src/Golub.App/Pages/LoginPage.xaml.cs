@@ -78,6 +78,11 @@ namespace Golub.App
             AnswerBox.Text = _screen.InitialAnswer;
             AnswerBox.SelectionStart = AnswerBox.Text.Length;
             SecretBox.Password = "";
+            // Клавиатура открывается сама, кроме первого экрана: на нём сначала нужно дать себя прочитать.
+            if (_screen.Input == LoginInput.Password)
+                SecretBox.Focus(FocusState.Programmatic);
+            else if (_screen.Input != LoginInput.Phone && _screen.Input != LoginInput.None)
+                AnswerBox.Focus(FocusState.Programmatic);
         }
 
         private static InputScopeNameValue KeyboardFor(LoginInput input)

@@ -525,7 +525,8 @@ namespace Golub.Client
                     OnDialogChanged(chat);
                 }
                 // Сообщения нет в кэше или оно загружено уже прочитанным: было ли оно учтено, неизвестно.
-                if (!isMention || !_dialogs.IsExact(chat))
+                // В канале у этого обновления нет порядкового номера, и сервер мог уже вычесть его в присланном счётчике.
+                if (!isMention || chat.IsChannel || !_dialogs.IsExact(chat))
                     DialogNeeded?.Invoke(chat);
             }
             if (message == null)

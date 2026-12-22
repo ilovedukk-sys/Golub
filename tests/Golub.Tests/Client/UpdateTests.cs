@@ -646,6 +646,7 @@ public class UpdateTests : TelegramFixture
             }
             Telegram.LoseUpdate = () => false;
             Telegram.Release(count => Enumerable.Range(0, count));
+            client.Resume();
             Server.SendUpdate(new UpdatesTooLong());
             await Until(() => All.All(chat => client.GetOutgoing(chat).Count == 0));
             await Synced(client);
@@ -669,7 +670,7 @@ public class UpdateTests : TelegramFixture
         var fake = Telegram[chat];
         var ids = Server.Locked(() => fake.Messages.Keys.ToArray());
         var some = ids.Length == 0 ? 0 : ids[Math.Max(0, ids.Length - 1 - random.Next(8))];
-        switch (random.Next(18))
+        switch (random.Next(19))
         {
             case <= 5:
                 if (random.Next(4) == 0)
@@ -719,6 +720,11 @@ public class UpdateTests : TelegramFixture
                 break;
             case 17:
                 Telegram.ExpireReferences();
+                break;
+            case 18 when client != null: // приложение ушло в фон и, может быть, не вернулось до конца раунда
+                await client.SuspendAsync();
+                if (random.Next(3) > 0)
+                    client.Resume();
                 break;
         }
         await Task.Delay(random.Next(4), Token);
