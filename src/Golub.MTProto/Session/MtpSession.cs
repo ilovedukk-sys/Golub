@@ -240,7 +240,7 @@ namespace Golub.MTProto
                 if (_stop.IsCancellationRequested)
                     return;
                 if (error == null)
-                    continue; // пока устанавливалось соединение, клиента приостановили
+                    continue; // пока устанавливалось соединение, клиента приостановили или велели начать заново
 
                 if (_isAlive)
                 {
@@ -267,7 +267,10 @@ namespace Golub.MTProto
         private async Task ConnectAndServeAsync()
         {
             var address = _address();
-            using (var connection = await ConnectAsync(address).ConfigureAwait(false))
+            var opened = await ConnectAsync(address).ConfigureAwait(false);
+            if (opened == null)
+                return;
+            using (var connection = opened)
             using (_stop.Token.Register(connection.Dispose))
             {
                 lock (_lock)
@@ -306,18 +309,23 @@ namespace Golub.MTProto
             }
         }
 
+        /// <returns>null — попытку прервал сам клиент: его приостановили или велели соединиться заново. Это не ошибка.</returns>
         private async Task<PacketConnection> ConnectAsync(DataCenter address)
         {
             var attempt = new CancellationTokenSource();
             lock (_lock)
             {
                 if (_isPaused || _stop.IsCancellationRequested)
-                    throw new OperationCanceledException();
+                    return null;
                 _attempt = attempt;
             }
             try
             {
                 return await _connect(address, attempt.Token).ConfigureAwait(false);
+            }
+            catch (Exception) when (attempt.IsCancellationRequested)
+            {
+                return null;
             }
             finally
             {

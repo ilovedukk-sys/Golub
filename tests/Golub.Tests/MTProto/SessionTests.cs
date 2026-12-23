@@ -578,9 +578,23 @@ public class SessionTests : ClientFixture
         await Until(() => Server.ConnectionCount > 2 && Server.ConnectionsTo(2) == 0);
         Assert.Empty(Errors);
 
+        // То же, если соединение так и не успело установиться или его начали заново: сменилась сеть или прокси.
+        reachable = new TaskCompletionSource();
+        Server.Reachable = reachable.Task;
+        foreach (var change in new[] { client.Reconnect, client.Reconnect, client.Pause, client.Reconnect })
+        {
+            change();
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+        Assert.Empty(Errors);
+        call = Call(client, 3);
+        reachable.SetResult();
+        await call;
+        Assert.Empty(Errors);
+
         client.Pause();
         client.Dispose();
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => Call(client, 3));
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => Call(client, 4));
     }
 
     [Fact]

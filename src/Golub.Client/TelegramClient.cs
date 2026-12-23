@@ -525,6 +525,10 @@ namespace Golub.Client
             {
                 // Вход уже отменён с другого устройства.
             }
+            catch (OperationCanceledException) when (!cancellation.IsCancellationRequested && !IsLoggedIn)
+            {
+                // Сервер отказал запросу, который ещё шёл, и клиент уже вышел, не дождавшись этого ответа.
+            }
             EndAccount(null, token);
             await FlushAsync().ConfigureAwait(false);
             await _files.CleanAsync().ConfigureAwait(false);
