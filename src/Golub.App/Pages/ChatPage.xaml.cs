@@ -65,6 +65,7 @@ namespace Golub.App
             Input.PlaceholderText = Texts.WriteHint;
             CannotWriteText.Text = Texts.CannotWrite;
             CancelButton.Label = Texts.Cancel;
+            CallButton.Label = Texts.CallAction;
             StickerButton.Label = Texts.StickerLabel;
             _player = new VoicePlayer(VoiceElement);
             _recordTimer.Tick += (sender, e) => ShowRecording();
@@ -334,6 +335,7 @@ namespace Golub.App
             if (_screen == null)
                 return;
             _screen.Typed(Input.Text);
+            CallButton.Visibility = VisibleIf(_screen.CanCall);
             RefreshSend();
         }
 
@@ -653,6 +655,11 @@ namespace Golub.App
         private void OnHeaderTapped(object sender, TappedRoutedEventArgs e)
         {
             Frame.Navigate(typeof(ProfilePage), _screen.Chat);
+        }
+
+        private void OnCall(object sender, RoutedEventArgs e)
+        {
+            Frame.Navigate(typeof(CallPage), new CallAddress(_screen.Chat));
         }
 
         private void OnInfo(object sender, RoutedEventArgs e)

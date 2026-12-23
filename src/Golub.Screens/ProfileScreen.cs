@@ -67,6 +67,11 @@ namespace Golub.Screens
             private set { Set(ref _isMuted, value); }
         }
 
+        public bool CanCall
+        {
+            get { return CanBlock && _client.GetUser(Id.Id)?.Bot == false; }
+        }
+
         /// <summary>Блокировать можно людей и ботов, но не себя.</summary>
         public bool CanBlock
         {

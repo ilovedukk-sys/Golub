@@ -11,6 +11,7 @@
 | `src/Golub.MTProto` | Протокол MTProto 2.0: шифрование, создание ключа, соединение, доставка запросов |
 | `src/Golub.Client` | Вход, список чатов, история, отправка, файлы, обновления, кэш на диске |
 | `src/Golub.Media` | Картинки WebP и голосовые Ogg Opus: Windows Phone 8.1 таких форматов не знает |
+| `src/Golub.Calls` | Звонки: поиск пути между телефонами, шифрование и звук, понятные официальным приложениям |
 | `src/Golub.Screens` | Содержимое экранов приложения без привязки к телефону |
 | `src/Golub.App` | Приложение для Windows Phone 8.1: разметка и всё, что зависит от телефона |
 | `src/Golub.Background` | Фоновая задача приложения: раз в полчаса узнаёт, нет ли нового |
@@ -33,6 +34,14 @@ dotnet test --solution Golub.sln
 
 ```bash
 for i in 100 200 300 400 500; do GOLUB_CHAOS=$i dotnet run --project tests/Golub.Tests -- -method "*Any_mix*" || break; done
+```
+
+Звонки можно проверить и с посторонним собеседником: [ntgcalls](https://github.com/pytgcalls/ntgcalls) звонит через
+настоящий WebRTC. Обе стороны говорят тоном и слушают, дошёл ли чужой:
+
+```bash
+pip install ntgcalls numpy && dotnet build tools/call-interop -c Release
+for role in out in; do for path in direct relay; do python3 tools/call-interop/run.py $role $path; done; done
 ```
 
 ## Приложение для телефона
@@ -184,6 +193,7 @@ tools/update-schema.sh && tools/generate.sh
 
 Голосовые раскодирует и создаёт [Concentus](https://github.com/lostromb/concentus) 1.1.7, перевод кодека Opus на C#.
 Декодер WebP написан здесь по спецификациям RFC 6386 и RFC 9649.
+Звонки шифрует [Bouncy Castle](https://www.bouncycastle.org/csharp/) 1.8.1; остальное в них написано здесь.
 
 `schema/telegram_api.tl` взята из [TDLib](https://github.com/tdlib/td), `schema/mtproto.tl` основана
 на её файле. Обе — под Boost Software License 1.0, текст в `schema/LICENSE_1_0.txt`.

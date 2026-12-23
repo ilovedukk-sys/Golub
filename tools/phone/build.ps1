@@ -58,7 +58,7 @@ finally { $zip.Dispose() }
 foreach ($needed in 'EntryPoint="Golub.Background.CheckTask"', 'ActivatableClassId="Golub.Background.CheckTask"', 'ToastCapable="true"') {
     if (-not $manifest.Contains($needed)) { Fail "в манифесте пакета нет $needed" }
 }
-foreach ($needed in 'Golub.Background.winmd', 'Golub.Client.dll', 'Golub.Media.dll', 'Golub.Screens.dll', 'Concentus.dll', 'THIRD-PARTY.txt') {
+foreach ($needed in 'Golub.Background.winmd', 'Golub.Client.dll', 'Golub.Media.dll', 'Golub.Screens.dll', 'Concentus.dll', 'Golub.Calls.dll', 'BouncyCastle.Crypto.dll', 'WindowsPhoneReservedAppInfo.xml', 'THIRD-PARTY.txt') {
     if ($needed -notin $files) { Fail "в пакете нет $needed" }
 }
 

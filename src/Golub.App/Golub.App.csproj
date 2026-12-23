@@ -40,6 +40,8 @@
     <Reference Include="..\Golub.Screens\bin\Release\netstandard1.2\Golub.*.dll" />
     <!-- Кодек Opus для голосовых. -->
     <Reference Include="..\Golub.Media\bin\Release\netstandard1.2\Concentus.dll" />
+    <!-- DTLS для звонков. -->
+    <Reference Include="..\Golub.Calls\bin\Release\netstandard1.2\BouncyCastle.Crypto.dll" />
     <ProjectReference Include="..\Golub.Background\Golub.Background.csproj">
       <Project>{3D0F2B8A-7C51-4E6E-9A43-1B8E5D7C2F60}</Project>
       <Name>Golub.Background</Name>
@@ -60,6 +62,9 @@
     </Compile>
     <Compile Include="Controls\MessageView.xaml.cs">
       <DependentUpon>MessageView.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Pages\CallPage.xaml.cs">
+      <DependentUpon>CallPage.xaml</DependentUpon>
     </Compile>
     <Compile Include="Pages\ChatPage.xaml.cs">
       <DependentUpon>ChatPage.xaml</DependentUpon>
@@ -114,7 +119,11 @@
     <Compile Include="Platform\PhoneFiles.cs" />
     <Compile Include="Platform\PhoneOptions.cs" />
     <Compile Include="Platform\PhoneSettings.cs" />
+    <Compile Include="Platform\PhoneCallDevice.cs" />
     <Compile Include="Platform\PhoneSockets.cs" />
+    <Compile Include="Platform\PhoneUdpSocket.cs" />
+    <Compile Include="Platform\Ringer.cs" />
+    <Compile Include="Platform\Wasapi.cs" />
     <Compile Include="Platform\PhoneStorage.cs" />
     <Compile Include="Platform\ProtectedStorage.cs" />
     <Compile Include="Platform\SettingsHost.cs" />
@@ -140,6 +149,10 @@
       <SubType>Designer</SubType>
     </Page>
     <Page Include="Controls\MessageView.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Pages\CallPage.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
@@ -200,6 +213,8 @@
     <AppxManifest Include="Package.appxmanifest">
       <SubType>Designer</SubType>
     </AppxManifest>
+    <!-- Право направлять звук в трубку. -->
+    <Content Include="WindowsPhoneReservedAppInfo.xml" />
     <Content Include="..\..\THIRD-PARTY.txt">
       <Link>THIRD-PARTY.txt</Link>
     </Content>

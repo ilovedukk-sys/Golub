@@ -17,6 +17,7 @@ namespace Golub.App
         {
             InitializeComponent();
             WriteButton.Label = Texts.WriteAction;
+            CallButton.Label = Texts.CallAction;
             NotifySwitch.Header = Texts.Notifications;
             NotifySwitch.OnContent = Texts.On;
             NotifySwitch.OffContent = Texts.Off;
@@ -49,6 +50,7 @@ namespace Golub.App
             SetText(AboutText, _screen.About);
             SetText(ErrorText, _screen.Error);
             NotifySwitch.IsOn = !_screen.IsMuted;
+            CallButton.Visibility = _screen.CanCall ? Visibility.Visible : Visibility.Collapsed;
             BlockButton.Visibility = _screen.CanBlock ? Visibility.Visible : Visibility.Collapsed;
             BlockButton.Content = _screen.IsBlocked ? Texts.Unblock : Texts.Block;
         }
@@ -72,6 +74,11 @@ namespace Golub.App
         {
             if (_screen.Photo != null)
                 Frame.Navigate(typeof(PhotoPage), _screen.Photo);
+        }
+
+        private void OnCall(object sender, RoutedEventArgs e)
+        {
+            Frame.Navigate(typeof(CallPage), new CallAddress(_screen.Id));
         }
 
         private void OnWrite(object sender, RoutedEventArgs e)

@@ -97,6 +97,12 @@ namespace Golub.Screens
             private set { Set(ref _canAnswer, value); }
         }
 
+        /// <summary>У собеседника звонит: пора играть гудки.</summary>
+        public bool IsWaiting
+        {
+            get { return _stage == CallStage.Ringing; }
+        }
+
         /// <summary>Разговор закончен: экран можно закрывать.</summary>
         public bool IsEnded
         {

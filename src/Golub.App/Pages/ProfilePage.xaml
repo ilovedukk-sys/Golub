@@ -8,6 +8,7 @@
     <Page.BottomAppBar>
         <CommandBar>
             <AppBarButton x:Name="WriteButton" Icon="Message" Click="OnWrite" />
+            <AppBarButton x:Name="CallButton" Icon="Phone" Click="OnCall" />
         </CommandBar>
     </Page.BottomAppBar>
 

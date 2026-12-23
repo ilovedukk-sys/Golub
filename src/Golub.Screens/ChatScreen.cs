@@ -175,6 +175,12 @@ namespace Golub.Screens
 
         #endregion
 
+        /// <summary>Позвонить можно человеку, но не боту и не себе.</summary>
+        public bool CanCall
+        {
+            get { return Chat.IsUser && Chat.Id != _client.Self?.Id && _client.GetUser(Chat.Id)?.Bot == false; }
+        }
+
         /// <summary>false — загружено всё до начала переписки.</summary>
         public bool HasMore { get; private set; }
 

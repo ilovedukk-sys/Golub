@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using Golub.Calls;
 using Golub.Client;
 using Golub.Screens;
 using Windows.ApplicationModel;
@@ -70,6 +71,12 @@ namespace Golub.App
                 await ((ChatPage)Frame.Content).SendAsync(file, isPhoto);
         }
 
+        private static void ShowIncoming(TelegramCall call)
+        {
+            if (call.Stage == CallStage.Incoming)
+                Frame.Navigate(typeof(CallPage), new CallAddress(call.Peer, call));
+        }
+
         private static void OpenChat(PeerId chat)
         {
             if ((Frame.Content as ChatPage)?.Chat != chat)
@@ -88,6 +95,11 @@ namespace Golub.App
                     var dispatcher = Window.Current.Dispatcher;
                     // Выйти могли и с другого устройства, какая бы страница ни была открыта.
                     Client.Events.LoggedOut += async reason => await dispatcher.RunAsync(CoreDispatcherPriority.Normal, ShowStart);
+                    Client.Events.CallChanged += async (call, stage) =>
+                    {
+                        if (stage == CallStage.Incoming)
+                            await dispatcher.RunAsync(CoreDispatcherPriority.Normal, () => ShowIncoming(call));
+                    };
                     ShowStart();
                 }
             }
@@ -102,6 +114,7 @@ namespace Golub.App
         {
             if (Client.IsLoggedIn)
             {
+                Client.Calls.Versions = CallSession.Versions;
                 LiveTile.ClearNews();
             }
             else
@@ -134,6 +147,12 @@ namespace Golub.App
             {
                 if (Client != null)
                 {
+                    if (Client.IsLoggedIn && Client.Calls.Current != null)
+                    {
+                        // Свёрнутое приложение система замораживает: разговор всё равно оборвётся, так пусть собеседник узнает сразу.
+                        Client.Calls.HangUp(Client.Calls.Current);
+                        await Task.Delay(700);
+                    }
                     // Без связи приложение знает меньше, чем уже показала на плитке фоновая проверка.
                     var isUpToDate = Client.IsLoggedIn && !Client.IsSyncing;
                     await Client.SuspendAsync();

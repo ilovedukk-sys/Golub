@@ -19,6 +19,7 @@
             <AppBarButton x:Name="PhotoButton" Icon="Pictures" Click="OnSendPhoto" />
             <AppBarButton x:Name="FileButton" Icon="Attach" Click="OnSendFile" />
             <CommandBar.SecondaryCommands>
+                <AppBarButton x:Name="CallButton" Click="OnCall" />
                 <AppBarButton x:Name="SearchButton" Click="OnSearch" />
                 <AppBarButton x:Name="InfoButton" Click="OnInfo" />
             </CommandBar.SecondaryCommands>
