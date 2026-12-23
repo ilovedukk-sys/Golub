@@ -137,6 +137,20 @@ public sealed class CallSessionTests : IDisposable
         Assert.True(share > 0.5, $"слышно только {share:0.00}: {call.Callee.Quality}");
     }
 
+    /// <summary>
+    /// Рукопожатие одной из сторон поначалу не доходит. Библиотека DTLS в таком случае зацикливалась или ждала до 16 секунд.
+    /// </summary>
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task Handshake_survives_lost_answers(bool isCallerMute)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        (isCallerMute ? _socketA : _socketB).LosePacket = packet => packet[0] is >= 20 and < 64 && clock.ElapsedMilliseconds < 1200;
+        var call = Connect();
+        await Connected(call);
+        Assert.InRange(clock.ElapsedMilliseconds, 1200, 8000);
+        Assert.True(await Talk(call.Caller, call.Callee, 440) > 0.8);
+    }
+
     [Fact]
     public async Task Lost_connection_comes_back()
     {

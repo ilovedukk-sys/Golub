@@ -1,6 +1,8 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -78,6 +80,7 @@ namespace Golub.Calls
                 var second = new Srtp(Bits.Slice(keys, Srtp.KeySize, Srtp.KeySize), Bits.Slice(keys, 2 * Srtp.KeySize + Srtp.SaltSize, Srtp.SaltSize));
                 Outgoing = isClient ? first : second;
                 Incoming = isClient ? second : first;
+                _pipe.Complete();
                 Ready?.Invoke();
                 // Последний пакет мог потеряться: тогда собеседник повторит свой, и ответить нужно ещё раз.
                 var buffer = new byte[transport.GetReceiveLimit()];
@@ -296,19 +299,38 @@ namespace Golub.Calls
 
         #endregion
 
-        /// <summary>Очередь пакетов: библиотека забирает их сама, в своём потоке.</summary>
+        /// <summary>
+        /// Очередь пакетов: библиотека забирает их сама, в своём потоке. Заодно спасает её от плохой связи. Сообщения, которые
+        /// идут подряд, складываются в один пакет: если бы команда «дальше всё зашифровано» обогнала соседа, его бы уже никогда
+        /// не приняли. Каждый пакет отправляется несколько раз (повторы протокол распознаёт), а ждать ответа по 1, 2, 4, 8 секунд,
+        /// как она привыкла, ей не дают.
+        /// </summary>
         private sealed class Pipe : DatagramTransport
         {
             private const int MaxPacket = 1500;
             private const int MaxSent = 1200; // чтобы пакет не дробили по дороге
+            private const int MaxWait = 300;
+
+            // Через сколько миллисекунд повторить.
+            private static readonly int[] Repeats = { 40, 100, 200 };
 
             private readonly Queue<byte[]> _packets = new Queue<byte[]>();
+            private readonly MemoryStream _batch = new MemoryStream();
+            private readonly Stopwatch _sinceSent = Stopwatch.StartNew();
             private readonly Action<byte[]> _send;
+            private bool _isReady;
             private bool _isClosed;
 
             public Pipe(Action<byte[]> send)
             {
                 _send = send;
+            }
+
+            /// <summary>Ключи готовы: торопить библиотеку больше незачем.</summary>
+            public void Complete()
+            {
+                Flush();
+                _isReady = true;
             }
 
             public void Put(byte[] packet)
@@ -332,10 +354,18 @@ namespace Golub.Calls
 
             public int Receive(byte[] buffer, int from, int length, int wait)
             {
+                Flush(); // теперь библиотека ждёт ответа: всё, что она хотела сказать, сказано
                 lock (_packets)
                 {
+                    if (!_isReady && _sinceSent.ElapsedMilliseconds > MaxWait)
+                    {
+                        // Собеседник повторяет своё, значит, наш ответ до него не дошёл. Сама она это не замечает: раз что-то
+                        // приходит, она считает, что всё идёт как надо. «Ничего не пришло» заставит её повторить.
+                        _sinceSent.Restart();
+                        return -1;
+                    }
                     if (_packets.Count == 0 && !_isClosed)
-                        Monitor.Wait(_packets, Math.Max(1, wait));
+                        Monitor.Wait(_packets, Math.Max(1, _isReady ? wait : Math.Min(wait, MaxWait)));
                     if (_isClosed)
                         throw new OperationCanceledException();
                     if (_packets.Count == 0)
@@ -349,7 +379,26 @@ namespace Golub.Calls
 
             public void Send(byte[] buffer, int from, int length)
             {
-                _send(Bits.Slice(buffer, from, length));
+                if (_batch.Length + length > MaxSent)
+                    Flush();
+                _batch.Write(buffer, from, length);
+            }
+
+            private async void Flush()
+            {
+                if (_batch.Length == 0)
+                    return;
+                var packet = _batch.ToArray();
+                _batch.SetLength(0);
+                _sinceSent.Restart();
+                _send(packet);
+                foreach (var pause in Repeats)
+                {
+                    await Task.Delay(pause).ConfigureAwait(false);
+                    if (_isClosed)
+                        return;
+                    _send(packet);
+                }
             }
 
             public void Close()

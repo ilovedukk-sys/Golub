@@ -16,6 +16,7 @@ sealed class NetUdpSocket : IUdpSocket
     }
 
     public Func<bool> Lose = () => false;
+    public Func<byte[], bool> LosePacket = _ => false;
     public Func<int> DelayMs = () => 0;
     public bool IsCut;
 
@@ -31,7 +32,7 @@ sealed class NetUdpSocket : IUdpSocket
     public async void Send(UdpAddress to, byte[] data)
     {
         Sent++;
-        if (IsCut || to.Equals(Blocked) || Lose())
+        if (IsCut || to.Equals(Blocked) || Lose() || LosePacket(data))
             return;
         var delay = DelayMs();
         if (delay > 0)

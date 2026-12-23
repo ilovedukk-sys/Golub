@@ -63,18 +63,6 @@ jobs:
         with:
           path: D:/wp81.tar
           key: ${{ steps.tools.outputs.cache-primary-key }}
-      - name: Разведка звука
-        shell: pwsh
-        run: |
-          $kit = "${env:ProgramFiles(x86)}\Windows Phone Kits\8.1"
-          $lines = @(Get-ChildItem "$kit\Include" -Recurse -Include mmdeviceapi.h | Select-String 'ActivateAudioInterfaceAsync\(|STDAPI' -Context 1, 6 | ForEach-Object { $_.ToString() })
-          $lines += Get-ChildItem "$kit\Include" -Recurse -Include AudioSessionTypes.h, audioclient.h | Select-String 'AudioCategory_|cbSize|Options;|NTDDI' | ForEach-Object { "$($_.Filename) $($_.LineNumber): $($_.Line.Trim())" }
-          foreach ($lib in Get-ChildItem "$kit\lib" -Recurse -Filter *.lib) {
-            $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($lib.FullName))
-            $found = [regex]::Matches($text, 'ActivateAudioInterfaceAsync\0([\w\.\-]+\.dll)', 'IgnoreCase') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique
-            if ($found) { $lines += "$($lib.FullName.Substring($kit.Length)) -> $($found -join ', ')" }
-          }
-          Write-Output ('::notice title=Звук::' + (($lines | Select-Object -Last 45 | Out-String).Trim() -replace '%','%25' -replace "`r",'' -replace "`n",'%0A'))
       - name: Сборка
         shell: pwsh
         env:
