@@ -192,7 +192,7 @@ sealed class ConsoleClient(ITerminal terminal, string folder)
         {
             DeviceModel = "PC",
             SystemVersion = Environment.OSVersion.VersionString,
-            AppVersion = "0.1",
+            AppVersion = "1.0",
             SystemLanguage = "ru",
             Language = "ru",
             Sockets = new TcpSocketFactory(),

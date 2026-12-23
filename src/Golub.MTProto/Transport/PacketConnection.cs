@@ -12,6 +12,10 @@ namespace Golub.MTProto
     {
         private const int HeaderSize = 64;
         private const uint Protocol = 0xdddddddd;
+
+        // Без заполнения: старые прокси другого не понимают.
+        private const uint PlainProtocol = 0xeeeeeeee;
+        private const int TestDcShift = 10000;
         private const int MaxPacketSize = 1 << 24;
 
         // Короче любого сообщения MTProto: 4 байта кода ошибки и до 15 байт заполнения.
@@ -24,19 +28,31 @@ namespace Golub.MTProto
         private readonly ICrypto _crypto;
         private readonly AesCtr _encryptor;
         private readonly AesCtr _decryptor;
+        private readonly bool _isPadded;
         private byte[] _header;
         private long _moved;
 
-        public PacketConnection(ISocket socket, ICrypto crypto)
+        /// <param name="secret">Ключ прокси MTProto; null — соединение идёт прямо в дата-центр.</param>
+        /// <param name="dc">Куда прокси должен передать поток.</param>
+        /// <param name="isPadded">Скрывать длину пакетов.</param>
+        public PacketConnection(ISocket socket, ICrypto crypto, byte[] secret = null, DataCenter dc = null, bool isPadded = true)
         {
             _socket = socket;
             _crypto = crypto;
+            _isPadded = isPadded;
 
             var header = CreateHeader(crypto);
+            Bytes.WriteInt32(header, 56, unchecked((int)(isPadded ? Protocol : PlainProtocol)));
+            if (dc != null)
+            {
+                var id = dc.IsTest ? dc.Id + TestDcShift : dc.Id;
+                header[60] = (byte)id;
+                header[61] = (byte)(id >> 8);
+            }
             var reversed = (byte[])header.Clone();
             Array.Reverse(reversed);
-            _encryptor = new AesCtr(Bytes.Slice(header, 8, 32), Bytes.Slice(header, 40, 16));
-            _decryptor = new AesCtr(Bytes.Slice(reversed, 8, 32), Bytes.Slice(reversed, 40, 16));
+            _encryptor = new AesCtr(KeyOf(header, secret), Bytes.Slice(header, 40, 16));
+            _decryptor = new AesCtr(KeyOf(reversed, secret), Bytes.Slice(reversed, 40, 16));
 
             var encrypted = (byte[])header.Clone();
             _encryptor.Transform(encrypted, 0, HeaderSize);
@@ -53,7 +69,7 @@ namespace Golub.MTProto
         /// <summary>Отправляет пакет. Вызовы не должны пересекаться: порядок байтов в потоке важен.</summary>
         public async Task SendAsync(byte[] payload)
         {
-            var padding = _crypto.RandomBytes(_crypto.RandomBytes(1)[0] % 16);
+            var padding = _isPadded ? _crypto.RandomBytes(_crypto.RandomBytes(1)[0] % 16) : new byte[0];
             var length = new byte[4];
             Bytes.WriteInt32(length, 0, payload.Length + padding.Length);
             var packet = Bytes.Concat(length, payload, padding);
@@ -89,13 +105,18 @@ namespace Golub.MTProto
             _socket.Dispose();
         }
 
+        private byte[] KeyOf(byte[] header, byte[] secret)
+        {
+            var key = Bytes.Slice(header, 8, 32);
+            return secret == null ? key : _crypto.Sha256(key, secret);
+        }
+
         // Начало потока не должно быть похоже на HTTP, TLS и другие варианты транспорта.
         private static byte[] CreateHeader(ICrypto crypto)
         {
             while (true)
             {
                 var header = crypto.RandomBytes(HeaderSize);
-                Bytes.WriteInt32(header, 56, unchecked((int)Protocol));
                 var first = unchecked((uint)Bytes.ToInt32(header, 0));
                 if (header[0] != 0xef && first != 0x44414548 && first != 0x54534f50 && first != 0x20544547 &&
                     first != 0x4954504f && first != 0x02010316 && first != Protocol && first != 0xeeeeeeee &&

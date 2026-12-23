@@ -48,6 +48,12 @@ namespace Golub.Screens
         protected TelegramClient Client { get; }
         protected ISettingsHost Host { get; }
 
+        /// <summary>Раздел имеет смысл только в аккаунте.</summary>
+        protected virtual bool NeedsLogin
+        {
+            get { return true; }
+        }
+
         protected CancellationToken Closed
         {
             get { return _closing.Token; }
@@ -167,7 +173,7 @@ namespace Golub.Screens
             {
                 IsBusy = --_running > 0;
             }
-            if (!_closing.IsCancellationRequested && Client.IsLoggedIn)
+            if (!_closing.IsCancellationRequested && (Client.IsLoggedIn || !NeedsLogin))
                 Refresh();
         }
     }

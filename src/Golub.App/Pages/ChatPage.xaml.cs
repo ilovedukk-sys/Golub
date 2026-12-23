@@ -628,6 +628,11 @@ namespace Golub.App
         /// <param name="toChat">Открыть сразу переписку, а не сведения о чате.</param>
         private async Task OpenAsync(TextPart link, bool needsQuestion, bool toChat)
         {
+            if (link.Proxy != null)
+            {
+                await ProxySettings.OfferAsync(App.Client, SettingsHost.Current, link.Proxy);
+                return;
+            }
             if (link.Link != null)
             {
                 if (!needsQuestion || await ConfirmAsync(link.Link.AbsoluteUri))

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Golub.MTProto;
 using Golub.TL;
@@ -7,7 +8,7 @@ using Golub.TL;
 namespace Golub.Client
 {
     /// <summary>
-    /// Ключи дата-центров и признак входа. Файл маленький и каждый раз пишется целиком. Он даёт полный доступ
+    /// Ключи дата-центров, признак входа и прокси. Файл маленький и каждый раз пишется целиком. Он даёт полный доступ
     /// к аккаунту, поэтому хранилище для него обязано шифровать (на телефоне — DataProtectionProvider).
     /// </summary>
     internal sealed class SecretStore : IDcStateStore
@@ -25,6 +26,9 @@ namespace Golub.Client
         private Task _writing = Task.FromResult(true);
         private int _mainDc;
         private long _selfId;
+        private Proxy[] _proxies = new Proxy[0];
+        private Proxy _chosenProxy;
+        private bool _isProxyOn;
 
         private SecretStore(IStorage storage)
         {
@@ -67,6 +71,47 @@ namespace Golub.Client
                 lock (_lock)
                     return _futureTokens.ToArray();
             }
+        }
+
+        /// <summary>Прокси хранятся здесь, потому что в них бывает пароль. Выход из аккаунта их не стирает: без них может не получиться войти.</summary>
+        public Proxy[] Proxies
+        {
+            get
+            {
+                lock (_lock)
+                    return _proxies;
+            }
+        }
+
+        /// <summary>null, если список пуст.</summary>
+        public Proxy ChosenProxy
+        {
+            get
+            {
+                lock (_lock)
+                    return _chosenProxy;
+            }
+        }
+
+        /// <summary>Через что соединяться; null — напрямую.</summary>
+        public Proxy ActiveProxy
+        {
+            get
+            {
+                lock (_lock)
+                    return _isProxyOn ? _chosenProxy : null;
+            }
+        }
+
+        public void SetProxies(Proxy[] all, Proxy chosen, bool isOn)
+        {
+            lock (_lock)
+            {
+                _proxies = all;
+                _chosenProxy = chosen;
+                _isProxyOn = isOn;
+            }
+            Write();
         }
 
         public static async Task<SecretStore> OpenAsync(IStorage storage)
@@ -178,6 +223,11 @@ namespace Golub.Client
                 w.WriteInt64(state.Salt);
                 w.WriteInt32(state.TimeOffset);
             }
+            w.WriteInt32(_isProxyOn ? 1 : 0);
+            w.WriteInt32(Array.IndexOf(_proxies, _chosenProxy));
+            w.WriteInt32(_proxies.Length);
+            foreach (var proxy in _proxies)
+                w.WriteString(proxy.ToLink(), "proxy");
             return w.ToArray();
         }
 
@@ -195,6 +245,16 @@ namespace Golub.Client
                     state.AuthKey = null;
                 _states.Add(state.DcId, state);
             }
+            if (r.Remaining == 0)
+                return; // файл записан версией, которая прокси ещё не умела
+            var isOn = r.ReadInt32() != 0;
+            var chosen = r.ReadInt32();
+            var proxies = new Proxy[r.ReadInt32()];
+            for (var i = 0; i < proxies.Length; i++)
+                proxies[i] = Proxy.Parse(r.ReadString());
+            _chosenProxy = chosen >= 0 && chosen < proxies.Length ? proxies[chosen] : null;
+            _proxies = proxies.Where(proxy => proxy != null).ToArray();
+            _isProxyOn = isOn && _chosenProxy != null;
         }
     }
 }

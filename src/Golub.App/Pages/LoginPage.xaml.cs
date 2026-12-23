@@ -37,6 +37,7 @@ namespace Golub.App
                 OnStepChanged();
             }
             _status = new StatusLine(App.Client);
+            ProxyButton.Content = Texts.ProxyTitle + ": " + (App.Client.Proxies.Active?.ToString() ?? Texts.ProxyOff);
             HardwareButtons.BackPressed += OnBackPressed;
         }
 
@@ -130,6 +131,11 @@ namespace Golub.App
         private async void OnAlternative(object sender, RoutedEventArgs e)
         {
             await _screen.TakeAlternativeAsync();
+        }
+
+        private void OnProxy(object sender, RoutedEventArgs e)
+        {
+            SettingsHost.Current.OpenAlone(new ProxySettings(App.Client, SettingsHost.Current));
         }
 
         private void OnSpeed(object sender, RoutedEventArgs e)

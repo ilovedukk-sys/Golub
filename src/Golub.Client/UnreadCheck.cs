@@ -27,6 +27,7 @@ namespace Golub.Client
             if (saved.SelfId == 0)
                 return null;
             options.Store = new Keys(saved);
+            options.Proxy = saved.ActiveProxy;
             using (var client = new MtpClient(options))
             {
                 try

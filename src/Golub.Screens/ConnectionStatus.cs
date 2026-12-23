@@ -13,6 +13,7 @@ namespace Golub.Screens
             _client = client;
             _client.Events.ConnectionChanged += OnChanged;
             _client.Events.SyncChanged += OnChanged;
+            _client.Proxies.Changed += OnProxyChanged;
             Refresh();
         }
 
@@ -27,6 +28,12 @@ namespace Golub.Screens
         {
             _client.Events.ConnectionChanged -= OnChanged;
             _client.Events.SyncChanged -= OnChanged;
+            _client.Proxies.Changed -= OnProxyChanged;
+        }
+
+        private void OnProxyChanged()
+        {
+            OnUi(Refresh);
         }
 
         private void OnChanged(bool ignored)
@@ -36,7 +43,8 @@ namespace Golub.Screens
 
         private void Refresh()
         {
-            Text = !_client.IsConnected ? Texts.Connecting : _client.IsLoggedIn && _client.IsSyncing ? Texts.Updating : null;
+            Text = !_client.IsConnected ? _client.Proxies.Active != null ? Texts.ConnectingToProxy : Texts.Connecting
+                : _client.IsLoggedIn && _client.IsSyncing ? Texts.Updating : null;
         }
     }
 }

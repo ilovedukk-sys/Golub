@@ -28,7 +28,8 @@
                 <ProgressBar x:Name="Progress" IsIndeterminate="True" Margin="0,12,0,0" />
                 <Button x:Name="NextButton" Click="OnNext" Margin="0,6,0,0" />
                 <HyperlinkButton x:Name="AlternativeButton" Click="OnAlternative" FontSize="18" Margin="0,12,0,0" />
-                <HyperlinkButton x:Name="SpeedButton" Click="OnSpeed" FontSize="18" Margin="0,24,0,0" />
+                <HyperlinkButton x:Name="ProxyButton" Click="OnProxy" FontSize="18" Margin="0,24,0,0" />
+                <HyperlinkButton x:Name="SpeedButton" Click="OnSpeed" FontSize="18" Margin="0,12,0,0" />
                 <TextBlock x:Name="UnofficialText" FontSize="16" TextWrapping="Wrap" Foreground="{ThemeResource PhoneMidBrush}" Margin="0,24,0,0" />
             </StackPanel>
         </ScrollViewer>

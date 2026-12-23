@@ -39,11 +39,14 @@ namespace Golub.Client
             _secrets = secrets;
             _database = database;
             _files = new FileStore(sync, options.Files, Events);
+            Proxies = new ProxyList(secrets, ApplyProxy, CheckProxyAsync);
             _secrets.WriteFailed += Events.RaiseFailed;
             _database.WriteFailed += Events.RaiseFailed;
         }
 
         public ClientEvents Events { get; } = new ClientEvents();
+
+        public ProxyList Proxies { get; }
 
         /// <summary>Вход выполнен. После выхода приходит событие <see cref="ClientEvents.LoggedOut"/>.</summary>
         public bool IsLoggedIn
@@ -111,6 +114,7 @@ namespace Golub.Client
             var secrets = await SecretStore.OpenAsync(options.Secrets).ConfigureAwait(false);
             var database = await Database.OpenAsync(sync, options.Cache, options.Connection.Crypto, options.Timings.Flush).ConfigureAwait(false);
             options.Connection.Store = secrets;
+            options.Connection.Proxy = secrets.ActiveProxy;
             var client = new TelegramClient(sync, options, secrets, database);
             lock (sync)
             {
@@ -594,6 +598,25 @@ namespace Golub.Client
         }
 
         #region Соединение и аккаунт
+
+        private void ApplyProxy(Proxy proxy)
+        {
+            lock (_sync)
+            {
+                if (_isClosed || Equals(_connection.Proxy, proxy))
+                    return;
+                _connection.Proxy = proxy;
+                _account?.OnUpdatesLost();
+            }
+        }
+
+        private Task<TimeSpan> CheckProxyAsync(Proxy proxy, CancellationToken cancellation)
+        {
+            MtpClient connection;
+            lock (_sync)
+                connection = _connection;
+            return connection.CheckProxyAsync(proxy, cancellation);
+        }
 
         private void OpenConnection()
         {

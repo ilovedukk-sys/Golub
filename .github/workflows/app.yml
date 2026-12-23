@@ -83,3 +83,23 @@ jobs:
           path: out/phone/Golub.appx
           if-no-files-found: error
           retention-days: 90
+
+  # Когда в main появляется новая версия, для неё создаётся черновик релиза. Черновик видит только владелец репозитория:
+  # в пакет вшиты ключи Telegram API, поэтому публиковать ли его, решает он сам. Метку GitHub поставит при публикации.
+  release:
+    name: Черновик релиза
+    if: github.ref == 'refs/heads/main'
+    needs: phone
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: golub-phone
+          path: release
+      - name: Черновик
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/phone/release.sh release/Golub.appx

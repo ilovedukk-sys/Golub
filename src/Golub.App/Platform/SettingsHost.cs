@@ -29,11 +29,23 @@ namespace Golub.App
         public SettingsSection Enter(bool isFirst)
         {
             if (isFirst)
-                while (_sections.Count > 0)
-                    _sections.Pop().Dispose();
+                Forget();
             if (_sections.Count == 0)
                 _sections.Push(new MainSettings(App.Client, this));
             return _sections.Peek();
+        }
+
+        /// <summary>Открывает раздел сам по себе, без остальных настроек: например, до входа в аккаунт.</summary>
+        public void OpenAlone(SettingsSection section)
+        {
+            Forget();
+            Open(section);
+        }
+
+        private void Forget()
+        {
+            while (_sections.Count > 0)
+                _sections.Pop().Dispose();
         }
 
         /// <summary>Со страницы ушли назад.</summary>
@@ -71,7 +83,7 @@ namespace Golub.App
         {
             var panel = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
             var keyboard = new InputScope();
-            keyboard.Names.Add(new InputScopeName(question.IsNumber ? InputScopeNameValue.TelephoneNumber : InputScopeNameValue.Default));
+            keyboard.Names.Add(new InputScopeName(question.IsNumber ? InputScopeNameValue.TelephoneNumber : question.IsAddress ? InputScopeNameValue.Url : InputScopeNameValue.Default));
             var box = question.IsPassword ? null : new TextBox { Text = question.Value, MaxLength = question.MaxLength, InputScope = keyboard };
             var password = question.IsPassword ? new PasswordBox { IsPasswordRevealButtonEnabled = true } : null;
             panel.Children.Add((UIElement)box ?? password);

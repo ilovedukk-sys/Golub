@@ -25,6 +25,7 @@ namespace Golub.Screens
             Link(Texts.DevicesTitle, null, () => Host.Open(new DeviceSettings(Client, Host)));
             Link(Texts.ChatSettingsTitle, Texts.ChatSettingsNote, () => Host.Open(new ChatSettings(Client, Host)));
             Link(Texts.DataTitle, Texts.DownloadedFiles + ": " + Texts.FileSize(Client.FilesSize), () => Host.Open(new DataSettings(Client, Host)));
+            Link(Texts.ProxyTitle, Client.Proxies.Active?.ToString() ?? Texts.ProxyOff, () => Host.Open(new ProxySettings(Client, Host)));
             Link(Texts.LanguageTitle, Texts.LanguageName(Host.Phone.Language), ChooseLanguageAsync);
             Header(Texts.HelpTitle);
             Link(Texts.FaqTitle, null, () => Host.OpenLink(Faq));

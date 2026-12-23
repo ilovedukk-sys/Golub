@@ -21,6 +21,9 @@ namespace Golub.Screens
 
         /// <summary>Номер телефона, код или дата: удобнее цифровая клавиатура.</summary>
         public bool IsNumber { get; internal set; }
+
+        /// <summary>Адрес или ключ: клавиатура не должна исправлять слова и ставить заглавные буквы.</summary>
+        public bool IsAddress { get; internal set; }
     }
 
     /// <summary>Вопросы пользователю и переходы между страницами: их устраивает приложение.</summary>
