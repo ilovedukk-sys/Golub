@@ -73,6 +73,8 @@ namespace Golub.Client
             _handler = new UpdateHandler(_peers, _history, _dialogs, _outgoing, events);
             _sequencer = new UpdateSequencer(sync, database, _peers, _handler, api, events, _timings);
             Lookup = new Lookup(sync, api, _peers, _handler);
+            Ads = new Ads(sync, api, _peers, _handler);
+            Stickers = new StickerSets(api);
             Files = new AccountFiles(sync, database, api, files, options.MaxFilesSize, _peers, _history, _outgoing, events, _crypto);
 
             _handler.DialogNeeded += NeedDialog;
@@ -88,6 +90,8 @@ namespace Golub.Client
 
         public AccountFiles Files { get; }
         public Lookup Lookup { get; }
+        public Ads Ads { get; }
+        public StickerSets Stickers { get; }
 
         public Peers Peers
         {
@@ -604,6 +608,14 @@ namespace Golub.Client
             StartSendingRead(chat);
         }
 
+        /// <summary>Голосовое прослушано. Без связи отправитель узнает об этом позже.</summary>
+        public void MarkListened(PeerId chat, int id)
+        {
+            _handler.ListenHere(chat, id);
+            _reads.Add(chat, 0, new[] { id }, false);
+            StartSendingRead(chat);
+        }
+
         private void StartSendingRead(PeerId chat)
         {
             if (_sendingReads.Add(chat))
@@ -717,14 +729,25 @@ namespace Golub.Client
             InputPeer(chat); // ошибка сразу, а не после закрытия экрана
             if (_dialogs.Find(chat)?.Draft is DraftMessage)
                 SetDraft(chat, ""); // на сервере его сотрёт сама отправка
-            var message = _outgoing.Add(_crypto.RandomInt64(), chat, text, null, replyTo, Now());
+            return Send(chat, text, null, replyTo);
+        }
+
+        public OutgoingMessage Send(PeerId chat, Sticker sticker, int? replyTo)
+        {
+            InputPeer(chat);
+            return Send(chat, "", sticker, replyTo);
+        }
+
+        private OutgoingMessage Send(PeerId chat, string text, Sticker sticker, int? replyTo)
+        {
+            var message = _outgoing.Add(_crypto.RandomInt64(), chat, text, null, sticker, replyTo, Now());
             _events.RaiseOutgoing(message);
             StartSending(chat);
             return message;
         }
 
         public async Task<OutgoingMessage> SendFileAsync(PeerId chat, Stream content, string name, string mimeType, bool isPhoto,
-            string caption, int? replyTo, CancellationToken cancellation)
+            VoiceInfo voice, string caption, int? replyTo, CancellationToken cancellation)
         {
             lock (_sync)
                 InputPeer(chat);
@@ -735,13 +758,13 @@ namespace Golub.Client
                 var size = await Files.CopyAsync(content, copy, cancellation).ConfigureAwait(false);
                 if (size == 0)
                     throw new ArgumentException("Пустой файл отправить нельзя", nameof(content));
-                var file = new OutgoingFile(name, mimeType, size, isPhoto);
+                var file = new OutgoingFile(name, mimeType, size, isPhoto, voice);
                 if (isPhoto && file.IsBig)
                     throw new ArgumentException("Фото больше 10 МБ можно отправить только как файл", nameof(content));
                 lock (_sync)
                 {
                     _api.Closed.ThrowIfCancellationRequested();
-                    var message = _outgoing.Add(randomId, chat, caption, file, replyTo, Now());
+                    var message = _outgoing.Add(randomId, chat, caption, file, null, replyTo, Now());
                     _events.RaiseOutgoing(message);
                     Files.Uploads.Start(message);
                     return message;
@@ -942,6 +965,10 @@ namespace Golub.Client
                             Files.Uploads.Restart(next);
                         continue;
                     }
+                    else if (next.Sticker != null && !next.Sticker.IsRefreshed && e.Type.StartsWith("FILE_REFERENCE_", StringComparison.Ordinal))
+                    {
+                        delay = await TryRefreshAsync(next).ConfigureAwait(false) ? TimeSpan.Zero : _timings.Seconds(1);
+                    }
                     else if ((IsTemporary(e) || e.Type == "RANDOM_ID_DUPLICATE") && ++failures < MaxSendFailures) // сервер ещё занят прошлой попыткой
                     {
                         delay = _timings.Seconds(failures);
@@ -958,10 +985,28 @@ namespace Golub.Client
             }
         }
 
+        private async Task<bool> TryRefreshAsync(OutgoingMessage message)
+        {
+            try
+            {
+                await Stickers.RefreshAsync(message.Sticker).ConfigureAwait(false);
+                lock (_sync)
+                    _outgoing.Save(message);
+                return true;
+            }
+            catch (RpcException e)
+            {
+                _events.RaiseFailed(e);
+                return false;
+            }
+        }
+
         private static TLMethod<UpdatesBase> SendRequest(OutgoingMessage message, InputPeerBase peer)
         {
             var replyTo = message.ReplyTo == null ? null : new InputReplyToMessage { ReplyToMsgId = message.ReplyTo.Value };
             var file = message.File;
+            if (message.Sticker != null)
+                return new MessagesSendMedia { Peer = peer, Media = new InputMediaDocument { Id = message.Sticker.Address }, Message = "", RandomId = message.RandomId, ReplyTo = replyTo };
             if (file == null)
                 return new MessagesSendMessage { Peer = peer, Message = message.Text, RandomId = message.RandomId, ReplyTo = replyTo, ClearDraft = true };
 
@@ -974,8 +1019,12 @@ namespace Golub.Client
                 {
                     File = uploaded,
                     MimeType = file.MimeType,
-                    ForceFile = true, // иначе картинку, отправленную файлом, сервер превратил бы в фото
-                    Attributes = new DocumentAttributeBase[] { new DocumentAttributeFilename { FileName = file.Name } },
+                    ForceFile = file.Voice == null, // иначе картинку, отправленную файлом, сервер превратил бы в фото
+                    Attributes = new[]
+                    {
+                        file.Voice == null ? (DocumentAttributeBase)new DocumentAttributeFilename { FileName = file.Name }
+                            : new DocumentAttributeAudio { Voice = true, Duration = file.Voice.Seconds, Waveform = file.Voice.Waveform },
+                    },
                 };
             return new MessagesSendMedia { Peer = peer, Media = media, Message = message.Text, RandomId = message.RandomId, ReplyTo = replyTo };
         }
@@ -989,6 +1038,8 @@ namespace Golub.Client
 
         private void OnSent(OutgoingMessage sent, UpdatesBase answer)
         {
+            if (sent.Sticker != null)
+                Stickers.ForgetRecent();
             var shortAnswer = answer as UpdateShortSentMessage;
             if (shortAnswer != null)
             {

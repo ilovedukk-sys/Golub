@@ -39,6 +39,14 @@ namespace Golub.Screens
         public static string Send { get { return T("отправить", "send"); } }
         public static string Save { get { return T("сохранить", "save"); } }
         public static string Photo { get { return T("фото", "photo"); } }
+        public static string RecordVoice { get { return T("записать", "record"); } }
+        public static string Recording { get { return T("запись ", "recording "); } }
+        public static string PreparingVoice { get { return T("подготовка голосового…", "preparing the voice message…"); } }
+        public static string NoMicrophone
+        {
+            get { return T("Микрофон недоступен. Проверьте, разрешён ли он в настройках телефона.", "The microphone is not available. Check the phone settings."); }
+        }
+        public static string StickerLabel { get { return T("стикер", "sticker"); } }
         public static string File { get { return T("файл", "file"); } }
         public static string Info { get { return T("сведения", "info"); } }
 
@@ -102,6 +110,18 @@ namespace Golub.Screens
             get { return T("Переписка и файлы сотрутся с телефона, но останутся в Telegram.", "Chats and files will be erased from this phone but will stay in Telegram."); }
         }
 
+        public static string AdInfo { get { return T("о рекламодателе", "sponsor info"); } }
+        public static string AdReport { get { return T("пожаловаться", "report"); } }
+
+        /// <summary>Условия API требуют сказать об этом уже при первом запуске.</summary>
+        public static string UsesTelegramApi
+        {
+            get
+            {
+                return T("«Голубь» — неофициальный клиент. Он работает через Telegram API и входит в экосистему Telegram.",
+                    "Golub is an unofficial client. It uses the Telegram API and is part of the Telegram ecosystem.");
+            }
+        }
         public static string Unofficial { get { return T("Неофициальный клиент Telegram", "An unofficial Telegram client"); } }
         public static string AppError { get { return T("Ошибка в приложении", "App error"); } }
         public static string Milliseconds { get { return T(" мс", " ms"); } }

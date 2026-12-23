@@ -567,7 +567,7 @@ public class SessionTests : ClientFixture
 
         // Приостановили посреди соединения: установленное сразу закрывается, и ошибкой это не считается.
         client.Pause();
-        await Until(() => Server.ConnectionsTo(2) == 0);
+        await Until(() => Server.ConnectionsTo(2) == 0 && Errors.Count == 2); // о закрытии уже установленных клиент сообщает чуть позже
         Errors.Clear();
         var reachable = new TaskCompletionSource();
         Server.Reachable = reachable.Task;

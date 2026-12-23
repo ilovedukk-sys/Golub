@@ -50,6 +50,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [IO.Compression.ZipFile]::OpenRead($result)
 try {
     $files = $zip.Entries | ForEach-Object FullName
+    $sizes = $zip.Entries | ForEach-Object { "$($_.FullName) $($_.Length)" }
     $reader = New-Object IO.StreamReader(($zip.Entries | Where-Object FullName -eq 'AppxManifest.xml').Open())
     $manifest = $reader.ReadToEnd()
 }
@@ -57,9 +58,14 @@ finally { $zip.Dispose() }
 foreach ($needed in 'EntryPoint="Golub.Background.CheckTask"', 'ActivatableClassId="Golub.Background.CheckTask"', 'ToastCapable="true"') {
     if (-not $manifest.Contains($needed)) { Fail "в манифесте пакета нет $needed" }
 }
-foreach ($needed in 'Golub.Background.winmd', 'Golub.Client.dll', 'Golub.Screens.dll') {
+foreach ($needed in 'Golub.Background.winmd', 'Golub.Client.dll', 'Golub.Media.dll', 'Golub.Screens.dll', 'Concentus.dll', 'THIRD-PARTY.txt') {
     if ($needed -notin $files) { Fail "в пакете нет $needed" }
 }
+
+# Если телефон откажется ставить пакет, по этому списку видно, чем он отличается от прежнего: сам пакет GitHub отдаёт только после входа.
+$about = "$([regex]::Match($manifest, '<Identity[^>]+>').Value)`n$([regex]::Matches($manifest, '<(Device)?Capability [^>]+>').Value -join ' ')`n" +
+    (($sizes | Sort-Object) -join "`n")
+if ($env:GITHUB_ACTIONS) { '::notice title=Пакет::' + ($about -replace '%', '%25' -replace "`r", '' -replace "`n", '%0A') } else { $about }
 
 # Без подписи телефон пакет не поставит, а самодельного сертификата для установки с компьютера хватает.
 # Он создаётся на одну сборку; имя в нём должно совпадать с Publisher в манифесте.

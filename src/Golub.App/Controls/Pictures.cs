@@ -5,6 +5,7 @@ using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
 using System.Threading.Tasks;
 using Golub.Client;
+using Golub.Media;
 using Windows.Graphics.Display;
 using Windows.UI.Xaml.Media.Imaging;
 
@@ -25,7 +26,7 @@ namespace Golub.App
 
         /// <param name="width">Ширина на экране в точках разметки.</param>
         /// <returns>null, если картинки нет, загрузка отменена или не удалась.</returns>
-        public static async Task<BitmapImage> LoadAsync(RemoteFile file, double width, CancellationToken cancellation)
+        public static async Task<BitmapSource> LoadAsync(RemoteFile file, double width, CancellationToken cancellation)
         {
             var pixels = (int)(width * DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel);
             var name = file.Identity + " " + pixels;
@@ -50,12 +51,33 @@ namespace Golub.App
         }
 
         /// <param name="width">Ширина в точках экрана; 0 — как есть.</param>
-        public static async Task<BitmapImage> DecodeAsync(Stream stream, int width)
+        public static async Task<BitmapSource> DecodeAsync(Stream stream, int width)
         {
+            var start = new byte[16];
+            var isWebP = stream.Read(start, 0, start.Length) == start.Length && WebPFile.IsWebP(start);
+            stream.Position = 0;
+            if (isWebP)
+                return await DecodeWebPAsync(stream, width);
             var image = new BitmapImage();
             if (width > 0)
                 image.DecodePixelWidth = width;
             await image.SetSourceAsync(stream.AsRandomAccessStream());
+            return image;
+        }
+
+        // Этого формата система не знает, поэтому раскодирует его само приложение, не занимая главный поток.
+        private static async Task<BitmapSource> DecodeWebPAsync(Stream stream, int width)
+        {
+            var data = new MemoryStream();
+            await stream.CopyToAsync(data);
+            var picture = await Task.Run(() =>
+            {
+                var decoded = WebPFile.Decode(data.ToArray());
+                return width == 0 ? decoded : decoded.Shrink(Math.Max(width, width * decoded.Height / decoded.Width));
+            });
+            var image = new WriteableBitmap(picture.Width, picture.Height);
+            picture.Pixels.CopyTo(image.PixelBuffer);
+            image.Invalidate();
             return image;
         }
 
@@ -67,7 +89,7 @@ namespace Golub.App
             _size = 0;
         }
 
-        private static BitmapImage Find(string name)
+        private static BitmapSource Find(string name)
         {
             LinkedListNode<Entry> node;
             if (!Known.TryGetValue(name, out node))
@@ -77,7 +99,7 @@ namespace Golub.App
             return node.Value.Image;
         }
 
-        private static void Remember(string name, BitmapImage image)
+        private static void Remember(string name, BitmapSource image)
         {
             if (Known.ContainsKey(name))
                 return;
@@ -96,7 +118,7 @@ namespace Golub.App
         private sealed class Entry
         {
             public string Name;
-            public BitmapImage Image;
+            public BitmapSource Image;
             public long Size;
         }
     }

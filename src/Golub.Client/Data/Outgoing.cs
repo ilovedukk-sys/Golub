@@ -6,6 +6,20 @@ using Golub.TL.Api;
 
 namespace Golub.Client
 {
+    /// <summary>Голосовое сообщение: его длина и рисунок громкости.</summary>
+    public sealed class VoiceInfo
+    {
+        /// <param name="waveform">До ста чисел от 0 до 31, по пять бит на число.</param>
+        public VoiceInfo(int seconds, byte[] waveform)
+        {
+            Seconds = seconds;
+            Waveform = waveform;
+        }
+
+        public int Seconds { get; }
+        public byte[] Waveform { get; }
+    }
+
     /// <summary>
     /// Вложение неотправленного сообщения. Его копия лежит в папке файлов, пока сообщение не доставлено: оригинал
     /// могли удалить, а приложение — закрыть.
@@ -18,8 +32,12 @@ namespace Golub.Client
         private const int MaxParts = 4000;
         private const long MaxSmallSize = 10 << 20;
 
-        internal OutgoingFile(string name, string mimeType, long size, bool isPhoto)
+        private const int PhotoKind = 1;
+        private const int VoiceKind = 2;
+
+        internal OutgoingFile(string name, string mimeType, long size, bool isPhoto, VoiceInfo voice = null)
         {
+            Voice = voice;
             Name = name;
             MimeType = mimeType;
             Size = size;
@@ -35,6 +53,9 @@ namespace Golub.Client
 
         /// <summary>Отправить как фото: сервер уменьшит и пережмёт его. Иначе файл дойдёт без изменений.</summary>
         public bool IsPhoto { get; }
+
+        /// <summary>Это запись голоса; null — обычный файл.</summary>
+        public VoiceInfo Voice { get; }
 
         /// <summary>Сколько байт уже на сервере.</summary>
         public long Uploaded
@@ -80,7 +101,12 @@ namespace Golub.Client
 
         internal static OutgoingFile Read(TLReader r)
         {
-            return new OutgoingFile(r.ReadString(), r.ReadString(), r.ReadInt64(), r.ReadInt32() != 0)
+            var name = r.ReadString();
+            var mimeType = r.ReadString();
+            var size = r.ReadInt64();
+            var kind = r.ReadInt32();
+            var voice = kind == VoiceKind ? new VoiceInfo(r.ReadInt32(), r.ReadBytes()) : null;
+            return new OutgoingFile(name, mimeType, size, kind == PhotoKind, voice)
             {
                 FileId = r.ReadInt64(),
                 UploadedParts = r.ReadInt32(),
@@ -92,7 +118,12 @@ namespace Golub.Client
             w.WriteString(Name, "name");
             w.WriteString(MimeType, "mimeType");
             w.WriteInt64(Size);
-            w.WriteInt32(IsPhoto ? 1 : 0);
+            w.WriteInt32(IsPhoto ? PhotoKind : Voice != null ? VoiceKind : 0);
+            if (Voice != null)
+            {
+                w.WriteInt32(Voice.Seconds);
+                w.WriteBytes(Voice.Waveform, "waveform");
+            }
             w.WriteInt64(FileId);
             w.WriteInt32(UploadedParts);
         }
@@ -107,15 +138,17 @@ namespace Golub.Client
     public sealed class OutgoingMessage
     {
         private const int VersionWithoutFiles = 1;
-        private const int Version = 2;
+        private const int VersionWithoutStickers = 2;
+        private const int Version = 3;
 
-        internal OutgoingMessage(long randomId, int number, PeerId chat, string text, OutgoingFile file, int? replyTo, int date)
+        internal OutgoingMessage(long randomId, int number, PeerId chat, string text, OutgoingFile file, Sticker sticker, int? replyTo, int date)
         {
             RandomId = randomId;
             Number = number;
             Chat = chat;
             Text = text;
             File = file;
+            Sticker = sticker;
             ReplyTo = replyTo;
             Date = date;
         }
@@ -133,6 +166,9 @@ namespace Golub.Client
 
         /// <summary>Вложение или null.</summary>
         public OutgoingFile File { get; }
+
+        /// <summary>Стикер или null. Загружать его не нужно: он уже на сервере.</summary>
+        public Sticker Sticker { get; }
 
         /// <summary>На какое сообщение отвечает.</summary>
         public int? ReplyTo { get; }
@@ -169,7 +205,7 @@ namespace Golub.Client
         internal static OutgoingMessage Read(TLReader r, long randomId)
         {
             var version = r.ReadInt32();
-            if (version != Version && version != VersionWithoutFiles)
+            if (version < VersionWithoutFiles || version > Version)
                 throw new TLException("Неизвестная версия неотправленного сообщения: " + version);
             var number = r.ReadInt32();
             var chat = new PeerId(r.ReadInt64());
@@ -178,8 +214,9 @@ namespace Golub.Client
             var sentId = r.ReadInt32();
             var error = r.ReadString();
             var text = r.ReadString();
-            var file = version == Version && r.ReadInt32() != 0 ? OutgoingFile.Read(r) : null;
-            return new OutgoingMessage(randomId, number, chat, text, file, replyTo == 0 ? (int?)null : replyTo, date)
+            var file = version > VersionWithoutFiles && r.ReadInt32() != 0 ? OutgoingFile.Read(r) : null;
+            var sticker = version > VersionWithoutStickers && r.ReadInt32() != 0 ? Sticker.Read(r) : null;
+            return new OutgoingMessage(randomId, number, chat, text, file, sticker, replyTo == 0 ? (int?)null : replyTo, date)
             {
                 SentId = sentId,
                 Error = error == "" ? null : error,
@@ -199,6 +236,8 @@ namespace Golub.Client
             w.WriteString(Text, "text");
             w.WriteInt32(File == null ? 0 : 1);
             File?.Write(w);
+            w.WriteInt32(Sticker == null ? 0 : 1);
+            Sticker?.Write(w);
             return w.ToArray();
         }
     }
@@ -222,10 +261,10 @@ namespace Golub.Client
         /// <summary>Сообщение убрано из очереди; второй аргумент — доставленное сообщение или null.</summary>
         public event Action<OutgoingMessage, MessageBase> Removed;
 
-        public OutgoingMessage Add(long randomId, PeerId chat, string text, OutgoingFile file, int? replyTo, int date)
+        public OutgoingMessage Add(long randomId, PeerId chat, string text, OutgoingFile file, Sticker sticker, int? replyTo, int date)
         {
             var number = _messages.Count == 0 ? 1 : _messages.Values.Max(m => m.Number) + 1;
-            var message = new OutgoingMessage(randomId, number, chat, text, file, replyTo, date);
+            var message = new OutgoingMessage(randomId, number, chat, text, file, sticker, replyTo, date);
             _messages.Add(randomId, message);
             Save(message);
             return message;

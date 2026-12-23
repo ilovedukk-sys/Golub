@@ -506,6 +506,12 @@ namespace Golub.Client
             return ids;
         }
 
+        /// <summary>Пользователь прослушал голосовое на этом телефоне.</summary>
+        public void ListenHere(PeerId chat, int id)
+        {
+            ReadContents(chat, id);
+        }
+
         // null — в кэше есть не всё.
         private int? CountUnread(PeerId chat, int maxId)
         {

@@ -10,6 +10,7 @@
 | `src/Golub.TL` | Чтение и запись данных Telegram. `Runtime` написан вручную, `Generated` создаётся из схемы |
 | `src/Golub.MTProto` | Протокол MTProto 2.0: шифрование, создание ключа, соединение, доставка запросов |
 | `src/Golub.Client` | Вход, список чатов, история, отправка, файлы, обновления, кэш на диске |
+| `src/Golub.Media` | Картинки WebP и голосовые Ogg Opus: Windows Phone 8.1 таких форматов не знает |
 | `src/Golub.Screens` | Содержимое экранов приложения без привязки к телефону |
 | `src/Golub.App` | Приложение для Windows Phone 8.1: разметка и всё, что зависит от телефона |
 | `src/Golub.Background` | Фоновая задача приложения: раз в полчаса узнаёт, нет ли нового |
@@ -48,15 +49,15 @@ for i in 100 200 300 400 500; do GOLUB_CHAOS=$i dotnet run --project tests/Golub
    [руководству](https://allaboutwindowsphone.com/features/item/24245_Aguideforunlockingthebootloade.php); там же список моделей.
 4. Включите установку приложений программой [Xapload Unlocker](https://github.com/fadilfadz01/XaploadUnlocker-Cpp).
 
-Мы этот путь на телефоне ещё не проверяли.
+«Голубь» уже работает на настоящем телефоне, но именно этот путь мы сами не проходили.
 
 **Установка.** Нужна программа Application Deployment из инструментов Windows Phone 8.1. Их ставит скрипт
 `tools/phone/install.ps1` (см. ниже), программа окажется в папке
 `C:\Program Files (x86)\Microsoft SDKs\Windows Phone\v8.1\Tools\AppDeploy`. Подключите телефон кабелем, разблокируйте
 экран и поставьте `Golub.appx`. Новая сборка ставится поверх прежней, вход и переписка остаются.
 
-**Что умеет.** Список чатов с папками из Telegram и архив, переписка с ответами, правкой, удалением и пересылкой, фото и файлы, поиск,
-контакты, профили, отключение уведомлений чата. Меню сообщения открывается долгим нажатием. Язык (русский или
+**Что умеет.** Список чатов с папками из Telegram и архив, переписка с ответами, правкой, удалением и пересылкой, фото, файлы,
+стикеры и голосовые, поиск, контакты, профили, отключение уведомлений чата. Меню сообщения открывается долгим нажатием. Язык (русский или
 английский), светлая или тёмная тема и цвет берутся из настроек телефона.
 
 **Уведомления.** Когда приложение закрыто, оно раз в полчаса проверяет, нет ли нового: чаще Windows Phone не разрешает,
@@ -168,7 +169,7 @@ tools/update-schema.sh && tools/generate.sh
 
 Затем запустите тесты. Эталоны `Fixtures/telethon.jsonl` обновляет `tools/telethon-fixtures.py`,
 `telethon-crypto.jsonl` — `tools/telethon-crypto.py`, `telethon-srp.jsonl` — `tools/telethon-srp.py`,
-`python-qr.txt` — `tools/python-qr.py`.
+`python-qr.txt` — `tools/python-qr.py`, `webp.jsonl` — `tools/webp-fixtures.py`, `voice-*.ogg` — `tools/voice-fixtures.sh`.
 
 ## Как устроены неподдерживаемые объекты
 
@@ -178,6 +179,11 @@ tools/update-schema.sh && tools/generate.sh
 и исходные байты, так что его можно показать заглушкой и без потерь сохранить в кэш.
 
 ## Лицензии
+
+Тексты лицензий сторонних частей — в [THIRD-PARTY.txt](THIRD-PARTY.txt), этот файл входит и в пакет приложения.
+
+Голосовые раскодирует и создаёт [Concentus](https://github.com/lostromb/concentus) 1.1.7, перевод кодека Opus на C#.
+Декодер WebP написан здесь по спецификациям RFC 6386 и RFC 9649.
 
 `schema/telegram_api.tl` взята из [TDLib](https://github.com/tdlib/td), `schema/mtproto.tl` основана
 на её файле. Обе — под Boost Software License 1.0, текст в `schema/LICENSE_1_0.txt`.

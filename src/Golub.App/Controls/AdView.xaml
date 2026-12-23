@@ -1,0 +1,29 @@
+<UserControl
+    x:Class="Golub.App.AdView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Visibility="Collapsed">
+
+    <Border Background="{ThemeResource PhoneChromeBrush}" Margin="12,6,12,12" Padding="12,8,12,10">
+        <StackPanel>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Ellipse x:Name="PhotoCircle" Width="40" Height="40" Margin="0,2,10,4" VerticalAlignment="Top" />
+                <StackPanel Grid.Column="1">
+                    <TextBlock x:Name="LabelText" FontSize="14" Foreground="{ThemeResource PhoneMidBrush}" />
+                    <TextBlock x:Name="TitleText" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{ThemeResource PhoneAccentBrush}" />
+                </StackPanel>
+                <Button x:Name="MenuButton" Grid.Column="2" BorderThickness="0" MinWidth="44" MinHeight="40" VerticalAlignment="Top" Click="OnMenu">
+                    <SymbolIcon Symbol="More" />
+                </Button>
+            </Grid>
+            <RichTextBlock x:Name="BodyText" FontSize="18" TextWrapping="Wrap" IsTextSelectionEnabled="False" Margin="0,2,0,6" />
+            <Image x:Name="PictureImage" HorizontalAlignment="Left" Stretch="UniformToFill" Margin="0,2,0,6" Tapped="OnPictureTapped" />
+            <Button x:Name="OpenButton" HorizontalAlignment="Stretch" Click="OnOpen" />
+        </StackPanel>
+    </Border>
+</UserControl>

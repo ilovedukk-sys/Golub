@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Golub.Client;
+using Golub.Media;
 using Golub.TL.Api;
 
 namespace Golub.Screens
@@ -26,6 +27,7 @@ namespace Golub.Screens
         private const double MaxPictureWidth = 280;
         private const double MaxPictureHeight = 340;
         private const double MinPictureSide = 80;
+        private const double MaxStickerSide = 180;
 
         // Уменьшенное изображение, которого хватит и плотным экранам: 280 точек разметки — это до 670 точек экрана.
         private const int PreviewSide = 700;
@@ -44,6 +46,10 @@ namespace Golub.Screens
         private string _fileName;
         private string _fileInfo;
         private double _progress;
+        private byte[] _voice;
+        private bool _isUnheard;
+        private bool _isPlaying;
+        private double _played;
 
         internal MessageRow(MessageBase message)
         {
@@ -136,6 +142,9 @@ namespace Golub.Screens
             private set { Set(ref _picture, value); }
         }
 
+        /// <summary>Картинка — стикер: у неё прозрачный фон, и показывать её нужно без рамки.</summary>
+        public bool IsSticker { get; private set; }
+
         /// <summary>Размытая картинка в формате JPEG, пока не загрузится настоящая, или null.</summary>
         public byte[] Placeholder { get; private set; }
 
@@ -161,6 +170,38 @@ namespace Golub.Screens
         {
             get { return _progress; }
             internal set { Set(ref _progress, value); }
+        }
+
+        /// <summary>Громкость голосового по времени, от 0 до 31; null — это не голосовое.</summary>
+        public byte[] Voice
+        {
+            get { return _voice; }
+            private set { Set(ref _voice, value); }
+        }
+
+        public int VoiceSeconds { get; private set; }
+
+        /// <summary>Сколько оно длится, например «0:15».</summary>
+        public string VoiceLength { get; private set; }
+
+        /// <summary>Чужое голосовое ещё не прослушано или своё не прослушал собеседник.</summary>
+        public bool IsUnheard
+        {
+            get { return _isUnheard; }
+            internal set { Set(ref _isUnheard, value); }
+        }
+
+        public bool IsPlaying
+        {
+            get { return _isPlaying; }
+            set { Set(ref _isPlaying, value); }
+        }
+
+        /// <summary>Доля прослушанного, от 0 до 1.</summary>
+        public double Played
+        {
+            get { return _played; }
+            set { Set(ref _played, value); }
         }
 
         /// <summary>Название страницы, на которую ведёт ссылка в тексте, или null.</summary>
@@ -223,9 +264,9 @@ namespace Golub.Screens
             var page = (ordinary.Media as MessageMediaWebPage)?.Webpage as WebPage;
             PageTitle = page == null ? null : page.Title ?? page.SiteName;
             PageText = page?.Description;
-            ShowMedia(client, ordinary);
+            ShowMedia(ordinary);
             // У вложения, которое показать нельзя, хотя бы видно, что оно было.
-            var note = Picture == null && FileName == null ? Texts.Describe(ordinary.Media) : null;
+            var note = Picture == null && FileName == null && Voice == null ? Texts.Describe(ordinary.Media) : null;
             var parts = TextPart.Split(ordinary.MessageValue, ordinary.Entities);
             Text = note == null ? parts : Plain(note + (parts.Length == 0 ? "" : "\n")).Concat(parts).ToArray();
         }
@@ -238,33 +279,45 @@ namespace Golub.Screens
             ReplyToId = outgoing.ReplyTo ?? 0;
             State = outgoing.Error == null ? MessageState.Sending : MessageState.Failed;
             Error = outgoing.Error == null ? null : Texts.Explain(new MTProto.RpcException(400, outgoing.Error));
+            if (outgoing.Sticker != null)
+                Text = Plain(Texts.Sticker(outgoing.Sticker.Emoji));
             var file = outgoing.File;
             if (file == null)
                 return;
-            FileName = file.IsPhoto ? Texts.Describe(new MessageMediaPhoto()) : file.Name;
+            FileName = file.IsPhoto ? Texts.Describe(new MessageMediaPhoto()) : file.Voice != null ? Texts.VoiceMessage + Texts.Length(file.Voice.Seconds) : file.Name;
             Progress = file.IsUploaded || outgoing.Error != null ? 0 : Math.Max(0.01, (double)file.Uploaded / file.Size);
             FileInfo = (Progress == 0 ? "" : Texts.FileSize(file.Uploaded) + " / ") + Texts.FileSize(file.Size);
         }
 
-        private void ShowMedia(TelegramClient client, Message message)
+        /// <summary>Заполняет только картинку и файл.</summary>
+        internal void ShowMedia(Message message)
         {
             var isSticker = ((message.Media as MessageMediaDocument)?.Document as Document)?.Attributes.Any(a => a is DocumentAttributeSticker) == true;
-            // Стикеры хранятся в форматах, которых телефон не знает, поэтому вместо них — подпись с эмодзи.
-            var picture = isSticker ? null : RemoteFile.PreviewOf(message, PreviewSide);
+            var picture = isSticker ? RemoteFile.OfSticker(message) : RemoteFile.PreviewOf(message, PreviewSide);
+            IsSticker = isSticker && picture != null;
             Placeholder = isSticker ? null : RemoteFile.PlaceholderOf(message);
             if (picture != null && picture.Width > 0 && picture.Height > 0)
             {
-                var scale = Math.Min(MaxPictureWidth / picture.Width, MaxPictureHeight / picture.Height);
+                var scale = isSticker ? Math.Min(MaxStickerSide / picture.Width, MaxStickerSide / picture.Height)
+                    : Math.Min(MaxPictureWidth / picture.Width, MaxPictureHeight / picture.Height);
                 PictureWidth = Math.Max(MinPictureSide, Math.Round(picture.Width * scale));
                 PictureHeight = Math.Max(MinPictureSide, Math.Round(picture.Height * scale));
             }
             else
             {
-                PictureWidth = PictureHeight = MaxPictureWidth;
+                PictureWidth = PictureHeight = isSticker ? MaxStickerSide : MaxPictureWidth;
             }
             Picture = picture;
             File = isSticker || message.Media is MessageMediaWebPage ? null : RemoteFile.Of(message);
-            var hasName = File != null && !(message.Media is MessageMediaPhoto);
+            var voice = File == null ? null : ((Document)((message.Media as MessageMediaDocument)?.Document))?.Attributes.OfType<DocumentAttributeAudio>().FirstOrDefault(audio => audio.Voice);
+            if (voice != null)
+            {
+                VoiceSeconds = voice.Duration;
+                VoiceLength = Texts.Length(voice.Duration);
+                IsUnheard = message.MediaUnread;
+                Voice = Waveform.Unpack(voice.Waveform);
+            }
+            var hasName = File != null && voice == null && !(message.Media is MessageMediaPhoto);
             FileName = hasName ? Texts.Describe(message.Media) : null;
             FileInfo = hasName ? Texts.FileSize(File.Size) : null;
         }

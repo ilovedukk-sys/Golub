@@ -3,8 +3,10 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Golub.Client;
+using Golub.Media;
 using Golub.Screens;
 using Windows.Storage;
 using Windows.UI.Core;
@@ -49,16 +51,31 @@ namespace Golub.App
         private bool _isAtEnd;
         private bool _isEndMoved;
 
+        private readonly VoicePlayer _player;
+        private readonly DispatcherTimer _recordTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        private VoiceRecorder _recorder;
+        private DateTime _recordingSince;
+        private bool _isPreparing;
+
         public ChatPage()
         {
             InitializeComponent();
             NavigationCacheMode = NavigationCacheMode.Required; // после просмотра фото прокрутка останется на месте
             Input.PlaceholderText = Texts.WriteHint;
             CannotWriteText.Text = Texts.CannotWrite;
+            CancelButton.Label = Texts.Cancel;
+            StickerButton.Label = Texts.StickerLabel;
+            _player = new VoicePlayer(VoiceElement);
+            _recordTimer.Tick += (sender, e) => ShowRecording();
             PhotoButton.Label = Texts.Photo;
             FileButton.Label = Texts.File;
             SearchButton.Label = Texts.Search;
             InfoButton.Label = Texts.Info;
+            foreach (var ad in new[] { ChannelAd, BotAd })
+            {
+                ad.Opened += OnAdOpened;
+                ad.Hidden += () => _screen?.HideAd();
+            }
         }
 
         /// <summary>Открытый чат; пустой, если страница закрыта.</summary>
@@ -107,6 +124,8 @@ namespace Golub.App
         {
             Window.Current.VisibilityChanged -= OnVisibilityChanged;
             _status.Dispose();
+            _player.Stop();
+            CancelRecording();
             _screen.SaveDraft(Input.Text);
             if (e.NavigationMode != NavigationMode.Back)
                 return;
@@ -126,10 +145,13 @@ namespace Golub.App
         // Приложение сворачивают: система может закрыть его совсем, и недописанное пропало бы.
         private void OnVisibilityChanged(object sender, VisibilityChangedEventArgs e)
         {
-            if (!e.Visible)
-                _screen.SaveDraft(Input.Text);
-            else
+            if (e.Visible)
+            {
                 PlanCheck();
+                return;
+            }
+            _screen.SaveDraft(Input.Text);
+            CancelRecording(); // в фоне система микрофон всё равно отберёт
         }
 
         #endregion
@@ -203,6 +225,8 @@ namespace Golub.App
                 PlanCheck();
                 return;
             }
+            ChannelAd.CheckSeen(List);
+            BotAd.CheckSeen(this);
             var last = panel.LastVisibleIndex;
             _isAtEnd = last == _screen.Rows.Count - 1;
             if (last >= 0 && last < _screen.Rows.Count)
@@ -259,17 +283,40 @@ namespace Golub.App
             ErrorText.Text = _screen.Error ?? "";
             ErrorText.Visibility = VisibleIf(_screen.Error != null);
             Progress.Visibility = VisibleIf(_screen.IsLoading);
-            Input.Visibility = VisibleIf(_screen.CanWrite);
+            ChannelAd.Show(_screen.Chat.IsChannel ? _screen.Ad : null);
+            BotAd.Show(_screen.Chat.IsUser ? _screen.Ad : null);
+            Input.Visibility = VisibleIf(_screen.CanWrite && !IsRecording);
             CannotWriteText.Visibility = VisibleIf(!_screen.CanWrite);
-            PhotoButton.IsEnabled = FileButton.IsEnabled = _screen.CanWrite && !_screen.IsEditing;
-            SendButton.Label = _screen.IsEditing ? Texts.Save : Texts.Send;
-            SendButton.Icon = new SymbolIcon(_screen.IsEditing ? Symbol.Accept : Symbol.Send);
-            SendButton.IsEnabled = _screen.CanWrite && Input.Text.Trim() != "";
+            StickerButton.IsEnabled = PhotoButton.IsEnabled = FileButton.IsEnabled = _screen.CanWrite && !_screen.IsEditing;
+            StickerButton.Visibility = PhotoButton.Visibility = FileButton.Visibility = VisibleIf(!IsRecording);
+            CancelButton.Visibility = RecordingText.Visibility = VisibleIf(IsRecording);
+            RefreshSend();
             TargetBlock.Visibility = VisibleIf(_screen.Target != null);
             if (_screen.Target == null)
                 return;
             TargetTitleText.Text = _screen.TargetTitle;
             TargetBodyText.Text = _screen.TargetText;
+        }
+
+        /// <summary>Пишется голосовое или уже готовится к отправке.</summary>
+        private bool IsRecording
+        {
+            get { return _recorder != null || _isPreparing; }
+        }
+
+        // Одна кнопка на всё: пока поле пустое, она записывает голос.
+        private bool IsMicrophone
+        {
+            get { return !IsRecording && !_screen.IsEditing && Input.Text.Trim() == ""; }
+        }
+
+        private void RefreshSend()
+        {
+            var symbol = _screen.IsEditing ? Symbol.Accept : IsMicrophone ? Symbol.Microphone : Symbol.Send;
+            if ((SendButton.Icon as SymbolIcon)?.Symbol != symbol)
+                SendButton.Icon = new SymbolIcon(symbol);
+            SendButton.Label = _screen.IsEditing ? Texts.Save : IsMicrophone ? Texts.RecordVoice : Texts.Send;
+            SendButton.IsEnabled = _screen.CanWrite && !_isPreparing && (!_screen.IsEditing || Input.Text.Trim() != "");
         }
 
         private static Visibility VisibleIf(bool condition)
@@ -286,11 +333,21 @@ namespace Golub.App
             if (_screen == null)
                 return;
             _screen.Typed(Input.Text);
-            SendButton.IsEnabled = _screen.CanWrite && Input.Text.Trim() != "";
+            RefreshSend();
         }
 
         private async void OnSend(object sender, RoutedEventArgs e)
         {
+            if (_recorder != null)
+            {
+                await SendVoiceAsync();
+                return;
+            }
+            if (IsMicrophone)
+            {
+                await StartRecordingAsync();
+                return;
+            }
             var text = Input.Text;
             // Поле очищается сразу: пока правка идёт на сервер, вторая копия по повторному нажатию не нужна.
             Input.Text = "";
@@ -298,6 +355,92 @@ namespace Golub.App
             var screen = _screen;
             if (!await screen.SubmitAsync(text) && screen == _screen && Input.Text == "")
                 Input.Text = text;
+        }
+
+        private async Task StartRecordingAsync()
+        {
+            _player.Stop();
+            var recorder = _recorder = new VoiceRecorder();
+            _recordingSince = DateTime.UtcNow;
+            ShowRecording();
+            Refresh();
+            try
+            {
+                await recorder.StartAsync();
+                if (recorder != _recorder)
+                    return; // пока микрофон включался, запись отменили или уже отправляют
+                _recordingSince = DateTime.UtcNow;
+                _recordTimer.Start();
+            }
+            catch (Exception)
+            {
+                if (recorder != _recorder)
+                    return;
+                CancelRecording();
+                await new MessageDialog(Texts.NoMicrophone).ShowAsync();
+            }
+        }
+
+        private void ShowRecording()
+        {
+            RecordingText.Text = _isPreparing ? Texts.PreparingVoice : Texts.Recording + (DateTime.UtcNow - _recordingSince).ToString(@"m\:ss");
+        }
+
+        private async Task SendVoiceAsync()
+        {
+            var recorder = _recorder;
+            var screen = _screen;
+            _recordTimer.Stop();
+            _recorder = null;
+            _isPreparing = true;
+            ShowRecording();
+            Refresh();
+            try
+            {
+                var wave = await recorder.StopAsync();
+                var recording = await Task.Run(() => VoiceWriter.Encode(wave, CancellationToken.None));
+                _isAtEnd = true;
+                await screen.SendVoiceAsync(recording);
+            }
+            catch (FormatException)
+            {
+                // Кнопку отпустили раньше, чем что-то записалось.
+            }
+            catch (Exception)
+            {
+                await recorder.CancelAsync();
+                await new MessageDialog(Texts.NoMicrophone).ShowAsync();
+            }
+            _isPreparing = false;
+            if (_screen != null)
+                Refresh();
+        }
+
+        private void OnCancelRecording(object sender, RoutedEventArgs e)
+        {
+            CancelRecording();
+        }
+
+        private async void CancelRecording()
+        {
+            var recorder = _recorder;
+            if (recorder == null)
+                return;
+            _recordTimer.Stop();
+            _recorder = null;
+            if (_screen != null)
+                Refresh();
+            await recorder.CancelAsync();
+        }
+
+        private void OnSendSticker(object sender, RoutedEventArgs e)
+        {
+            var screen = _screen;
+            Frame.Navigate(typeof(StickersPage), new StickerRequest(sticker =>
+            {
+                _isAtEnd = true;
+                screen.SendSticker(sticker);
+            }));
         }
 
         private void OnSendPhoto(object sender, RoutedEventArgs e)
@@ -399,7 +542,7 @@ namespace Golub.App
 
         private async void OnFile(MessageView view, MessageRow row)
         {
-            if (row.File == null || row.Progress > 0)
+            if (row.File == null || row.Voice != null || row.Progress > 0)
                 return;
             if (row.FileName == null)
             {
@@ -412,6 +555,14 @@ namespace Golub.App
                     await PhoneFiles.LaunchAsync(stream, FileNames.Safe(row.File, row.Id));
         }
 
+        private async void OnVoice(MessageRow row, double? share)
+        {
+            var screen = _screen;
+            await _player.ToggleAsync(row, share, () => screen.OpenFileAsync(row));
+            if (row.IsPlaying)
+                screen.Listened(row);
+        }
+
         private async void OnReplyShown(MessageView view, MessageRow row)
         {
             await ShowAsync(row.ReplyToId);
@@ -419,15 +570,29 @@ namespace Golub.App
 
         private async void OnLink(TextPart link)
         {
+            await OpenAsync(link, link.IsMasked, false);
+        }
+
+        private async void OnAdOpened(TextPart link)
+        {
+            await OpenAsync(link, AdRow.NeedsQuestion(link), true);
+        }
+
+        /// <param name="toChat">Открыть сразу переписку, а не сведения о чате.</param>
+        private async Task OpenAsync(TextPart link, bool needsQuestion, bool toChat)
+        {
             if (link.Link != null)
             {
-                if (link.IsMasked && !await ConfirmAsync(link.Link.AbsoluteUri))
-                    return;
-                await Windows.System.Launcher.LaunchUriAsync(link.Link);
+                if (!needsQuestion || await ConfirmAsync(link.Link.AbsoluteUri))
+                    await Windows.System.Launcher.LaunchUriAsync(link.Link);
                 return;
             }
             var chat = await _screen.FindMentionedAsync(link);
-            if (!chat.IsEmpty)
+            if (chat.IsEmpty)
+                return;
+            if (toChat || link.MessageId != 0)
+                Frame.Navigate(typeof(ChatPage), new ChatAddress(chat, link.MessageId));
+            else
                 Frame.Navigate(typeof(ProfilePage), chat);
         }
 

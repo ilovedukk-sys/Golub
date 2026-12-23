@@ -10,7 +10,7 @@ namespace Golub.Tests;
 public class TextTests
 {
     static string Show(string text, params MessageEntityBase[] entities) => string.Join("|", TextPart.Split(text, entities).Select(p =>
-        p.Text + (p.Style == TextStyle.None ? "" : $"<{p.Style}>") + (p.Link == null ? "" : $"→{p.Link}") + (p.Username == null ? "" : $"→@{p.Username}")
+        p.Text + (p.Style == TextStyle.None ? "" : $"<{p.Style}>") + (p.Link == null ? "" : $"→{p.Link}") + (p.Username == null ? "" : $"→@{p.Username}{(p.MessageId == 0 ? "" : "/" + p.MessageId)}")
         + (p.Person.IsEmpty ? "" : $"→{p.Person.Id}")));
 
     [Fact]
@@ -39,7 +39,9 @@ public class TextTests
             new MessageEntityUrl { Offset = 0, Length = 13 }, new MessageEntityBold { Offset = 0, Length = 8 }));
         // Чаты открываются прямо здесь, а приглашения и сообщения — нет.
         Assert.Equal("t.me/durov→@durov", Show("t.me/durov", new MessageEntityUrl { Offset = 0, Length = 10 }));
-        Assert.Equal("t.me/durov/5→http://t.me/durov/5", Show("t.me/durov/5", new MessageEntityUrl { Offset = 0, Length = 12 }));
+        Assert.Equal("t.me/durov/5→@durov/5", Show("t.me/durov/5", new MessageEntityUrl { Offset = 0, Length = 12 }));
+        Assert.Equal("t.me/bot?start=x→@bots", Show("t.me/bot?start=x", new MessageEntityTextUrl { Offset = 0, Length = 16, Url = "https://t.me/bots?start=x" }));
+        Assert.Equal("t.me/addstickers/x→http://t.me/addstickers/x", Show("t.me/addstickers/x", new MessageEntityUrl { Offset = 0, Length = 18 }));
         Assert.Equal("t.me/+abcd→http://t.me/+abcd", Show("t.me/+abcd", new MessageEntityUrl { Offset = 0, Length = 10 }));
         // Программы телефона ссылка из сообщения не запустит.
         Assert.Equal("тут", Show("тут", new MessageEntityTextUrl { Offset = 0, Length = 3, Url = "ms-settings:lock" }));

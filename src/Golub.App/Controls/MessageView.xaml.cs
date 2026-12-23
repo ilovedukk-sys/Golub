@@ -4,11 +4,10 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using Golub.Screens;
+using Windows.Foundation;
 using Windows.UI;
-using Windows.UI.Text;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Documents;
 using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
 
@@ -16,6 +15,9 @@ namespace Golub.App
 {
     public delegate void MessageHandler(MessageView view, MessageRow row);
     public delegate void LinkHandler(TextPart link);
+
+    /// <param name="share">С какого места слушать, от 0 до 1; null — продолжить или остановить.</param>
+    public delegate void VoiceHandler(MessageRow row, double? share);
 
     /// <summary>
     /// Одно сообщение в переписке. Список использует такие элементы повторно: при прокрутке тот же элемент получает другую
@@ -31,6 +33,8 @@ namespace Golub.App
         private const double OppositeMargin = 52;
 
         private static readonly Brush White = new SolidColorBrush(Colors.White);
+        private static readonly Brush Clear = new SolidColorBrush(Colors.Transparent);
+        private static readonly Brush Shade = new SolidColorBrush(Color.FromArgb(0x33, 0, 0, 0));
 
         private CancellationTokenSource _loading = new CancellationTokenSource();
         private string _picture;
@@ -52,6 +56,9 @@ namespace Golub.App
 
         public event LinkHandler LinkRequested;
 
+        /// <summary>Нажато голосовое.</summary>
+        public event VoiceHandler VoiceRequested;
+
         public object Row
         {
             get { return GetValue(RowProperty); }
@@ -71,6 +78,7 @@ namespace Golub.App
             view.Show(row);
             view.ShowText(row);
             view.ShowPicture(row);
+            view.ShowVoice(row);
         }
 
         private void OnChanged(object sender, PropertyChangedEventArgs e)
@@ -80,6 +88,10 @@ namespace Golub.App
                 ShowText(row);
             else if (e.PropertyName == "Picture")
                 ShowPicture(row);
+            else if (e.PropertyName == "Voice")
+                ShowVoice(row);
+            else if (e.PropertyName == "Played" || e.PropertyName == "IsPlaying")
+                ShowPlayback(row); // приходит много раз в секунду
             else
                 Show(row);
         }
@@ -94,9 +106,10 @@ namespace Golub.App
                 return;
 
             var isMine = row.IsOutgoing;
-            var ink = isMine ? White : Theme("PhoneForegroundBrush");
-            var accent = isMine ? White : Theme("PhoneAccentBrush");
-            Bubble.Background = isMine ? Theme("PhoneAccentBrush") : Theme("PhoneChromeBrush");
+            var isFilled = isMine && !row.IsSticker;
+            var ink = isFilled ? White : Theme("PhoneForegroundBrush");
+            var accent = isFilled ? White : Theme("PhoneAccentBrush");
+            Bubble.Background = row.IsSticker ? Clear : isMine ? Theme("PhoneAccentBrush") : Theme("PhoneChromeBrush");
             Bubble.HorizontalAlignment = isMine ? HorizontalAlignment.Right : HorizontalAlignment.Left;
             Bubble.Margin = new Thickness(isMine ? OppositeMargin : SideMargin, 3, isMine ? SideMargin : OppositeMargin, 3);
             foreach (var text in new[] { ForwardedText, ReplyBodyText, FileNameText, FileInfoText, PageBodyText, TimeText })
@@ -105,6 +118,9 @@ namespace Golub.App
                 text.Foreground = accent;
             BodyText.Foreground = ink;
             FileIcon.Foreground = ink;
+            VoiceIcon.Foreground = VoiceLengthText.Foreground = ink;
+            VoiceBack.Fill = VoiceFront.Fill = UnheardDot.Fill = accent;
+            UnheardDot.Visibility = VisibleIf(row.IsUnheard);
             ReplyBlock.BorderBrush = PageBlock.BorderBrush = accent;
             // На цвете темы красный текст не прочитать.
             ErrorText.Foreground = ink;
@@ -151,37 +167,8 @@ namespace Golub.App
                 EventText.Text = string.Concat(row.Text.Select(part => part.Text));
                 return;
             }
-            BodyText.Blocks.Clear();
             BodyText.Visibility = VisibleIf(row.Text.Length > 0);
-            if (row.Text.Length == 0)
-                return;
-            var paragraph = new Paragraph();
-            foreach (var part in row.Text)
-                paragraph.Inlines.Add(Create(part, row.IsOutgoing));
-            BodyText.Blocks.Add(paragraph);
-        }
-
-        private Inline Create(TextPart part, bool isOutgoing)
-        {
-            var run = new Run { Text = part.Text };
-            if ((part.Style & TextStyle.Bold) != 0)
-                run.FontWeight = FontWeights.SemiBold;
-            if ((part.Style & TextStyle.Italic) != 0)
-                run.FontStyle = FontStyle.Italic;
-            if ((part.Style & TextStyle.Code) != 0)
-                run.FontFamily = new FontFamily("Courier New");
-            if (part.IsLink)
-            {
-                var link = new Hyperlink { Foreground = isOutgoing ? White : Theme("PhoneAccentBrush") };
-                link.Inlines.Add(run);
-                link.Click += (sender, e) => LinkRequested?.Invoke(part);
-                return link;
-            }
-            if ((part.Style & TextStyle.Underline) == 0)
-                return run;
-            var underline = new Underline();
-            underline.Inlines.Add(run);
-            return underline;
+            FormattedText.Fill(BodyText, row.Text, row.IsOutgoing ? White : Theme("PhoneAccentBrush"), link => LinkRequested?.Invoke(link));
         }
 
         private async void ShowPicture(MessageRow row)
@@ -197,6 +184,7 @@ namespace Golub.App
             PictureImage.Source = PlaceholderImage.Source = null;
             if (row.Picture == null)
                 return;
+            PictureBlock.Background = row.IsSticker ? Clear : Shade;
             PictureBlock.Width = row.PictureWidth;
             PictureBlock.Height = row.PictureHeight;
             var loading = Pictures.LoadAsync(row.Picture, row.PictureWidth, stop);
@@ -212,6 +200,37 @@ namespace Golub.App
             PictureImage.Source = image;
             if (image != null)
                 PlaceholderImage.Source = null;
+        }
+
+        private void ShowVoice(MessageRow row)
+        {
+            VoiceBlock.Visibility = VisibleIf(row.Voice != null);
+            if (row.Voice == null)
+                return;
+            VoiceBack.Data = VoiceBars.Draw(row.Voice, VoiceBarsBlock.Height);
+            VoiceFront.Data = VoiceBars.Draw(row.Voice, VoiceBarsBlock.Height);
+            VoiceLengthText.Text = row.VoiceLength;
+            ShowPlayback(row);
+        }
+
+        private void ShowPlayback(MessageRow row)
+        {
+            VoiceIcon.Symbol = row.IsPlaying ? Symbol.Pause : Symbol.Play;
+            VoicePlayed.Rect = new Rect(0, 0, VoiceBars.Width * row.Played, VoiceBarsBlock.Height);
+        }
+
+        private void OnVoiceTapped(object sender, TappedRoutedEventArgs e)
+        {
+            VoiceRequested?.Invoke((MessageRow)Row, null);
+        }
+
+        private void OnVoiceBarsTapped(object sender, TappedRoutedEventArgs e)
+        {
+            var row = (MessageRow)Row;
+            if (!row.IsPlaying && row.Played == 0)
+                return; // ещё не играет: нажатие просто запустит его
+            e.Handled = true;
+            VoiceRequested?.Invoke(row, e.GetPosition(VoiceBarsBlock).X / VoiceBars.Width);
         }
 
         private void OnHolding(object sender, HoldingRoutedEventArgs e)

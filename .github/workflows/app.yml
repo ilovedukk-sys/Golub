@@ -10,6 +10,7 @@ on:
       - src/Golub.Background/**
       - src/Golub.Screens/**
       - src/Golub.Client/**
+      - src/Golub.Media/**
       - src/Golub.MTProto/**
       - src/Golub.TL/**
       - tools/phone/**

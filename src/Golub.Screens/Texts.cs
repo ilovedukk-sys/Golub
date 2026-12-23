@@ -171,6 +171,8 @@ namespace Golub.Screens
         }
 
         public static string SavedMessages { get { return T("Избранное", "Saved Messages"); } }
+        internal static string RecentStickers { get { return T("недавние", "recent"); } }
+        internal static string NoStickers { get { return T("Здесь пока пусто.", "Nothing here yet."); } }
         internal static string NoContacts { get { return T("Контактов пока нет.", "No contacts yet."); } }
         internal static string NothingFound { get { return T("Ничего не найдено.", "Nothing found."); } }
         internal static string NoChats { get { return T("Чатов пока нет.", "No chats yet."); } }

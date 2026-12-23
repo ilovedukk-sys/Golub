@@ -21,13 +21,14 @@ namespace Golub.Screens
     /// <summary>Кусок текста с одним оформлением.</summary>
     public sealed class TextPart
     {
-        internal TextPart(string text, TextStyle style, Uri link, string username, PeerId person)
+        internal TextPart(string text, TextStyle style, Uri link, string username, PeerId person, int messageId = 0)
         {
             Text = text;
             Style = style;
             Link = link;
             Username = username;
             Person = person;
+            MessageId = messageId;
         }
 
         public string Text { get; }
@@ -42,6 +43,9 @@ namespace Golub.Screens
         /// <summary>Упомянутый человек без имени пользователя; пустой — его нет.</summary>
         public PeerId Person { get; }
 
+        /// <summary>Ссылка ведёт на это сообщение в чате <see cref="Username"/>; 0 — просто на чат.</summary>
+        public int MessageId { get; }
+
         public bool IsLink
         {
             get { return Link != null || Username != null || !Person.IsEmpty; }
@@ -51,6 +55,14 @@ namespace Golub.Screens
         public bool IsMasked
         {
             get { return Link != null && !Text.Contains(Link.Host) && Link.Scheme.StartsWith("http", StringComparison.Ordinal); }
+        }
+
+        /// <summary>Адрес, который прислал сервер отдельно от текста.</summary>
+        /// <returns>null, если открывать его небезопасно.</returns>
+        internal static TextPart Of(string url)
+        {
+            var part = Create(url, TextStyle.None, new MessageEntityTextUrl { Url = url }, url);
+            return part.IsLink ? part : null;
         }
 
         /// <summary>Делит текст на части по разметке сервера. Она может пересекаться и выходить за край текста.</summary>
@@ -96,9 +108,10 @@ namespace Golub.Screens
             Uri link;
             if (address == null || !Uri.TryCreate(address, UriKind.Absolute, out link) || !IsSafe(link))
                 link = null;
+            var messageId = 0;
             if (link != null)
-                username = ChatIn(link);
-            return new TextPart(piece, style, username == null ? link : null, username, person);
+                username = ChatIn(link, out messageId);
+            return new TextPart(piece, style, username == null ? link : null, username, person, messageId);
         }
 
         // Другие схемы запускают программы телефона, а адрес прислал неизвестно кто.
@@ -107,16 +120,21 @@ namespace Golub.Screens
             return link.Scheme == "http" || link.Scheme == "https" || link.Scheme == "mailto" || link.Scheme == "tel";
         }
 
-        /// <summary>Ссылки вида t.me/имя ведут в чат, который открывается прямо здесь.</summary>
+        /// <summary>Ссылки вида t.me/имя и t.me/имя/номер ведут в чат, который открывается прямо здесь.</summary>
         /// <returns>Имя пользователя или null.</returns>
-        private static string ChatIn(Uri link)
+        private static string ChatIn(Uri link, out int messageId)
         {
+            messageId = 0;
             if (link.Host != "t.me" && link.Host != "telegram.me" && link.Host != "www.t.me")
                 return null;
-            var name = link.AbsolutePath.Trim('/');
-            var isName = name.Length >= 4 && link.Query == "" && name.All(c => c == '_' || c < 128 && char.IsLetterOrDigit(c));
-            return isName ? name : null;
+            var path = link.AbsolutePath.Trim('/').Split('/');
+            var name = path[0];
+            var isName = name.Length >= 4 && name.All(c => c == '_' || c < 128 && char.IsLetterOrDigit(c));
+            return isName && (path.Length == 1 || path.Length == 2 && int.TryParse(path[1], out messageId) && messageId > 0) && !Reserved.Contains(name) ? name : null;
         }
+
+        // Эти слова в ссылках t.me — не имена, а команды.
+        private static readonly string[] Reserved = { "joinchat", "addstickers", "addemoji", "addlist", "addtheme", "setlanguage", "share", "proxy", "socks", "login", "confirmphone", "invoice", "giftcode", "boost" };
 
         private sealed class Mark
         {

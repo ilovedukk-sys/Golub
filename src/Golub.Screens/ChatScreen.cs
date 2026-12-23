@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Golub.Client;
+using Golub.Media;
 using Golub.TL.Api;
 
 namespace Golub.Screens
@@ -51,6 +52,7 @@ namespace Golub.Screens
         private bool _canWrite;
         private MessageRow _target;
         private bool _isEditing;
+        private AdRow _ad;
 
         public ChatScreen(TelegramClient client, PeerId chat)
         {
@@ -82,6 +84,7 @@ namespace Golub.Screens
                 Put(outgoing);
             MarkUnread();
             LoadProfile();
+            LoadAd();
         }
 
         #region Для разметки
@@ -98,6 +101,13 @@ namespace Golub.Screens
         {
             get { return _title; }
             private set { Set(ref _title, value); }
+        }
+
+        /// <summary>Реклама в канале или боте; null — её нет.</summary>
+        public AdRow Ad
+        {
+            get { return _ad; }
+            private set { Set(ref _ad, value); }
         }
 
         /// <summary>Печатает, в сети, сколько участников.</summary>
@@ -329,13 +339,39 @@ namespace Golub.Screens
             return true;
         }
 
-        /// <summary>Отправляет фото или файл. Содержимое копируется сразу.</summary>
+        public void SendSticker(Sticker sticker)
+        {
+            var target = IsEditing ? null : Target;
+            StopTargeting();
+            ForgetUnread();
+            _client.SendSticker(Chat, sticker, target?.Id);
+        }
+
+        /// <summary>Отправляет голосовое, даже если из чата уже вышли: запись готовится не сразу, и пропасть она не должна.</summary>
+        public Task<bool> SendVoiceAsync(VoiceRecording recording)
+        {
+            var target = IsEditing ? null : Target;
+            StopTargeting();
+            ForgetUnread();
+            return TryAsync(() => _client.SendVoiceAsync(Chat, new MemoryStream(recording.Content), new VoiceInfo(recording.Seconds, recording.Waveform), target?.Id));
+        }
+
+        /// <summary>Голосовое начали слушать.</summary>
+        public void Listened(MessageRow row)
+        {
+            if (row.IsOutgoing || !row.IsUnheard || !_client.IsLoggedIn)
+                return;
+            row.IsUnheard = false;
+            _client.MarkListened(Chat, row.Id);
+        }
+
+        /// <summary>Отправляет фото или файл. Содержимое копируется сразу. Выход из чата отправку не отменяет.</summary>
         public Task<bool> SendFileAsync(Stream content, string name, string mimeType, bool isPhoto, string caption)
         {
             var target = IsEditing ? null : Target;
             StopTargeting();
             ForgetUnread();
-            return TryAsync(() => _client.SendFileAsync(Chat, content, name, mimeType, isPhoto, caption.Trim(), target?.Id, _closing.Token));
+            return TryAsync(() => _client.SendFileAsync(Chat, content, name, mimeType, isPhoto, caption.Trim(), target?.Id));
         }
 
         /// <summary>Экран закрывается: недописанное не пропадёт.</summary>
@@ -770,6 +806,28 @@ namespace Golub.Screens
             {
                 // Число участников — мелочь, без него можно обойтись.
             }
+        }
+
+        private async void LoadAd()
+        {
+            try
+            {
+                if (!_client.CanReach(Chat))
+                    await _reachable.Task;
+                var ad = await _client.GetAdAsync(Chat, _closing.Token);
+                if (ad != null && !_closing.IsCancellationRequested)
+                    Ad = new AdRow(_client, Chat, ad);
+            }
+            catch (Exception)
+            {
+                // Чат открывают не ради рекламы: в следующий раз она загрузится.
+            }
+        }
+
+        /// <summary>На рекламу пожаловались: она исчезает.</summary>
+        public void HideAd()
+        {
+            Ad = null;
         }
 
         private bool IsProtected()

@@ -174,6 +174,31 @@ namespace Golub.Client
             return Read(account => account.Peers.Title(id));
         }
 
+        /// <summary>Официальная реклама Telegram в канале или боте. Показывать её обязывают условия API.</summary>
+        /// <returns>null, если здесь её не бывает или сейчас нет.</returns>
+        public Task<ChatAd> GetAdAsync(PeerId chat, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().Ads.GetAsync(chat, cancellation);
+        }
+
+        /// <summary>Сообщает, что весь текст рекламы побывал на экране.</summary>
+        public Task AdSeenAsync(ChatAd ad)
+        {
+            return Current().Ads.SeenAsync(ad);
+        }
+
+        /// <param name="isMedia">Нажали на вложение, а не на кнопку или ссылку.</param>
+        public Task AdClickedAsync(ChatAd ad, bool isMedia)
+        {
+            return Current().Ads.ClickedAsync(ad, isMedia);
+        }
+
+        /// <param name="option">Выбранная причина; пусто — сначала спросить, какие они бывают.</param>
+        public Task<ChannelsSponsoredMessageReportResultBase> ReportAdAsync(PeerId chat, ChatAd ad, byte[] option, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().Ads.ReportAsync(chat, ad, option, cancellation);
+        }
+
         /// <summary>К этому собеседнику уже можно обращаться. О новом чате фоновая проверка узнаёт раньше приложения.</summary>
         public bool CanReach(PeerId id)
         {
@@ -237,6 +262,12 @@ namespace Golub.Client
             Change(account => account.MarkRead(chat, maxId));
         }
 
+        /// <summary>Отмечает голосовое прослушанным: отправитель это увидит.</summary>
+        public void MarkListened(PeerId chat, int messageId)
+        {
+            Change(account => account.MarkListened(chat, messageId));
+        }
+
         /// <summary>Чат открыт на экране: его счётчики уточняются, а канал начинает обновляться без пропусков.</summary>
         public void OpenChat(PeerId chat)
         {
@@ -261,6 +292,32 @@ namespace Golub.Client
             Change(account => message = account.Send(chat, text, replyTo));
             Flush();
             return message;
+        }
+
+        /// <summary>Ставит стикер в очередь отправки: без связи он уйдёт, когда она появится.</summary>
+        public OutgoingMessage SendSticker(PeerId chat, Sticker sticker, int? replyTo = null)
+        {
+            OutgoingMessage message = null;
+            Change(account => message = account.Send(chat, sticker, replyTo));
+            Flush();
+            return message;
+        }
+
+        /// <summary>Недавние стикеры, от новых к старым.</summary>
+        public Task<Sticker[]> GetRecentStickersAsync(CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().Stickers.GetRecentAsync(cancellation);
+        }
+
+        /// <summary>Установленные наборы стикеров, по порядку.</summary>
+        public Task<StickerSet[]> GetStickerSetsAsync(CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().Stickers.GetSetsAsync(cancellation);
+        }
+
+        public Task<Sticker[]> GetStickersAsync(StickerSet set, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().Stickers.GetAsync(set, cancellation);
         }
 
         /// <summary>Меняет текст своего сообщения или подпись. Оформление текста при этом пропадает.</summary>
@@ -315,7 +372,17 @@ namespace Golub.Client
         public async Task<OutgoingMessage> SendFileAsync(PeerId chat, Stream content, string name, string mimeType, bool isPhoto,
             string caption = "", int? replyTo = null, CancellationToken cancellation = default(CancellationToken))
         {
-            var message = await Current().SendFileAsync(chat, content, name, mimeType, isPhoto, caption, replyTo, cancellation).ConfigureAwait(false);
+            var message = await Current().SendFileAsync(chat, content, name, mimeType, isPhoto, null, caption, replyTo, cancellation).ConfigureAwait(false);
+            Flush();
+            return message;
+        }
+
+        /// <summary>Отправляет голосовое сообщение.</summary>
+        /// <param name="content">Запись в формате Ogg Opus.</param>
+        public async Task<OutgoingMessage> SendVoiceAsync(PeerId chat, Stream content, VoiceInfo voice, int? replyTo = null,
+            CancellationToken cancellation = default(CancellationToken))
+        {
+            var message = await Current().SendFileAsync(chat, content, "voice.ogg", "audio/ogg", false, voice, "", replyTo, cancellation).ConfigureAwait(false);
             Flush();
             return message;
         }

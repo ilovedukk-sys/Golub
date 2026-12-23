@@ -40,6 +40,15 @@ sealed partial class FakeTelegram
     public Message ReceiveDocument(PeerId id, byte[] content, string name, int dc = 2) => _server.Locked(() =>
         ReceiveMedia(id, Media(Store(dc, new() { [""] = content }), name)));
 
+    public Message ReceiveVoice(PeerId id, byte[] content, int seconds, byte[] waveform) => _server.Locked(() =>
+    {
+        var media = (MessageMediaDocument)Media(Store(HomeDc, new() { [""] = content }), "voice");
+        media.Voice = true;
+        var document = (Document)media.Document;
+        (document.MimeType, document.Attributes) = ("audio/ogg", [new DocumentAttributeAudio { Voice = true, Duration = seconds, Waveform = waveform }]);
+        return ReceiveMedia(id, media, isUnread: true);
+    });
+
     /// <param name="sizes">Содержимое по обозначениям размеров: m, x, y…</param>
     public Message ReceivePhoto(PeerId id, Dictionary<string, byte[]> sizes, int dc = 2) => _server.Locked(() =>
         ReceiveMedia(id, Media(Store(dc, sizes), null)));
@@ -98,11 +107,11 @@ sealed partial class FakeTelegram
         _ => null,
     });
 
-    Message ReceiveMedia(PeerId id, MessageMediaBase media)
+    Message ReceiveMedia(PeerId id, MessageMediaBase media, bool isUnread = false)
     {
         var chat = _chats[id];
         var message = NewMessage(chat, "", id.IsUser ? id.Id : 101);
-        message.Media = media;
+        (message.Media, message.MediaUnread) = (media, isUnread);
         Publish(chat, new UpdateNewMessage { Message = message });
         return message;
     }
@@ -245,6 +254,8 @@ sealed partial class FakeTelegram
     {
         if (_sentByRandomId.ContainsKey(request.RandomId))
             return Send(request.Peer, request.Message, request.RandomId, request.ReplyTo, null);
+        if (request.Media is InputMediaDocument)
+            return SendSticker(request);
         var document = request.Media as InputMediaUploadedDocument;
         var input = document?.File ?? ((InputMediaUploadedPhoto)request.Media).File;
         var (id, count, name) = input is InputFileBig big ? (big.Id, big.Parts, big.Name) : (((InputFile)input).Id, ((InputFile)input).Parts, ((InputFile)input).Name);
@@ -262,6 +273,16 @@ sealed partial class FakeTelegram
             return Error(400, "FILE_PARTS_INVALID");
         _uploads.Remove(id);
         var stored = Store(HomeDc, document != null ? new() { [""] = content } : new() { ["m"] = content[..(content.Length / 10 + 1)], ["y"] = content });
+        if (document?.Attributes is [DocumentAttributeAudio { Voice: true } voice])
+        {
+            var media = (MessageMediaDocument)Media(stored, name);
+            media.Voice = true;
+            var recorded = (Document)media.Document;
+            (recorded.MimeType, recorded.Attributes) = (document.MimeType, [voice]);
+            if (document.ForceFile)
+                _server.Violations.Add("Голосовое отправлено как файл");
+            return Send(request.Peer, request.Message, request.RandomId, request.ReplyTo, media);
+        }
         if (document != null && (!document.ForceFile || document.Attributes is not [DocumentAttributeFilename { FileName: var given }] || given != name))
             _server.Violations.Add("Документ отправлен без имени или force_file");
         return Send(request.Peer, request.Message, request.RandomId, request.ReplyTo, Media(stored, name));
