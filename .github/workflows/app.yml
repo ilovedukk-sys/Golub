@@ -5,7 +5,6 @@ name: Приложение для телефона
 on:
   push:
     branches: [main, 'stage-*']
-    tags: ['v*']
     paths:
       - src/Golub.App/**
       - src/Golub.Background/**
@@ -85,11 +84,11 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-  # В пакет вшиты ключи Telegram API, а репозиторий открытый. Поэтому по метке создаётся только черновик:
-  # его видит владелец репозитория, и публиковать ли его, решает он.
+  # Когда в main появляется новая версия, для неё создаётся черновик релиза. Черновик видит только владелец репозитория:
+  # в пакет вшиты ключи Telegram API, поэтому публиковать ли его, решает он сам. Метку GitHub поставит при публикации.
   release:
     name: Черновик релиза
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/main'
     needs: phone
     runs-on: ubuntu-latest
     permissions:
@@ -103,11 +102,4 @@ jobs:
       - name: Черновик
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          version="${TAG#v}"
-          grep -q "Version=\"$version\." src/Golub.App/Package.appxmanifest || { echo "::error::В манифесте другая версия, не $version"; exit 1; }
-          awk -v title="## $version" '$0 == title { found = 1; next } /^## / { found = 0 } found' CHANGELOG.md > notes.md
-          grep -q . notes.md || { echo "::error::В CHANGELOG.md нет раздела $version"; exit 1; }
-          mv release/Golub.appx "release/Golub-$version.appx"
-          gh release create "$TAG" "release/Golub-$version.appx" --draft --verify-tag --title "Голубь $version" --notes-file notes.md
+        run: bash tools/phone/release.sh release/Golub.appx
