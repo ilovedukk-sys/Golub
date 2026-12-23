@@ -1,5 +1,6 @@
 using System;
 using Golub.Client;
+using Golub.MTProto;
 using Golub.TL.Api;
 
 namespace Golub.Screens
@@ -285,6 +286,51 @@ namespace Golub.Screens
 
         public static string ClearFiles { get { return T("стереть скачанное", "clear downloads"); } }
         public static string PhotosAnywhere { get { return T("загружать фото и без Wi‑Fi", "load photos without Wi‑Fi"); } }
+        public static string ProxyTitle { get { return T("прокси", "proxy"); } }
+        public static string ProxyOff { get { return T("выключен", "off"); } }
+        public static string ProxySwitch { get { return T("соединяться через прокси", "connect through a proxy"); } }
+        public static string ProxyAdd { get { return T("добавить прокси", "add a proxy"); } }
+        public static string ProxySaved { get { return T("сохранённые", "saved"); } }
+        public static string ProxyInUse { get { return T("включён", "in use"); } }
+        public static string ProxyChecking { get { return T("проверка…", "checking…"); } }
+        public static string ProxyUse { get { return T("подключиться", "connect"); } }
+        public static string ProxyLink { get { return T("ссылка на прокси", "proxy link"); } }
+        public static string ProxyLinkNote { get { return T("Ссылку можно скопировать и отправить. В ней есть всё для подключения, и пароль тоже.", "You can copy and send this link. It contains everything needed to connect, including the password."); } }
+        public static string ProxyNote { get { return T("Прокси помогает, если Telegram не открывается напрямую. Звонки идут мимо него.", "A proxy helps when Telegram cannot be reached directly. Calls do not go through it."); } }
+        public static string ProxyQuestion { get { return T("Подключиться через прокси?", "Connect through this proxy?"); } }
+        public static string ProxyOwnerNote { get { return T("Владелец прокси узнает ваш IP‑адрес, но прочесть переписку не сможет.", "The proxy owner will see your IP address but cannot read your messages."); } }
+        public static string ProxyAddressNote { get { return T("Ссылка вида https://t.me/proxy?… или адрес с портом, например proxy.example.com:443", "A link like https://t.me/proxy?… or an address with a port, such as proxy.example.com:443"); } }
+        public static string ProxyAddressWrong { get { return T("Не похоже ни на ссылку, ни на адрес с портом. Пример: proxy.example.com:443", "This is neither a proxy link nor an address with a port. Example: proxy.example.com:443"); } }
+        public static string ProxyKindTitle { get { return T("вид прокси", "proxy type"); } }
+        public static string ProxyUser { get { return T("имя пользователя", "username"); } }
+        public static string ProxyUserNote { get { return T("Если прокси его не просит, оставьте поле пустым.", "Leave empty if the proxy does not ask for it."); } }
+        public static string ProxyPassword { get { return T("пароль", "password"); } }
+        public static string ProxySecret { get { return T("секрет", "secret"); } }
+        public static string ProxySecretNote { get { return T("Длинный набор букв и цифр, который дают вместе с адресом.", "The long string of letters and digits that comes with the address."); } }
+        public static string ProxySecretWrong { get { return T("Такого секрета не бывает. Проверьте, что он скопирован целиком.", "This secret is not valid. Check that you copied all of it."); } }
+
+        internal static string ProxyWorks(int milliseconds)
+        {
+            return T("работает, ", "works, ") + milliseconds + T(" мс", " ms");
+        }
+
+        internal static string ExplainProxy(Exception e)
+        {
+            switch ((e as ProxyException)?.Reason)
+            {
+                case ProxyError.WrongKind:
+                    return T("это прокси другого вида", "a different kind of proxy");
+                case ProxyError.WrongLogin:
+                    return T("не подходит имя или пароль", "wrong username or password");
+                case ProxyError.WrongSecret:
+                    return T("не подходит секрет или сбились часы телефона", "wrong secret, or the phone clock is off");
+                case ProxyError.NoTelegram:
+                    return T("не достаёт до Telegram", "cannot reach Telegram");
+                default:
+                    return T("не отвечает", "not responding");
+            }
+        }
+
         public static string PhotosAnywhereNote { get { return T("если выключить, через мобильную сеть фото загрузится по нажатию", "when off, photos load on tap over mobile data"); } }
 
         #endregion

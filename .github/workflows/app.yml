@@ -5,6 +5,7 @@ name: Приложение для телефона
 on:
   push:
     branches: [main, 'stage-*']
+    tags: ['v*']
     paths:
       - src/Golub.App/**
       - src/Golub.Background/**
@@ -83,3 +84,30 @@ jobs:
           path: out/phone/Golub.appx
           if-no-files-found: error
           retention-days: 90
+
+  # В пакет вшиты ключи Telegram API, а репозиторий открытый. Поэтому по метке создаётся только черновик:
+  # его видит владелец репозитория, и публиковать ли его, решает он.
+  release:
+    name: Черновик релиза
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: phone
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: golub-phone
+          path: release
+      - name: Черновик
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          grep -q "Version=\"$version\." src/Golub.App/Package.appxmanifest || { echo "::error::В манифесте другая версия, не $version"; exit 1; }
+          awk -v title="## $version" '$0 == title { found = 1; next } /^## / { found = 0 } found' CHANGELOG.md > notes.md
+          grep -q . notes.md || { echo "::error::В CHANGELOG.md нет раздела $version"; exit 1; }
+          mv release/Golub.appx "release/Golub-$version.appx"
+          gh release create "$TAG" "release/Golub-$version.appx" --draft --verify-tag --title "Голубь $version" --notes-file notes.md

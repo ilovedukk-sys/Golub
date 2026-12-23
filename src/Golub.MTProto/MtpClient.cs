@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Golub.TL;
 using Golub.TL.Api;
 using Golub.TL.Api.Methods;
+using Golub.TL.Proto.Methods;
 
 namespace Golub.MTProto
 {
@@ -70,6 +72,51 @@ namespace Golub.MTProto
             {
                 var state = _options.Store.Load(MainDc);
                 return _options.UtcNow().AddSeconds(state?.TimeOffset ?? 0);
+            }
+        }
+
+        /// <summary>Прокси или null. После смены соединения открываются заново.</summary>
+        public Proxy Proxy
+        {
+            get
+            {
+                lock (_lock)
+                    return _options.Proxy;
+            }
+            set
+            {
+                bool isPaused;
+                lock (_lock)
+                {
+                    if (Equals(_options.Proxy, value))
+                        return;
+                    _options.Proxy = value;
+                    isPaused = _isPaused;
+                }
+                if (!isPaused)
+                    Reconnect();
+            }
+        }
+
+        /// <summary>Соединяется через прокси и ждёт ответа Telegram.</summary>
+        /// <returns>За сколько прошёл один запрос туда и обратно.</returns>
+        /// <exception cref="Exception">Прокси не отвечает или не принял данные для входа.</exception>
+        public async Task<TimeSpan> CheckProxyAsync(Proxy proxy, CancellationToken cancellation = default(CancellationToken))
+        {
+            using (var connection = await ProxyConnector.ConnectAsync(_options, proxy, AddressOf(MainDc), ServerTime, cancellation).ConfigureAwait(false))
+            {
+                // Прокси MTProto принимает соединение и без Telegram, поэтому спрашиваем сам Telegram: это первый шаг создания ключа.
+                var time = Stopwatch.StartNew();
+                var request = new ReqPqMulti { Nonce = _options.Crypto.RandomBytes(16) }.ToBytes();
+                await connection.SendAsync(PlainMessage.Pack(new MessageClock(0, _options.UtcNow).Next(), request)).ConfigureAwait(false);
+                var answer = connection.ReceiveAsync();
+                if (await Task.WhenAny(answer, Task.Delay(_options.Timings.ConnectTimeout, cancellation)).ConfigureAwait(false) != answer)
+                {
+                    var ignored = answer.ContinueWith(t => t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+                    throw new TimeoutException("Сервер не отвечает");
+                }
+                PlainMessage.Unpack(await answer.ConfigureAwait(false));
+                return time.Elapsed;
             }
         }
 
@@ -284,7 +331,7 @@ namespace Golub.MTProto
             if (!_addresses.ContainsKey(dc))
                 throw new ArgumentException("Неизвестный дата-центр: " + dc);
             var session = new MtpSession(_options.Store.Load(dc) ?? new DcState { DcId = dc }, () => AddressOf(dc),
-                _rsa, _initPrefix, _options.Sockets, _options.Crypto, _options.Timings, _options.UtcNow);
+                _rsa, _initPrefix, (address, stop) => ProxyConnector.ConnectAsync(_options, Proxy, address, ServerTime, stop), _options.Crypto, _options.Timings, _options.UtcNow);
             session.StateChanged += _options.Store.Save;
             session.KeyLost += () => OnKeyLost(dc);
             session.Disconnected += error => Disconnected?.Invoke(error);

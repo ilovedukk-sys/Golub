@@ -40,7 +40,7 @@ namespace Golub.MTProto
         private readonly object _lock = new object();
         private readonly int _dcId;
         private readonly Func<DataCenter> _address;
-        private readonly ISocketFactory _sockets;
+        private readonly Func<DataCenter, CancellationToken, Task<PacketConnection>> _connect;
         private readonly ICrypto _crypto;
         private readonly RsaKey _rsa;
         private readonly byte[] _initPrefix;
@@ -71,6 +71,7 @@ namespace Golub.MTProto
         private TimeSpan _receivedAt;
         private Exception _fatal;
         private PacketConnection _connection;
+        private CancellationTokenSource _attempt; // пока соединение только устанавливается
 
         // Завершается, когда ждать больше незачем: связь появилась или приложение вернулось из фона.
         private TaskCompletionSource<bool> _hurry = new TaskCompletionSource<bool>();
@@ -78,13 +79,13 @@ namespace Golub.MTProto
 
         /// <param name="initPrefix">Начало invokeWithLayer(initConnection(...)): к нему дописывается первый запрос сессии.</param>
         public MtpSession(DcState state, Func<DataCenter> address, RsaKey rsa, byte[] initPrefix,
-            ISocketFactory sockets, ICrypto crypto, MtpTimings timings, Func<DateTime> utcNow)
+            Func<DataCenter, CancellationToken, Task<PacketConnection>> connect, ICrypto crypto, MtpTimings timings, Func<DateTime> utcNow)
         {
             _dcId = state.DcId;
             _address = address;
             _rsa = rsa;
             _initPrefix = initPrefix;
-            _sockets = sockets;
+            _connect = connect;
             _crypto = crypto;
             _timings = timings;
             _clock = new MessageClock(state.TimeOffset, utcNow);
@@ -134,34 +135,50 @@ namespace Golub.MTProto
         public void Pause()
         {
             PacketConnection connection;
+            CancellationTokenSource attempt;
             lock (_lock)
             {
                 _isPaused = true;
                 connection = _connection;
+                attempt = _attempt;
             }
             connection?.Dispose();
+            Cancel(attempt);
         }
 
         /// <summary>Соединяется заново сразу, без паузы между попытками.</summary>
         public void Reconnect()
         {
             PacketConnection connection;
+            CancellationTokenSource attempt;
             TaskCompletionSource<bool> hurry;
             lock (_lock)
             {
                 _isPaused = false;
                 connection = _connection;
+                attempt = _attempt; // она могла идти через прежнюю сеть или прежний прокси
                 hurry = _hurry;
                 _hurry = new TaskCompletionSource<bool>();
             }
             connection?.Dispose();
             Task.Run(() => hurry.TrySetResult(true)); // продолжение не должно выполняться в потоке того, кто вызвал
+            Cancel(attempt);
+        }
+
+        private static void Cancel(CancellationTokenSource attempt)
+        {
+            if (attempt != null)
+                Task.Run(() => attempt.Cancel());
         }
 
         public void Dispose()
         {
             Stop(new ObjectDisposedException(nameof(MtpSession)));
             _stop.Cancel();
+            CancellationTokenSource attempt;
+            lock (_lock)
+                attempt = _attempt;
+            Cancel(attempt);
         }
 
         private void Stop(Exception reason)
@@ -250,7 +267,7 @@ namespace Golub.MTProto
         private async Task ConnectAndServeAsync()
         {
             var address = _address();
-            using (var connection = new PacketConnection(await ConnectAsync(address).ConfigureAwait(false), _crypto))
+            using (var connection = await ConnectAsync(address).ConfigureAwait(false))
             using (_stop.Token.Register(connection.Dispose))
             {
                 lock (_lock)
@@ -289,18 +306,23 @@ namespace Golub.MTProto
             }
         }
 
-        private async Task<ISocket> ConnectAsync(DataCenter address)
+        private async Task<PacketConnection> ConnectAsync(DataCenter address)
         {
-            var connecting = _sockets.ConnectAsync(address.Host, address.Port);
+            var attempt = new CancellationTokenSource();
+            lock (_lock)
+            {
+                if (_isPaused || _stop.IsCancellationRequested)
+                    throw new OperationCanceledException();
+                _attempt = attempt;
+            }
             try
             {
-                return await WithTimeout(connecting).ConfigureAwait(false);
+                return await _connect(address, attempt.Token).ConfigureAwait(false);
             }
-            catch (TimeoutException)
+            finally
             {
-                var ignored = connecting.ContinueWith(t => t.Result.Dispose(), CancellationToken.None,
-                    TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
-                throw;
+                lock (_lock)
+                    _attempt = null;
             }
         }
 

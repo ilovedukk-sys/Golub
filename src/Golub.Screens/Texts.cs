@@ -226,6 +226,7 @@ namespace Golub.Screens
         internal static string NoChats { get { return T("Чатов пока нет.", "No chats yet."); } }
         internal static string Message { get { return T("Сообщение", "Message"); } }
         internal static string Connecting { get { return T("соединение…", "connecting…"); } }
+        internal static string ConnectingToProxy { get { return T("соединение через прокси…", "connecting through the proxy…"); } }
         internal static string Updating { get { return T("обновление…", "updating…"); } }
 
         /// <summary>Что делает собеседник прямо сейчас.</summary>

@@ -48,7 +48,7 @@ public sealed class SettingsTests : TelegramFixture
         var client = await LogInAsync();
         var main = await OpenAsync(() => new MainSettings(client, _host));
         Assert.Equal("+79990000000", _ui.Run(() => main.Items[0].Value));
-        foreach (var title in _ui.Run(() => main.Items.Where(i => i.Kind == SettingKind.Action).Select(i => i.Title).ToList()).Take(7))
+        foreach (var title in _ui.Run(() => main.Items.Where(i => i.Kind == SettingKind.Action).Select(i => i.Title).ToList()).Take(8))
         {
             await Tap(main, title);
             Assert.NotNull(_host.Opened);

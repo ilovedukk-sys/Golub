@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Golub.Client;
+using Golub.MTProto;
 using Golub.TL.Api;
 
 namespace Golub.Screens
@@ -21,7 +22,7 @@ namespace Golub.Screens
     /// <summary>Кусок текста с одним оформлением.</summary>
     public sealed class TextPart
     {
-        internal TextPart(string text, TextStyle style, Uri link, string username, PeerId person, int messageId = 0)
+        internal TextPart(string text, TextStyle style, Uri link, string username, PeerId person, int messageId = 0, Proxy proxy = null)
         {
             Text = text;
             Style = style;
@@ -29,6 +30,7 @@ namespace Golub.Screens
             Username = username;
             Person = person;
             MessageId = messageId;
+            Proxy = proxy;
         }
 
         public string Text { get; }
@@ -46,9 +48,12 @@ namespace Golub.Screens
         /// <summary>Ссылка ведёт на это сообщение в чате <see cref="Username"/>; 0 — просто на чат.</summary>
         public int MessageId { get; }
 
+        /// <summary>Ссылка предлагает подключиться через прокси; null — не предлагает.</summary>
+        public Proxy Proxy { get; }
+
         public bool IsLink
         {
-            get { return Link != null || Username != null || !Person.IsEmpty; }
+            get { return Link != null || Proxy != null || Username != null || !Person.IsEmpty; }
         }
 
         /// <summary>Текст обещает не тот адрес, который откроется: перед переходом нужно показать настоящий.</summary>
@@ -105,13 +110,14 @@ namespace Golub.Screens
             else if (entity is MessageEntityTextUrl)
                 address = ((MessageEntityTextUrl)entity).Url;
 
+            var proxy = address == null ? null : Proxy.Parse(address);
             Uri link;
-            if (address == null || !Uri.TryCreate(address, UriKind.Absolute, out link) || !IsSafe(link))
+            if (proxy != null || address == null || !Uri.TryCreate(address, UriKind.Absolute, out link) || !IsSafe(link))
                 link = null;
             var messageId = 0;
             if (link != null)
                 username = ChatIn(link, out messageId);
-            return new TextPart(piece, style, username == null ? link : null, username, person, messageId);
+            return new TextPart(piece, style, username == null ? link : null, username, person, messageId, proxy);
         }
 
         // Другие схемы запускают программы телефона, а адрес прислал неизвестно кто.

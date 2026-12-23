@@ -68,6 +68,7 @@ sealed class FakeServer : ISocketFactory, IDisposable
     public bool HoldAnswers; // выполнить запрос, но ответ пока не отправлять
     public bool IsSilent; // соединение есть, но пакеты пропадают
     public int RefuseConnections;
+    public bool AllowsPlain; // принимать пакеты без заполнения: их присылают только через старые прокси
     public Task Reachable = Task.CompletedTask; // до этого соединение не устанавливается
     public int RejectWith; // отвергнуть следующий пакет с этим кодом bad_msg_notification
     public int RejectLastCalls; // столько раз отвергнуть последнее сообщение пакета, приняв остальные
@@ -203,7 +204,7 @@ sealed class FakeServer : ISocketFactory, IDisposable
     }
 
     /// <summary>Шифр потока: AES-CTR с продолжением между вызовами.</summary>
-    sealed class Stream(byte[] key, byte[] iv)
+    internal sealed class Stream(byte[] key, byte[] iv)
     {
         readonly Aes _aes = CreateAes(key);
         UInt128 _counter = BinaryPrimitives.ReadUInt128BigEndian(iv);
@@ -237,6 +238,7 @@ sealed class FakeServer : ISocketFactory, IDisposable
         byte[] _nonce, _serverNonce, _newNonce, _tmpKey, _tmpIv;
         BigInteger _a, _p;
         int _dhAttempt;
+        bool _isPadded;
 
         public int Dc => dc;
 
@@ -257,7 +259,9 @@ sealed class FakeServer : ISocketFactory, IDisposable
                 var first = BitConverter.ToUInt32(header);
                 server.Locked(() =>
                 {
-                    server.Expect(_in.Transform(header)[56..60].SequenceEqual(Enumerable.Repeat((byte)0xdd, 4)), "Неверный тег протокола");
+                    var tag = BitConverter.ToUInt32(_in.Transform(header), 56);
+                    _isPadded = tag == 0xdddddddd;
+                    server.Expect(_isPadded || tag == 0xeeeeeeee && server.AllowsPlain, "Неверный тег протокола");
                     server.Expect(header[0] != 0xef && first is not (0x44414548 or 0x54534f50 or 0x20544547 or 0x4954504f
                         or 0x02010316 or 0xdddddddd or 0xeeeeeeee) && BitConverter.ToInt32(header, 4) != 0, "Запрещённое начало потока");
                 });
@@ -266,6 +270,7 @@ sealed class FakeServer : ISocketFactory, IDisposable
                     var length = BitConverter.ToInt32(_in.Transform(await ReadAsync(4)));
                     Assert.InRange(length, 1, 1 << 24);
                     var packet = _in.Transform(await ReadAsync(length));
+                    server.Locked(() => server.Expect(_isPadded || length % 4 == 0, "Заполнение там, где его быть не должно"));
                     if (server.IsSilent)
                         continue;
                     lock (server._lock)
@@ -299,7 +304,7 @@ sealed class FakeServer : ISocketFactory, IDisposable
 
         public void SendPacket(byte[] payload)
         {
-            byte[] padded = [.. payload, .. RandomNumberGenerator.GetBytes(Random.Shared.Next(16))];
+            byte[] padded = [.. payload, .. RandomNumberGenerator.GetBytes(_isPadded ? Random.Shared.Next(16) : 0)];
             byte[] packet = _out.Transform([.. BitConverter.GetBytes(padded.Length), .. padded]);
             try
             {

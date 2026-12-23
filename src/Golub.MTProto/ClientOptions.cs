@@ -17,6 +17,9 @@ namespace Golub.MTProto
         public string Language;
 
         public ISocketFactory Sockets;
+
+        /// <summary>null — соединяться напрямую. Меняется и на ходу: <see cref="MtpClient.Proxy"/>.</summary>
+        public Proxy Proxy;
         public ICrypto Crypto;
         public IDcStateStore Store;
 
