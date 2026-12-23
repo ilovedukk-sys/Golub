@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Те же ограничения, что и у Golub.TL: Windows Phone 8.1 и Visual Studio 2015. -->
+    <TargetFramework>netstandard1.2</TargetFramework>
+    <LangVersion>6</LangVersion>
+    <CheckNotRecommendedTargetFramework>false</CheckNotRecommendedTargetFramework>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Приложение берёт библиотеки прямо из папки сборки. -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Golub.Tests" />
+    <ProjectReference Include="..\Golub.Media\Golub.Media.csproj" />
+    <!-- DTLS для звонков. Последняя версия, которая работает на Windows Phone 8.1. -->
+    <PackageReference Include="Portable.BouncyCastle" Version="1.8.1.4" />
+  </ItemGroup>
+
+</Project>

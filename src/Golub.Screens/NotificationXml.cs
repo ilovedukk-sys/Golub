@@ -12,6 +12,7 @@ namespace Golub.Screens
     public static class NotificationXml
     {
         private const string ChatArgument = "chat=";
+        private const int MaxOneDigit = 9;
         private const int MaxTwoDigits = 99;
         private const int MaxTitle = 60;
         private const int MaxText = 200;
@@ -19,17 +20,18 @@ namespace Golub.Screens
         public static string Tile(Alerts alerts)
         {
             var lines = string.Concat(alerts.Lines.Select((line, i) => "<text id=\"" + (i + 1) + "\">" + Escape(line, MaxText) + "</text>"));
-            var isLong = alerts.Count > MaxTwoDigits; // система напишет «99+», и голубю останется меньше места
+            // Число рисует система, и чем оно длиннее, тем меньше места голубю. Вместо чисел от ста она пишет «99+».
+            var signs = alerts.Count <= MaxOneDigit ? 1 : alerts.Count <= MaxTwoDigits ? 2 : 3;
             return "<tile><visual version=\"3\">"
-                + "<binding template=\"TileSquare71x71IconWithBadge\"><image id=\"1\" src=\"" + Dove(isLong ? 40 : 72) + "\"/></binding>"
-                + "<binding template=\"TileSquare150x150IconWithBadge\"><image id=\"1\" src=\"" + Dove(isLong ? 110 : 152) + "\"/></binding>"
-                + "<binding template=\"TileWide310x150IconWithBadgeAndText\"><image id=\"1\" src=\"" + Dove(110) + "\"/>" + lines + "</binding>"
+                + "<binding template=\"TileSquare71x71IconWithBadge\"><image id=\"1\" src=\"" + Dove("Small", signs) + "\"/></binding>"
+                + "<binding template=\"TileSquare150x150IconWithBadge\"><image id=\"1\" src=\"" + Dove("Medium", signs) + "\"/></binding>"
+                + "<binding template=\"TileWide310x150IconWithBadgeAndText\"><image id=\"1\" src=\"" + Dove("Medium", 1) + "\"/>" + lines + "</binding>"
                 + "</visual></tile>";
         }
 
-        private static string Dove(int width)
+        private static string Dove(string tile, int signs)
         {
-            return "ms-appx:///Assets/Dove" + width + ".png";
+            return "ms-appx:///Assets/Dove" + tile + signs + ".png";
         }
 
         public static string Badge(Alerts alerts)

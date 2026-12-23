@@ -5,6 +5,12 @@
     xmlns:local="using:Golub.App"
     Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
 
+    <Page.Resources>
+        <DataTemplate x:Key="ReactionTemplate">
+            <local:StickerView Sticker="{Binding}" Width="44" Height="44" Margin="6" />
+        </DataTemplate>
+    </Page.Resources>
+
     <Page.BottomAppBar>
         <CommandBar x:Name="Commands">
             <AppBarButton x:Name="SendButton" Icon="Send" Click="OnSend" />
@@ -13,6 +19,7 @@
             <AppBarButton x:Name="PhotoButton" Icon="Pictures" Click="OnSendPhoto" />
             <AppBarButton x:Name="FileButton" Icon="Attach" Click="OnSendFile" />
             <CommandBar.SecondaryCommands>
+                <AppBarButton x:Name="CallButton" Click="OnCall" />
                 <AppBarButton x:Name="SearchButton" Click="OnSearch" />
                 <AppBarButton x:Name="InfoButton" Click="OnInfo" />
             </CommandBar.SecondaryCommands>
@@ -61,7 +68,7 @@
             </ListView.ItemsPanel>
             <ListView.ItemTemplate>
                 <DataTemplate>
-                    <local:MessageView Row="{Binding}" MenuRequested="OnMenu" FileRequested="OnFile" ReplyRequested="OnReplyShown" LinkRequested="OnLink" VoiceRequested="OnVoice" />
+                    <local:MessageView Row="{Binding}" MenuRequested="OnMenu" FileRequested="OnFile" ReplyRequested="OnReplyShown" LinkRequested="OnLink" VoiceRequested="OnVoice" ReactionRequested="OnReaction" />
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>

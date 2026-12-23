@@ -16,6 +16,8 @@ namespace Golub.App
     public delegate void MessageHandler(MessageView view, MessageRow row);
     public delegate void LinkHandler(TextPart link);
 
+    public delegate void ReactionHandler(MessageRow row, ReactionRow reaction);
+
     /// <param name="share">С какого места слушать, от 0 до 1; null — продолжить или остановить.</param>
     public delegate void VoiceHandler(MessageRow row, double? share);
 
@@ -59,6 +61,9 @@ namespace Golub.App
         /// <summary>Нажато голосовое.</summary>
         public event VoiceHandler VoiceRequested;
 
+        /// <summary>Нажата реакция под сообщением.</summary>
+        public event ReactionHandler ReactionRequested;
+
         public object Row
         {
             get { return GetValue(RowProperty); }
@@ -79,6 +84,7 @@ namespace Golub.App
             view.ShowText(row);
             view.ShowPicture(row);
             view.ShowVoice(row);
+            view.ShowReactions(row);
         }
 
         private void OnChanged(object sender, PropertyChangedEventArgs e)
@@ -90,6 +96,8 @@ namespace Golub.App
                 ShowPicture(row);
             else if (e.PropertyName == "Voice")
                 ShowVoice(row);
+            else if (e.PropertyName == "Reactions")
+                ShowReactions(row);
             else if (e.PropertyName == "Played" || e.PropertyName == "IsPlaying")
                 ShowPlayback(row); // приходит много раз в секунду
             else
@@ -117,6 +125,7 @@ namespace Golub.App
             foreach (var text in new[] { AuthorText, ReplyTitleText, PageTitleText })
                 text.Foreground = accent;
             BodyText.Foreground = ink;
+            BodyText.FontSize = PhoneSettings.Current.FontSize;
             FileIcon.Foreground = ink;
             VoiceIcon.Foreground = VoiceLengthText.Foreground = ink;
             VoiceBack.Fill = VoiceFront.Fill = UnheardDot.Fill = accent;
@@ -187,19 +196,36 @@ namespace Golub.App
             PictureBlock.Background = row.IsSticker ? Clear : Shade;
             PictureBlock.Width = row.PictureWidth;
             PictureBlock.Height = row.PictureHeight;
-            var loading = Pictures.LoadAsync(row.Picture, row.PictureWidth, stop);
-            if (row.Placeholder != null && !loading.IsCompleted)
+            // Стикеры маленькие, а фото через мобильную сеть можно и не загружать: его откроет нажатие.
+            var isWanted = row.IsSticker || PhoneSettings.Current.LoadsPhotosNow || App.Client.IsFileLoaded(row.Picture);
+            var loading = isWanted ? Pictures.LoadAsync(row.Picture, row.PictureWidth, stop) : null;
+            if (row.Placeholder != null && loading?.IsCompleted != true)
             {
                 var placeholder = await Pictures.DecodeAsync(new MemoryStream(row.Placeholder), 0);
                 if (!stop.IsCancellationRequested)
                     PlaceholderImage.Source = placeholder;
             }
-            var image = await loading;
+            var image = loading == null ? null : await loading;
             if (stop.IsCancellationRequested)
                 return;
             PictureImage.Source = image;
             if (image != null)
                 PlaceholderImage.Source = null;
+        }
+
+        private void ShowReactions(MessageRow row)
+        {
+            ReactionsBlock.Children.Clear();
+            ReactionsBlock.Visibility = VisibleIf(row.Reactions != null);
+            if (row.Reactions == null)
+                return;
+            var isFilled = row.IsOutgoing && !row.IsSticker;
+            foreach (var reaction in row.Reactions)
+            {
+                var button = new ReactionButton(reaction, isFilled ? White : Theme("PhoneForegroundBrush"), isFilled ? Shade : Theme("PhoneAccentBrush"));
+                button.Tapped += (sender, e) => ReactionRequested?.Invoke((MessageRow)Row, reaction);
+                ReactionsBlock.Children.Add(button);
+            }
         }
 
         private void ShowVoice(MessageRow row)

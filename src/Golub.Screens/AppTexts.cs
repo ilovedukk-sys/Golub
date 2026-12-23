@@ -1,4 +1,5 @@
 using System;
+using Golub.Client;
 using Golub.MTProto;
 
 namespace Golub.Screens
@@ -39,6 +40,9 @@ namespace Golub.Screens
         public static string Send { get { return T("отправить", "send"); } }
         public static string Save { get { return T("сохранить", "save"); } }
         public static string Photo { get { return T("фото", "photo"); } }
+        public static string ReactAction { get { return T("отреагировать", "react"); } }
+        public static string WhoReacted { get { return T("кто отреагировал", "who reacted"); } }
+        public static string NoReactions { get { return T("В этом чате реакции выключены.", "Reactions are off in this chat."); } }
         public static string RecordVoice { get { return T("записать", "record"); } }
         public static string Recording { get { return T("запись ", "recording "); } }
         public static string PreparingVoice { get { return T("подготовка голосового…", "preparing the voice message…"); } }
@@ -63,6 +67,7 @@ namespace Golub.Screens
         public static string MessageNotFound { get { return T("Это сообщение удалено или слишком далеко.", "This message was deleted or is too far away."); } }
         public static string NobodyFound { get { return T("Такого чата нет.", "There is no such chat."); } }
         public static string Open { get { return T("открыть", "open"); } }
+        public static string Done { get { return T("готово", "done"); } }
         public static string Cancel { get { return T("отмена", "cancel"); } }
         public static string Close { get { return T("закрыть", "close"); } }
         public static string OpenLinkTitle { get { return T("Открыть ссылку?", "Open this link?"); } }
@@ -75,7 +80,6 @@ namespace Golub.Screens
         public static string Off { get { return T("выключены", "off"); } }
 
         public static string DownloadedFiles { get { return T("скачанные файлы", "downloaded files"); } }
-        public static string Clear { get { return T("очистить", "clear"); } }
         public static string CheckSwitch { get { return T("проверять новое в фоне", "check for new messages"); } }
         public static string CheckNote
         {
@@ -108,6 +112,57 @@ namespace Golub.Screens
         public static string LogOutExplanation
         {
             get { return T("Переписка и файлы сотрутся с телефона, но останутся в Telegram.", "Chats and files will be erased from this phone but will stay in Telegram."); }
+        }
+
+        public static string CallAction { get { return T("позвонить", "call"); } }
+        public static string Answer { get { return T("ответить", "answer"); } }
+        public static string Decline { get { return T("отклонить", "decline"); } }
+        public static string HangUp { get { return T("завершить", "end call"); } }
+        public static string Microphone { get { return T("микрофон", "microphone"); } }
+        public static string Speaker { get { return T("громкая связь", "speaker"); } }
+        public static string CompareEmoji
+        {
+            get { return T("Если у собеседника те же картинки, вас никто не подслушивает.", "If the other person sees the same pictures, nobody is listening in."); }
+        }
+        public static string NoSpeakerChoice { get { return T("Телефон не дал переключить динамик.", "The phone did not allow switching the speaker."); } }
+        public static string NoCallAudio { get { return T("Не удалось включить микрофон или динамик.", "Could not turn on the microphone or the speaker."); } }
+        public static string CallAudioLost { get { return T("Звук прервался.", "The sound was interrupted."); } }
+        public static string CallFailed { get { return T("Соединиться не удалось.", "Could not connect."); } }
+        internal static string RemoteMuted { get { return T(", у собеседника выключен микрофон", ", the other side is muted"); } }
+        internal static string CallLost { get { return T("связь пропала, ждём…", "connection lost, waiting…"); } }
+        internal static string CallConnecting { get { return T("соединение…", "connecting…"); } }
+
+        internal static string Name(CallStage stage)
+        {
+            switch (stage)
+            {
+                case CallStage.Requesting:
+                    return T("звоним…", "calling…");
+                case CallStage.Ringing:
+                    return T("ждём ответа…", "ringing…");
+                case CallStage.Incoming:
+                    return T("входящий звонок", "incoming call");
+                case CallStage.Ended:
+                    return T("звонок завершён", "call ended");
+                default:
+                    return T("обмен ключами…", "exchanging keys…");
+            }
+        }
+
+        /// <param name="wasConnected">Поговорить успели.</param>
+        internal static string Describe(CallEnd end, bool isOutgoing, bool wasConnected)
+        {
+            switch (end)
+            {
+                case CallEnd.Busy:
+                    return isOutgoing ? T("занято или звонок отклонён", "busy or declined") : T("звонок отклонён", "declined");
+                case CallEnd.Missed:
+                    return isOutgoing ? T("нет ответа", "no answer") : T("пропущенный звонок", "missed call");
+                case CallEnd.Disconnected:
+                    return wasConnected ? T("связь прервалась", "connection lost") : T("звонок не удался", "call failed");
+                default:
+                    return Name(CallStage.Ended);
+            }
         }
 
         public static string AdInfo { get { return T("о рекламодателе", "sponsor info"); } }

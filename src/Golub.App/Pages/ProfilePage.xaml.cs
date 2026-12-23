@@ -17,6 +17,7 @@ namespace Golub.App
         {
             InitializeComponent();
             WriteButton.Label = Texts.WriteAction;
+            CallButton.Label = Texts.CallAction;
             NotifySwitch.Header = Texts.Notifications;
             NotifySwitch.OnContent = Texts.On;
             NotifySwitch.OffContent = Texts.Off;
@@ -49,6 +50,9 @@ namespace Golub.App
             SetText(AboutText, _screen.About);
             SetText(ErrorText, _screen.Error);
             NotifySwitch.IsOn = !_screen.IsMuted;
+            CallButton.Visibility = _screen.CanCall ? Visibility.Visible : Visibility.Collapsed;
+            BlockButton.Visibility = _screen.CanBlock ? Visibility.Visible : Visibility.Collapsed;
+            BlockButton.Content = _screen.IsBlocked ? Texts.Unblock : Texts.Block;
         }
 
         private async void OnNotifyToggled(object sender, RoutedEventArgs e)
@@ -59,10 +63,22 @@ namespace Golub.App
             Refresh(); // если сервер отказал, переключатель вернётся на место
         }
 
+        private async void OnBlock(object sender, RoutedEventArgs e)
+        {
+            var isBlocked = _screen.IsBlocked;
+            if (await SettingsHost.Current.ConfirmAsync(_screen.Header.Title, isBlocked ? Texts.UnblockQuestion : Texts.BlockQuestion, isBlocked ? Texts.Unblock : Texts.Block))
+                await _screen.SetBlockedAsync(!isBlocked);
+        }
+
         private void OnPhotoTapped(object sender, TappedRoutedEventArgs e)
         {
             if (_screen.Photo != null)
                 Frame.Navigate(typeof(PhotoPage), _screen.Photo);
+        }
+
+        private void OnCall(object sender, RoutedEventArgs e)
+        {
+            Frame.Navigate(typeof(CallPage), new CallAddress(_screen.Id));
         }
 
         private void OnWrite(object sender, RoutedEventArgs e)

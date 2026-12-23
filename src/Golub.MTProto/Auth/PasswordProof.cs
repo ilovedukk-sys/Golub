@@ -12,6 +12,7 @@ namespace Golub.MTProto
     public static class PasswordProof
     {
         private const int Iterations = 100000;
+        private const int SaltTail = 32;
 
         /// <param name="password">Свежий ответ account.getPassword: число B годится на одну попытку.</param>
         /// <param name="text">То, что ввёл пользователь.</param>
@@ -55,6 +56,29 @@ namespace Golub.MTProto
                 SrpId = password.SrpId.Value,
                 A = Pad(gA),
                 M1 = crypto.Sha256(mix, crypto.Sha256(algorithm.Salt1), crypto.Sha256(algorithm.Salt2), Pad(gA), Pad(gB), kA),
+            };
+        }
+
+        /// <summary>Всё, что нужно серверу, чтобы проверять новый пароль. Сам пароль по этому не узнать.</summary>
+        /// <param name="password">Свежий ответ account.getPassword.</param>
+        /// <exception cref="NotSupportedException">Сервер просит способ, которого эта версия не знает.</exception>
+        public static AccountPasswordInputSettings CreateNew(AccountPassword password, string text, string hint, ICrypto crypto)
+        {
+            var offered = password.NewAlgo as PasswordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow;
+            if (offered == null)
+                throw new NotSupportedException("Неизвестный способ проверки облачного пароля");
+            var p = Bytes.ToBigInteger(offered.P);
+            DhParameters.CheckGroup(p, offered.G, crypto);
+            // Первую соль сервер просит дополнить своими случайными байтами.
+            var salt = new byte[offered.Salt1.Length + SaltTail];
+            offered.Salt1.CopyTo(salt, 0);
+            crypto.RandomBytes(SaltTail).CopyTo(salt, offered.Salt1.Length);
+            var x = Bytes.ToBigInteger(Hash(Encoding.UTF8.GetBytes(text), salt, offered.Salt2, crypto));
+            return new AccountPasswordInputSettings
+            {
+                NewAlgo = new PasswordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow { Salt1 = salt, Salt2 = offered.Salt2, G = offered.G, P = offered.P },
+                NewPasswordHash = Pad(BigInteger.ModPow(new BigInteger(offered.G), x, p)),
+                Hint = hint,
             };
         }
 

@@ -11,6 +11,7 @@ on:
       - src/Golub.Screens/**
       - src/Golub.Client/**
       - src/Golub.Media/**
+      - src/Golub.Calls/**
       - src/Golub.MTProto/**
       - src/Golub.TL/**
       - tools/phone/**

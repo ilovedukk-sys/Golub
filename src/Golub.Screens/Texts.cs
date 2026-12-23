@@ -72,6 +72,42 @@ namespace Golub.Screens
                 case "PHOTO_INVALID_DIMENSIONS":
                 case "IMAGE_PROCESS_FAILED":
                     return T("Сервер не смог обработать это изображение. Отправьте его файлом.", "The server could not process this image. Send it as a file.");
+                case "USERNAME_OCCUPIED":
+                    return UsernameTaken;
+                case "USERNAME_PURCHASE_AVAILABLE":
+                    return T("Это имя продаётся на fragment.com, просто так его не занять.", "This username is for sale on fragment.com.");
+                case "PHONE_NUMBER_OCCUPIED":
+                    return T("К этому номеру уже привязан другой аккаунт.", "Another account already uses this number.");
+                case "FIRSTNAME_INVALID":
+                case "LASTNAME_INVALID":
+                    return T("Такое имя сервер не принимает.", "The server does not accept this name.");
+                case "ABOUT_TOO_LONG":
+                    return T("Слишком длинно.", "Too long.");
+                case "FRESH_CHANGE_PHONE_FORBIDDEN":
+                case "FRESH_RESET_AUTHORISATION_FORBIDDEN":
+                case "SESSION_TOO_FRESH":
+                case "PASSWORD_TOO_FRESH":
+                    return T("Вход на этом телефоне слишком свежий. Сервер разрешит это примерно через сутки.", "This phone logged in too recently. The server will allow it in about a day.");
+                case "PREMIUM_ACCOUNT_REQUIRED":
+                    return T("Для этого нужна подписка Telegram Premium.", "This requires Telegram Premium.");
+                case "DIALOG_FILTERS_TOO_MUCH":
+                case "FILTERS_TOO_MUCH":
+                    return T("Папок уже столько, сколько разрешает сервер.", "You already have as many folders as the server allows.");
+                case "FILTER_INCLUDE_EMPTY":
+                    return T("Выберите, какие чаты показывать в папке.", "Choose which chats to show in the folder.");
+                case "FILTER_TITLE_EMPTY":
+                    return T("Дайте папке название.", "Give the folder a name.");
+                case "REACTION_INVALID":
+                    return T("Такую реакцию здесь поставить нельзя.", "This reaction is not allowed here.");
+                case "USER_PRIVACY_RESTRICTED":
+                    return T("Собеседник запретил себе звонить.", "This person does not accept calls.");
+                case "PARTICIPANT_VERSION_OUTDATED":
+                case "CALL_PROTOCOL_COMPAT_LAYER_INVALID":
+                    return T("Приложение собеседника не поддерживает такие звонки.", "The other app does not support these calls.");
+                case "CALL_ALREADY_ACCEPTED":
+                case "CALL_ALREADY_DECLINED":
+                case "CALL_OCCUPY_FAILED":
+                    return T("Этот звонок уже закончился.", "This call is already over.");
                 case "FILE_REFERENCE_EXPIRED":
                     return T("Файла больше нет: сообщение с ним удалено.", "The file is gone: its message was deleted.");
                 default:
@@ -123,6 +159,18 @@ namespace Golub.Screens
             if (size < 1024 * 1024)
                 return (size / 1024.0).ToString("0.#") + T(" КБ", " KB");
             return (size / 1024.0 / 1024).ToString("0.#") + T(" МБ", " MB");
+        }
+
+        /// <summary>Большое число коротко: 1.2K.</summary>
+        internal static string Short(int count)
+        {
+            return count < 1000 ? count.ToString() : count < 1000000 ? Thousands(count / 1000.0) + "K" : Thousands(count / 1000000.0) + "M";
+        }
+
+        // Лишнего не приписываем: 1999 — это ещё 1.9K.
+        private static string Thousands(double count)
+        {
+            return (Math.Floor(count * 10) / 10).ToString(count < 100 ? "0.#" : "0", CultureInfo.InvariantCulture);
         }
 
         /// <summary>Длительность записи: 1:05.</summary>

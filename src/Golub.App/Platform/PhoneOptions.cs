@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Golub.Client;
 using Golub.MTProto;
 using Windows.Security.ExchangeActiveSyncProvisioning;
+using Windows.Storage;
 using Windows.System.UserProfile;
 
 namespace Golub.App
@@ -13,10 +14,19 @@ namespace Golub.App
     /// </summary>
     internal static class PhoneOptions
     {
-        /// <summary>Язык телефона, например «ru».</summary>
+        private const string LanguageKey = "language";
+
+        /// <summary>Язык, выбранный в настройках приложения; null — как в телефоне.</summary>
+        public static string ChosenLanguage
+        {
+            get { return ApplicationData.Current.LocalSettings.Values[LanguageKey] as string; }
+            set { ApplicationData.Current.LocalSettings.Values[LanguageKey] = value; }
+        }
+
+        /// <summary>Язык приложения, например «ru».</summary>
         public static string Language
         {
-            get { return GlobalizationPreferences.Languages[0].Split('-')[0]; }
+            get { return ChosenLanguage ?? GlobalizationPreferences.Languages[0].Split('-')[0]; }
         }
 
         public static ClientOptions Connection()

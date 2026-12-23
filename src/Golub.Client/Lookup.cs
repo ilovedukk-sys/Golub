@@ -58,6 +58,9 @@ namespace Golub.Client
         public int CommonChatsCount { get; internal set; }
 
         public bool IsBlocked { get; internal set; }
+
+        /// <summary>Какие реакции разрешены в группе или канале: эмодзи; null — все.</summary>
+        public string[] Reactions { get; internal set; }
     }
 
     /// <summary>Поиск, контакты и подробности о собеседниках. На диск это не пишется, а запрашивается каждый раз.</summary>
@@ -172,7 +175,16 @@ namespace Golub.Client
             {
                 About = channel != null ? channel.About : group?.About,
                 MembersCount = channel != null ? channel.ParticipantsCount : (group?.Participants as ChatParticipants)?.Participants.Length,
+                Reactions = Allowed(channel != null ? channel.AvailableReactions : group?.AvailableReactions),
             };
+        }
+
+        // Без этих сведений в группе или канале реакции выключены.
+        private static string[] Allowed(ChatReactionsBase reactions)
+        {
+            if (reactions is ChatReactionsAll)
+                return null;
+            return ((reactions as ChatReactionsSome)?.Reactions ?? new ReactionBase[0]).OfType<ReactionEmoji>().Select(reaction => reaction.Emoticon).ToArray();
         }
 
         private void Remember(UserBase[] users, ChatBase[] groups)

@@ -23,6 +23,12 @@ namespace Golub.App
 
         private const string ChatKey = "chat";
         private const string PhotoKey = "isPhoto";
+        private const string OwnKey = "isOwnPhoto";
+
+        // Больше Telegram для фото профиля не хранит.
+        private const uint MaxOwnSide = 800;
+
+        private static readonly string[] PhotoTypes = { ".jpg", ".jpeg", ".png", ".bmp" };
 
         /// <summary>
         /// Открывает выбор файла. На время выбора система сворачивает приложение, а может и закрыть, поэтому ответ приходит
@@ -31,11 +37,27 @@ namespace Golub.App
         public static void Pick(PeerId chat, bool isPhoto)
         {
             var picker = new FileOpenPicker { ViewMode = isPhoto ? PickerViewMode.Thumbnail : PickerViewMode.List };
-            foreach (var type in isPhoto ? new[] { ".jpg", ".jpeg", ".png", ".bmp" } : new[] { "*" })
+            foreach (var type in isPhoto ? PhotoTypes : new[] { "*" })
                 picker.FileTypeFilter.Add(type);
             picker.ContinuationData[ChatKey] = chat.Value;
             picker.ContinuationData[PhotoKey] = isPhoto;
             picker.PickSingleFileAndContinue();
+        }
+
+        /// <summary>То же для фото профиля.</summary>
+        public static void PickOwnPhoto()
+        {
+            var picker = new FileOpenPicker { ViewMode = PickerViewMode.Thumbnail };
+            foreach (var type in PhotoTypes)
+                picker.FileTypeFilter.Add(type);
+            picker.ContinuationData[OwnKey] = true;
+            picker.PickSingleFileAndContinue();
+        }
+
+        /// <summary>Выбирали фото профиля, а не вложение.</summary>
+        public static bool IsOwnPhoto(FileOpenPickerContinuationEventArgs e)
+        {
+            return e.ContinuationData.ContainsKey(OwnKey);
         }
 
         /// <summary>Разбирает ответ выбора файла.</summary>
@@ -48,27 +70,32 @@ namespace Golub.App
         }
 
         /// <summary>Уменьшает фото и поворачивает его так, как держали телефон.</summary>
+        /// <param name="isSquare">Оставить только квадрат посередине.</param>
         /// <returns>JPEG или null, если это не картинка.</returns>
-        public static async Task<Stream> ShrinkAsync(StorageFile file)
+        public static async Task<Stream> ShrinkAsync(StorageFile file, bool isSquare = false)
         {
             try
             {
                 using (var source = await file.OpenReadAsync())
                 {
                     var decoder = await BitmapDecoder.CreateAsync(source);
-                    var scale = Math.Min(1.0, (double)MaxPhotoSide / Math.Max(decoder.PixelWidth, decoder.PixelHeight));
+                    var scale = Math.Min(1.0, isSquare ? (double)MaxOwnSide / Math.Min(decoder.PixelWidth, decoder.PixelHeight)
+                        : (double)MaxPhotoSide / Math.Max(decoder.PixelWidth, decoder.PixelHeight));
                     var transform = new BitmapTransform
                     {
                         ScaledWidth = Math.Max(1, (uint)Math.Round(decoder.PixelWidth * scale)),
                         ScaledHeight = Math.Max(1, (uint)Math.Round(decoder.PixelHeight * scale)),
                         InterpolationMode = BitmapInterpolationMode.Fant,
                     };
+                    var side = Math.Min(transform.ScaledWidth, transform.ScaledHeight);
+                    if (isSquare)
+                        transform.Bounds = new BitmapBounds { X = (transform.ScaledWidth - side) / 2, Y = (transform.ScaledHeight - side) / 2, Width = side, Height = side };
                     var pixels = await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, transform,
                         ExifOrientationMode.RespectExifOrientation, ColorManagementMode.ColorManageToSRgb);
                     // После поворота на бок ширина и высота меняются местами.
                     var isTurned = decoder.OrientedPixelWidth != decoder.PixelWidth;
-                    var width = isTurned ? transform.ScaledHeight : transform.ScaledWidth;
-                    var height = isTurned ? transform.ScaledWidth : transform.ScaledHeight;
+                    var width = isSquare ? side : isTurned ? transform.ScaledHeight : transform.ScaledWidth;
+                    var height = isSquare ? side : isTurned ? transform.ScaledWidth : transform.ScaledHeight;
 
                     var result = new InMemoryRandomAccessStream();
                     var quality = new BitmapPropertySet { { "ImageQuality", new BitmapTypedValue(PhotoQuality, Windows.Foundation.PropertyType.Single) } };

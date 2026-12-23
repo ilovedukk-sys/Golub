@@ -1,0 +1,15 @@
+<UserControl
+    x:Class="Golub.App.ReactionButton"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Border x:Name="Frame" BorderThickness="1" Padding="7,4,8,4" Margin="0,4,6,2">
+        <StackPanel Orientation="Horizontal">
+            <Grid Width="24" Height="24">
+                <TextBlock x:Name="EmojiText" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Image x:Name="PictureImage" Stretch="Uniform" />
+            </Grid>
+            <TextBlock x:Name="CountText" FontSize="16" VerticalAlignment="Center" Margin="6,0,0,0" />
+        </StackPanel>
+    </Border>
+</UserControl>

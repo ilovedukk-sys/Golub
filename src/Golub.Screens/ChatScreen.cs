@@ -22,6 +22,10 @@ namespace Golub.Screens
         private const int MaxPage = 100;
         private const int MaxPagesToFind = 20;
 
+        // Столько последних сообщений следят за реакциями.
+        private const int MaxFollowed = 40;
+
+        private static readonly TimeSpan ReactionsRefresh = TimeSpan.FromSeconds(20);
         private static readonly TimeSpan TypingShown = TimeSpan.FromSeconds(6);
         private static readonly TimeSpan TypingSent = TimeSpan.FromSeconds(5);
 
@@ -53,6 +57,7 @@ namespace Golub.Screens
         private MessageRow _target;
         private bool _isEditing;
         private AdRow _ad;
+        private ReactionIcon[] _reactionChoice;
 
         public ChatScreen(TelegramClient client, PeerId chat)
         {
@@ -68,6 +73,7 @@ namespace Golub.Screens
 
             client.Events.MessageAdded += OnMessage;
             client.Events.MessageChanged += OnChanged;
+            client.Events.ReactionsChanged += OnReactions;
             client.Events.MessagesDeleted += OnDeleted;
             client.Events.HistoryLost += OnHistoryLost;
             client.Events.OutgoingChanged += OnOutgoing;
@@ -85,6 +91,7 @@ namespace Golub.Screens
             MarkUnread();
             LoadProfile();
             LoadAd();
+            FollowReactions();
         }
 
         #region Для разметки
@@ -168,6 +175,12 @@ namespace Golub.Screens
 
         #endregion
 
+        /// <summary>Позвонить можно человеку, но не боту и не себе.</summary>
+        public bool CanCall
+        {
+            get { return Chat.IsUser && Chat.Id != _client.Self?.Id && _client.GetUser(Chat.Id)?.Bot == false; }
+        }
+
         /// <summary>false — загружено всё до начала переписки.</summary>
         public bool HasMore { get; private set; }
 
@@ -237,6 +250,7 @@ namespace Golub.Screens
                 while (_lostAfter != null); // пока шла страница, история потерялась снова
                 Error = null;
                 MarkUnread();
+                LoadReactionIcons();
             }
             catch (OperationCanceledException)
             {
@@ -445,6 +459,130 @@ namespace Golub.Screens
             return TryAsync(() => _client.ForwardMessagesAsync(Chat, new[] { row.Id }, to, _closing.Token));
         }
 
+        #region Реакции
+
+        public bool CanReact(MessageRow row)
+        {
+            var message = row.Message as Message;
+            return message != null && message.Reactions?.ReactionsAsTags != true && !(Chat.IsUser && Chat.Id == _client.Self?.Id);
+        }
+
+        /// <summary>Реакции, которые можно поставить в этом чате; пусто — они здесь выключены или связи нет.</summary>
+        public async Task<ReactionIcon[]> GetReactionsAsync()
+        {
+            if (_reactionChoice != null)
+                return _reactionChoice;
+            await TryAsync(async () =>
+            {
+                var all = await _client.Reactions.GetAsync();
+                var allowed = Chat.IsUser ? null : (await _client.GetProfileAsync(Chat, _closing.Token)).Reactions;
+                _reactionChoice = allowed == null ? all : all.Where(icon => allowed.Contains(icon.Emoji)).ToArray();
+            });
+            return _reactionChoice ?? new ReactionIcon[0];
+        }
+
+        /// <summary>Ставит реакцию, а если она уже стоит — убирает.</summary>
+        public Task<bool> ReactAsync(MessageRow row, ReactionIcon icon)
+        {
+            return ReactAsync(row, icon.Reaction);
+        }
+
+        public Task<bool> ReactAsync(MessageRow row, ReactionRow reaction)
+        {
+            return ReactAsync(row, reaction.Reaction);
+        }
+
+        private async Task<bool> ReactAsync(MessageRow row, ReactionBase reaction)
+        {
+            var message = (Message)row.Message;
+            var before = message.Reactions;
+            var chosen = Reactions.Toggle(before, reaction, (_client.Self as User)?.Premium == true);
+            var after = Reactions.With(before, chosen);
+            // Ответа ждать незачем: реакция видна сразу, а если не вышло, исчезнет.
+            row.ShowReactions(_client, after);
+            var isDone = await TryAsync(() => _client.Reactions.SendAsync(Chat, message.Id, chosen, _closing.Token));
+            if (!isDone && !_closing.IsCancellationRequested && (row.Message as Message)?.Reactions == after)
+                row.ShowReactions(_client, before);
+            return isDone;
+        }
+
+        /// <summary>Можно посмотреть, кто как отреагировал.</summary>
+        public bool CanSeeReactions(MessageRow row)
+        {
+            var reactions = (row.Message as Message)?.Reactions;
+            return reactions != null && reactions.CanSeeList && reactions.Results.Length > 0;
+        }
+
+        /// <returns>Строки «👍 Анна»; null — не вышло.</returns>
+        public async Task<string[]> GetWhoReactedAsync(MessageRow row)
+        {
+            string[] who = null;
+            await TryAsync(async () =>
+            {
+                var list = await _client.Reactions.GetListAsync(Chat, row.Id, _closing.Token);
+                await _client.Reactions.LoadCustomAsync(list.Select(item => item.Reaction), _closing.Token);
+                who = list.Select(item => ((_client.Reactions.Find(item.Reaction)?.Emoji ?? Reactions.KeyOf(item.Reaction)) + " " + Texts.Title(_client.GetTitle(PeerId.From(item.PeerId)))).Trim()).ToArray();
+            });
+            return who;
+        }
+
+        private void OnReactions(PeerId chat, int id, MessageReactions reactions)
+        {
+            if (chat == Chat)
+                OnUi(() =>
+                {
+                    var row = Find(id);
+                    var message = row?.Message as Message;
+                    if (message == null)
+                        return;
+                    row.ShowReactions(_client, Reactions.Merge(message.Reactions, reactions));
+                    LoadReactionIcons();
+                });
+        }
+
+        // Пока чат открыт, числа под последними сообщениями обновляются: в каналах и больших группах сервер
+        // рассказывает о чужих реакциях, только если спросить.
+        private async void FollowReactions()
+        {
+            try
+            {
+                if (!_client.CanReach(Chat))
+                    await _reachable.Task;
+                await _client.Reactions.GetAsync();
+                LoadReactionIcons();
+                while (Chat.IsChannel)
+                {
+                    await Task.Delay(ReactionsRefresh, _closing.Token);
+                    var ids = Rows.Where(row => row.Id != 0 && !row.IsService).Select(row => row.Id).Reverse().Take(MaxFollowed).ToArray();
+                    if (ids.Length > 0 && _client.IsLoggedIn)
+                        await _client.Reactions.RefreshAsync(Chat, ids, _closing.Token);
+                }
+            }
+            catch (Exception)
+            {
+                // Без свежих чисел переписку читать можно; в следующий раз они загрузятся.
+            }
+        }
+
+        // Картинки приходят позже самих сообщений.
+        private async void LoadReactionIcons()
+        {
+            try
+            {
+                var custom = Rows.Where(row => row.Reactions != null).SelectMany(row => row.Reactions).Select(r => r.Reaction).ToList();
+                await _client.Reactions.LoadCustomAsync(custom, _closing.Token);
+                foreach (var row in Rows.Where(row => row.Reactions != null && row.Reactions.Any(r => r.Picture == null)).ToList())
+                    if (row.Reactions.Any(r => r.Picture == null && _client.Reactions.Find(r.Reaction)?.Picture != null))
+                        row.ShowReactions(_client, ((Message)row.Message).Reactions);
+            }
+            catch (Exception)
+            {
+                // Вместо картинок останутся эмодзи.
+            }
+        }
+
+        #endregion
+
         /// <summary>Повторяет отправку после ошибки.</summary>
         public void Resend(MessageRow row)
         {
@@ -513,6 +651,7 @@ namespace Golub.Screens
             _client.CloseChat();
             _client.Events.MessageAdded -= OnMessage;
             _client.Events.MessageChanged -= OnChanged;
+            _client.Events.ReactionsChanged -= OnReactions;
             _client.Events.MessagesDeleted -= OnDeleted;
             _client.Events.HistoryLost -= OnHistoryLost;
             _client.Events.OutgoingChanged -= OnOutgoing;

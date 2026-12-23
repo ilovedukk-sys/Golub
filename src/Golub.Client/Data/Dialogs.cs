@@ -35,6 +35,11 @@ namespace Golub.Client
                 _defaults.Set(NotifyDefaults.Scopes[pair.Key.Id], PeerNotifySettings.Read(new TLReader(pair.Value)));
         }
 
+        public PeerNotifySettings GetNotifyDefaults(int scope)
+        {
+            return _defaults[scope] ?? new PeerNotifySettings();
+        }
+
         /// <summary>Запоминает общую настройку уведомлений.</summary>
         /// <returns>Чаты, на которые она действует; пусто, если она не изменилась.</returns>
         public List<PeerId> SetNotifyDefaults(NotifyPeerBase scope, PeerNotifySettings settings)

@@ -1,0 +1,45 @@
+<Page
+    x:Class="Golub.App.CallPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Golub.App"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+
+    <Grid Margin="19,0,19,24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <ScrollViewer>
+            <StackPanel>
+                <local:Avatar x:Name="Photo" Width="140" Height="140" HorizontalAlignment="Center" Margin="0,24,0,0" />
+                <TextBlock x:Name="TitleText" FontSize="32" FontWeight="SemiLight" TextWrapping="Wrap" TextAlignment="Center" Margin="0,16,0,0" />
+                <TextBlock x:Name="StatusText" FontSize="22" TextWrapping="Wrap" TextAlignment="Center" Foreground="{ThemeResource PhoneAccentBrush}" Margin="0,8,0,0" />
+                <StackPanel x:Name="EmojiBlock" Margin="0,20,0,0">
+                    <TextBlock x:Name="EmojiText" FontSize="34" TextAlignment="Center" />
+                    <TextBlock x:Name="EmojiNote" FontSize="15" TextWrapping="Wrap" TextAlignment="Center" Foreground="{ThemeResource PhoneMidBrush}" />
+                </StackPanel>
+                <TextBlock x:Name="QualityText" FontSize="14" TextWrapping="Wrap" TextAlignment="Center" Foreground="{ThemeResource PhoneMidBrush}" Margin="0,16,0,0" />
+                <TextBlock x:Name="ErrorText" FontSize="17" TextWrapping="Wrap" TextAlignment="Center" Foreground="#FFE51400" Margin="0,16,0,0" />
+                <MediaElement x:Name="RingElement" AutoPlay="True" Width="0" Height="0" />
+            </StackPanel>
+        </ScrollViewer>
+        <Grid x:Name="TalkButtons" Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button x:Name="MuteButton" Click="OnMute" HorizontalAlignment="Stretch" Margin="0,0,6,0" />
+            <Button x:Name="SpeakerButton" Grid.Column="1" Click="OnSpeaker" HorizontalAlignment="Stretch" Margin="6,0,0,0" />
+        </Grid>
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="AnswerColumn" Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button x:Name="AnswerButton" Click="OnAnswer" HorizontalAlignment="Stretch" MinHeight="84" Background="#FF339933" BorderBrush="#FF339933" Margin="0,0,6,0" />
+            <Button x:Name="HangUpButton" Grid.Column="1" Click="OnHangUp" HorizontalAlignment="Stretch" MinHeight="84" Background="#FFE51400" BorderBrush="#FFE51400" Margin="0" />
+        </Grid>
+    </Grid>
+</Page>

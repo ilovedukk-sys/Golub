@@ -75,6 +75,10 @@ namespace Golub.Client
             Lookup = new Lookup(sync, api, _peers, _handler);
             Ads = new Ads(sync, api, _peers, _handler);
             Stickers = new StickerSets(api);
+            Reactions = new Reactions(sync, api, _peers, _handler, Accept);
+            Calls = new Calls(sync, api, _peers, _handler, events, _crypto, _timings, Now);
+            Calls.Accepted += _sequencer.Process;
+            Settings = new AccountSettings(sync, api, _peers, _dialogs, _handler, _crypto);
             Files = new AccountFiles(sync, database, api, files, options.MaxFilesSize, _peers, _history, _outgoing, events, _crypto);
 
             _handler.DialogNeeded += NeedDialog;
@@ -92,6 +96,9 @@ namespace Golub.Client
         public Lookup Lookup { get; }
         public Ads Ads { get; }
         public StickerSets Stickers { get; }
+        public Reactions Reactions { get; }
+        public AccountSettings Settings { get; }
+        public Calls Calls { get; }
 
         public Peers Peers
         {
@@ -241,6 +248,52 @@ namespace Golub.Client
                 if (!await TryLoadDialogsAsync(part, rules).ConfigureAwait(false) && part.Count > 1)
                     foreach (var chat in part)
                         await TryLoadDialogsAsync(new List<PeerId> { chat }, rules).ConfigureAwait(false);
+            }
+        }
+
+        /// <summary>Что задано в папке; у новой номер ещё свободен.</summary>
+        public FolderDraft EditFolder(int id)
+        {
+            return _folders.Edit(id);
+        }
+
+        public async Task SaveFolderAsync(FolderDraft draft, CancellationToken cancellation)
+        {
+            DialogFilter filter;
+            lock (_sync)
+                filter = _folders.Build(draft, chat => _peers.InputPeer(chat));
+            await _api.CallAsync(new MessagesUpdateDialogFilter { Id = filter.Id, Filter = filter }, cancellation).ConfigureAwait(false);
+            await ReloadFoldersAsync(cancellation).ConfigureAwait(false);
+        }
+
+        public async Task DeleteFolderAsync(int id, CancellationToken cancellation)
+        {
+            await _api.CallAsync(new MessagesUpdateDialogFilter { Id = id }, cancellation).ConfigureAwait(false);
+            await ReloadFoldersAsync(cancellation).ConfigureAwait(false);
+        }
+
+        /// <param name="ids">Все папки по порядку; 0 — «все чаты».</param>
+        public async Task OrderFoldersAsync(int[] ids, CancellationToken cancellation)
+        {
+            await _api.CallAsync(new MessagesUpdateDialogFiltersOrder { Order = ids }, cancellation).ConfigureAwait(false);
+            await ReloadFoldersAsync(cancellation).ConfigureAwait(false);
+        }
+
+        /// <summary>Папки, которые советует Telegram.</summary>
+        public Task<DialogFilterSuggested[]> GetSuggestedFoldersAsync(CancellationToken cancellation)
+        {
+            return _api.CallAsync(new MessagesGetSuggestedDialogFilters(), cancellation);
+        }
+
+        // Сервер мог что-то поправить, поэтому показываем то, что он сохранил.
+        private async Task ReloadFoldersAsync(CancellationToken cancellation)
+        {
+            var answer = await _api.CallAsync(new MessagesGetDialogFilters(), cancellation).ConfigureAwait(false);
+            lock (_sync)
+            {
+                _api.Closed.ThrowIfCancellationRequested();
+                if (_folders.Set(answer))
+                    _events.RaiseFolders();
             }
         }
 

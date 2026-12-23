@@ -92,7 +92,7 @@ public class BinaryFormatTests
         var password = new AccountPassword
         {
             SrpId = 1, CurrentAlgo = new PasswordKdfAlgoUnknown(), NewAlgo = new PasswordKdfAlgoUnknown(),
-            NewSecureAlgo = new TLOpaque(new byte[4]), SecureRandom = [],
+            NewSecureAlgo = new SecurePasswordKdfAlgoUnknown(), SecureRandom = [],
         };
         Assert.Contains("srp_B", Assert.Throws<TLException>(password.ToBytes).Message);
     }

@@ -303,6 +303,53 @@ namespace Golub.Client
             return message;
         }
 
+        /// <exception cref="InvalidOperationException">Вход не выполнен.</exception>
+        public Calls Calls
+        {
+            get { return Current().Calls; }
+        }
+
+        /// <exception cref="InvalidOperationException">Вход не выполнен.</exception>
+        public AccountSettings Settings
+        {
+            get { return Current().Settings; }
+        }
+
+        /// <param name="id">0 — новая папка.</param>
+        public FolderDraft EditFolder(int id)
+        {
+            return Read(account => account.EditFolder(id));
+        }
+
+        public Task SaveFolderAsync(FolderDraft draft, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().SaveFolderAsync(draft, cancellation);
+        }
+
+        /// <summary>Удаляет папку. Чаты в ней остаются.</summary>
+        public Task DeleteFolderAsync(int id, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().DeleteFolderAsync(id, cancellation);
+        }
+
+        /// <param name="ids">Номера всех папок по порядку, вместе с нулём.</param>
+        public Task OrderFoldersAsync(int[] ids, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().OrderFoldersAsync(ids, cancellation);
+        }
+
+        /// <summary>Папки, которые советует Telegram: готовая настройка и пояснение.</summary>
+        public Task<DialogFilterSuggested[]> GetSuggestedFoldersAsync(CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().GetSuggestedFoldersAsync(cancellation);
+        }
+
+        /// <exception cref="InvalidOperationException">Вход не выполнен.</exception>
+        public Reactions Reactions
+        {
+            get { return Current().Reactions; }
+        }
+
         /// <summary>Недавние стикеры, от новых к старым.</summary>
         public Task<Sticker[]> GetRecentStickersAsync(CancellationToken cancellation = default(CancellationToken))
         {
@@ -313,6 +360,17 @@ namespace Golub.Client
         public Task<StickerSet[]> GetStickerSetsAsync(CancellationToken cancellation = default(CancellationToken))
         {
             return Current().Stickers.GetSetsAsync(cancellation);
+        }
+
+        /// <summary>Убирает набор из установленных.</summary>
+        public Task RemoveStickerSetAsync(StickerSet set, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().Stickers.RemoveAsync(set, cancellation);
+        }
+
+        public Task OrderStickerSetsAsync(long[] ids, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().Stickers.OrderAsync(ids, cancellation);
         }
 
         public Task<Sticker[]> GetStickersAsync(StickerSet set, CancellationToken cancellation = default(CancellationToken))
