@@ -119,6 +119,7 @@
     <Compile Include="Platform\PhoneFiles.cs" />
     <Compile Include="Platform\PhoneOptions.cs" />
     <Compile Include="Platform\PhoneSettings.cs" />
+    <Compile Include="Platform\CallAudio.cs" />
     <Compile Include="Platform\PhoneCallDevice.cs" />
     <Compile Include="Platform\PhoneSockets.cs" />
     <Compile Include="Platform\PhoneUdpSocket.cs" />

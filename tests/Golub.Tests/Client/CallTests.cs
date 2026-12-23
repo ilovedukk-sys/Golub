@@ -29,11 +29,13 @@ public sealed class CallTests : TelegramFixture
     {
         public string AudioError;
         public bool IsSpeaker, IsAudioOn;
+        public Action<Exception> Fail;
 
         public IUdpSocket OpenSocket() => new NetUdpSocket();
 
-        public Task<IDisposable> StartAudioAsync(CallSession session)
+        public Task<IDisposable> StartAudioAsync(CallSession session, Action<Exception> failed)
         {
+            Fail = failed;
             if (AudioError != null)
                 throw new InvalidOperationException(AudioError);
             IsAudioOn = true;
@@ -91,6 +93,8 @@ public sealed class CallTests : TelegramFixture
         await Until(() => peer.IsRemoteMuted);
         peer.IsMuted = true;
         await Until(() => Status(screen).EndsWith("у собеседника выключен микрофон"));
+        _device.Fail(new InvalidOperationException("отключили наушники"));
+        await Until(() => _ui.Run(() => screen.Error) == "Звук прервался.\nотключили наушники");
         _ui.Run(screen.ToggleSpeaker);
         Assert.True(_device.IsSpeaker && _ui.Run(() => screen.IsSpeaker));
 

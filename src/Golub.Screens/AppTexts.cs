@@ -126,6 +126,7 @@ namespace Golub.Screens
         }
         public static string NoSpeakerChoice { get { return T("Телефон не дал переключить динамик.", "The phone did not allow switching the speaker."); } }
         public static string NoCallAudio { get { return T("Не удалось включить микрофон или динамик.", "Could not turn on the microphone or the speaker."); } }
+        public static string CallAudioLost { get { return T("Звук прервался.", "The sound was interrupted."); } }
         public static string CallFailed { get { return T("Соединиться не удалось.", "Could not connect."); } }
         internal static string RemoteMuted { get { return T(", у собеседника выключен микрофон", ", the other side is muted"); } }
         internal static string CallLost { get { return T("связь пропала, ждём…", "connection lost, waiting…"); } }

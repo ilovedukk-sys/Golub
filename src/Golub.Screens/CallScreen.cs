@@ -14,9 +14,10 @@ namespace Golub.Screens
         IUdpSocket OpenSocket();
 
         /// <summary>Включает микрофон и динамик: звук берётся из разговора и отдаётся в него.</summary>
+        /// <param name="failed">Звук прервался посреди разговора. Вызывается в любом потоке.</param>
         /// <returns>То, что при освобождении всё выключит.</returns>
         /// <exception cref="Exception">Микрофон или динамик недоступен.</exception>
-        Task<IDisposable> StartAudioAsync(CallSession session);
+        Task<IDisposable> StartAudioAsync(CallSession session, Action<Exception> failed);
 
         /// <summary>Громкая связь; иначе звук идёт в трубку.</summary>
         void SetSpeaker(bool isOn);
@@ -243,7 +244,7 @@ namespace Golub.Screens
             _signals.Clear();
             try
             {
-                var audio = await _device.StartAudioAsync(session);
+                var audio = await _device.StartAudioAsync(session, e => OnUi(() => Error = Texts.CallAudioLost + "\n" + e.Message));
                 if (_session == session)
                     _audio = audio;
                 else
