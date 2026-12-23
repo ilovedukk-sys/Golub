@@ -64,6 +64,8 @@ namespace Golub.Calls
         private readonly uint _exchange;
         private readonly VoiceSender _sender;
         private readonly CandidatesMessage _found = new CandidatesMessage();
+        private readonly Queue<byte[]> _outbox = new Queue<byte[]>();
+        private bool _isPosting;
         private List<CallMessage> _early = new List<CallMessage>(); // пришли раньше, чем был готов сертификат
         private Certificate _certificate;
         private DtlsChannel _dtls;
@@ -143,6 +145,7 @@ namespace Golub.Calls
                 }
                 lock (_lock)
                     Signal(new StateMessage { IsMuted = value });
+                Post();
             }
         }
 
@@ -175,6 +178,7 @@ namespace Golub.Calls
                         Handle(message);
                     _early = null;
                 }
+                Post();
                 while (!_closing.IsCancellationRequested)
                 {
                     _ice.Tick(DateTime.UtcNow);
@@ -187,6 +191,7 @@ namespace Golub.Calls
                         }
                         Flush();
                     }
+                    Post();
                     Update();
                     await Task.Delay(Tick, _closing.Token).ConfigureAwait(false);
                 }
@@ -257,6 +262,7 @@ namespace Golub.Calls
                 }
                 Flush(); // подтверждаем сразу, иначе собеседник повторит
             }
+            Post();
         }
 
         private void Handle(CallMessage message)
@@ -285,7 +291,7 @@ namespace Golub.Calls
             else if (state != null && IsRemoteMuted != state.IsMuted)
             {
                 IsRemoteMuted = state.IsMuted;
-                RemoteMuted?.Invoke(state.IsMuted);
+                Task.Run(() => RemoteMuted?.Invoke(IsRemoteMuted));
             }
         }
 
@@ -339,14 +345,39 @@ namespace Golub.Calls
 
         private void Signal(CallMessage message)
         {
-            _signal(_signaling.Send(message.ToBytes(), DateTime.UtcNow));
+            _outbox.Enqueue(_signaling.Send(message.ToBytes(), DateTime.UtcNow));
         }
 
         private void Flush()
         {
             var packet = _signaling.HasPending ? _signaling.Flush(DateTime.UtcNow) : null;
             if (packet != null)
+                _outbox.Enqueue(packet);
+        }
+
+        // Чужой код под своим замком не вызываем: он может ждать замка, который держит другой поток. Порядок пакетов сохраняется.
+        private void Post()
+        {
+            lock (_lock)
+            {
+                if (_isPosting)
+                    return; // их отправит тот, кто уже начал
+                _isPosting = true;
+            }
+            while (true)
+            {
+                byte[] packet;
+                lock (_lock)
+                {
+                    if (_outbox.Count == 0)
+                    {
+                        _isPosting = false;
+                        return;
+                    }
+                    packet = _outbox.Dequeue();
+                }
                 _signal(packet);
+            }
         }
 
         #endregion

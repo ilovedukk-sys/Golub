@@ -67,16 +67,14 @@ jobs:
         shell: pwsh
         run: |
           $kit = "${env:ProgramFiles(x86)}\Windows Phone Kits\8.1"
-          $lines = @(Get-ChildItem "$kit\Include" -Recurse -Include mmdeviceapi.h, audioclient.h, phoneaudioclient.h | ForEach-Object { $_.FullName })
-          $lines += Get-ChildItem "$kit\Include" -Recurse -Include mmdeviceapi.h | Select-String 'ActivateAudioInterfaceAsync|WINAPI_FAMILY|#pragma region|#endif' | ForEach-Object { "$($_.LineNumber): $($_.Line.Trim())" }
-          $lines += Get-ChildItem "$kit\Include" -Recurse -Include AudioSessionTypes.h, audioclient.h | Select-String 'AudioCategory_|cbSize|Options;|AUDCLNT_STREAMOPTIONS|NTDDI' | ForEach-Object { "$($_.Filename) $($_.LineNumber): $($_.Line.Trim())" }
-          $lines += Get-ChildItem "$kit\lib\arm" -Filter *.lib | Where-Object { Select-String -Path $_.FullName -Pattern 'ActivateAudioInterfaceAsync' -Quiet } | ForEach-Object { "lib: $($_.Name)" }
-          foreach ($lib in Get-ChildItem "$kit\lib\arm" -Filter *.lib) {
+          $lines = @(Get-ChildItem "$kit\Include" -Recurse -Include mmdeviceapi.h | Select-String 'ActivateAudioInterfaceAsync\(|STDAPI' -Context 1, 6 | ForEach-Object { $_.ToString() })
+          $lines += Get-ChildItem "$kit\Include" -Recurse -Include AudioSessionTypes.h, audioclient.h | Select-String 'AudioCategory_|cbSize|Options;|NTDDI' | ForEach-Object { "$($_.Filename) $($_.LineNumber): $($_.Line.Trim())" }
+          foreach ($lib in Get-ChildItem "$kit\lib" -Recurse -Filter *.lib) {
             $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($lib.FullName))
             $found = [regex]::Matches($text, 'ActivateAudioInterfaceAsync\0([\w\.\-]+\.dll)', 'IgnoreCase') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique
-            if ($found) { $lines += "$($lib.Name) -> $($found -join ', ')" }
+            if ($found) { $lines += "$($lib.FullName.Substring($kit.Length)) -> $($found -join ', ')" }
           }
-          Write-Output ('::notice title=Звук::' + (($lines | Out-String).Trim() -replace '%','%25' -replace "`r",'' -replace "`n",'%0A'))
+          Write-Output ('::notice title=Звук::' + (($lines | Select-Object -Last 45 | Out-String).Trim() -replace '%','%25' -replace "`r",'' -replace "`n",'%0A'))
       - name: Сборка
         shell: pwsh
         env:
