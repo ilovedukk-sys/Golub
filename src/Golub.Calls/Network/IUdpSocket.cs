@@ -17,7 +17,7 @@ namespace Golub.Calls
         public int Port { get; }
 
         /// <summary>Это адрес IPv4, а не имя или IPv6.</summary>
-        internal static bool IsIp(string text)
+        public static bool IsIp(string text)
         {
             var parts = text.Split('.');
             byte part;

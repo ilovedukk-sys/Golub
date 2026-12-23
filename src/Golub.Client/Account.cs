@@ -76,6 +76,8 @@ namespace Golub.Client
             Ads = new Ads(sync, api, _peers, _handler);
             Stickers = new StickerSets(api);
             Reactions = new Reactions(sync, api, _peers, _handler, Accept);
+            Calls = new Calls(sync, api, _peers, _handler, events, _crypto, _timings, Now);
+            Calls.Accepted += _sequencer.Process;
             Settings = new AccountSettings(sync, api, _peers, _dialogs, _handler, _crypto);
             Files = new AccountFiles(sync, database, api, files, options.MaxFilesSize, _peers, _history, _outgoing, events, _crypto);
 
@@ -96,6 +98,7 @@ namespace Golub.Client
         public StickerSets Stickers { get; }
         public Reactions Reactions { get; }
         public AccountSettings Settings { get; }
+        public Calls Calls { get; }
 
         public Peers Peers
         {

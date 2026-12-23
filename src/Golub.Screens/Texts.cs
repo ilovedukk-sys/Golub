@@ -99,6 +99,15 @@ namespace Golub.Screens
                     return T("Дайте папке название.", "Give the folder a name.");
                 case "REACTION_INVALID":
                     return T("Такую реакцию здесь поставить нельзя.", "This reaction is not allowed here.");
+                case "USER_PRIVACY_RESTRICTED":
+                    return T("Собеседник запретил себе звонить.", "This person does not accept calls.");
+                case "PARTICIPANT_VERSION_OUTDATED":
+                case "CALL_PROTOCOL_COMPAT_LAYER_INVALID":
+                    return T("Приложение собеседника не поддерживает такие звонки.", "The other app does not support these calls.");
+                case "CALL_ALREADY_ACCEPTED":
+                case "CALL_ALREADY_DECLINED":
+                case "CALL_OCCUPY_FAILED":
+                    return T("Этот звонок уже закончился.", "This call is already over.");
                 case "FILE_REFERENCE_EXPIRED":
                     return T("Файла больше нет: сообщение с ним удалено.", "The file is gone: its message was deleted.");
                 default:

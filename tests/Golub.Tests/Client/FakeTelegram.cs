@@ -426,7 +426,7 @@ sealed partial class FakeTelegram
     {
         Methods.Add(call.Method);
         _caller = call.Session;
-        return OnAnswer(Override(call) ?? AnswerFiles(call) ?? AnswerLogin(call) ?? (IsAuthorized ? AnswerStickers(call) ?? AnswerReactions(call) ?? AnswerSettings(call) : null) ?? AnswerAccount(call));
+        return OnAnswer(Override(call) ?? AnswerFiles(call) ?? AnswerLogin(call) ?? (IsAuthorized ? AnswerStickers(call) ?? AnswerReactions(call) ?? AnswerSettings(call) ?? AnswerCalls(call) : null) ?? AnswerAccount(call));
     }
 
     TLObject AnswerAccount(ServerCall call)

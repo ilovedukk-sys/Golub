@@ -146,6 +146,12 @@ namespace Golub.Calls
             }
         }
 
+        /// <summary>Микрофон выключили ещё до соединения. Собеседник узнает об этом, когда услышит наше предложение.</summary>
+        public bool IsMutedAtStart
+        {
+            set { _isMuted = value; }
+        }
+
         public void Start()
         {
             Task.Run(RunAsync);
@@ -306,6 +312,8 @@ namespace Golub.Calls
         {
             _isOffered = true;
             Signal(ChannelsMessage.Offer(_exchange, _source));
+            if (_isMuted)
+                Signal(new StateMessage { IsMuted = true });
         }
 
         private void Negotiate(ChannelsMessage channels)

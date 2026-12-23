@@ -41,6 +41,12 @@ namespace Golub.Client
         /// <summary>Настройки или адреса серверов изменились.</summary>
         public event Action ConfigNeeded;
 
+        /// <summary>Звонят или что-то случилось с нынешним разговором.</summary>
+        public event Action<PhoneCallBase> CallUpdated;
+
+        /// <summary>Служебный пакет собеседника.</summary>
+        public event Action<UpdatePhoneCallSignalingData> CallSignaled;
+
         /// <summary>Папки изменились на другом устройстве.</summary>
         public event Action FoldersNeeded;
 
@@ -240,6 +246,12 @@ namespace Golub.Client
                     _events.RaiseTyping(PeerId.Channel(channelTyping.ChannelId), PeerId.From(channelTyping.FromId), channelTyping.Action);
                     break;
 
+                case UpdatePhoneCall.TLId:
+                    CallUpdated?.Invoke(((UpdatePhoneCall)update).PhoneCall);
+                    break;
+                case UpdatePhoneCallSignalingData.TLId:
+                    CallSignaled?.Invoke((UpdatePhoneCallSignalingData)update);
+                    break;
                 case UpdateServiceNotification.TLId:
                     _events.RaiseNotice((UpdateServiceNotification)update);
                     break;

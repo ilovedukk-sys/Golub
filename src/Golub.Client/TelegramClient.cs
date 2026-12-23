@@ -304,6 +304,12 @@ namespace Golub.Client
         }
 
         /// <exception cref="InvalidOperationException">Вход не выполнен.</exception>
+        public Calls Calls
+        {
+            get { return Current().Calls; }
+        }
+
+        /// <exception cref="InvalidOperationException">Вход не выполнен.</exception>
         public AccountSettings Settings
         {
             get { return Current().Settings; }

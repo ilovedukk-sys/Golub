@@ -38,6 +38,14 @@ namespace Golub.Client
         /// <summary>Сообщение изменилось. Его может и не быть в кэше: там хранятся только последние.</summary>
         public event Action<PeerId, MessageBase> MessageChanged;
 
+        /// <summary>
+        /// Звонят нам или сменилось состояние разговора. Состояние передаётся отдельно: пока событие шло, оно могло смениться снова.
+        /// </summary>
+        public event Action<TelegramCall, CallStage> CallChanged;
+
+        /// <summary>Пришёл служебный пакет собеседника.</summary>
+        public event Action<TelegramCall, byte[]> CallSignal;
+
         /// <summary>Сменились реакции на сообщение, которого в кэше уже нет.</summary>
         public event Action<PeerId, int, MessageReactions> ReactionsChanged;
 
@@ -104,6 +112,16 @@ namespace Golub.Client
         internal void RaiseChanged(PeerId chat, MessageBase message)
         {
             Add(() => MessageChanged?.Invoke(chat, message));
+        }
+
+        internal void RaiseCall(TelegramCall call, CallStage stage)
+        {
+            Add(() => CallChanged?.Invoke(call, stage));
+        }
+
+        internal void RaiseCallSignal(TelegramCall call, byte[] packet)
+        {
+            Add(() => CallSignal?.Invoke(call, packet));
         }
 
         internal void RaiseReactions(PeerId chat, int id, MessageReactions reactions)

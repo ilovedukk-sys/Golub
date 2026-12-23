@@ -12,6 +12,7 @@
     <InternalsVisibleTo Include="Golub.Tests" />
     <ProjectReference Include="..\Golub.Client\Golub.Client.csproj" />
     <ProjectReference Include="..\Golub.Media\Golub.Media.csproj" />
+    <ProjectReference Include="..\Golub.Calls\Golub.Calls.csproj" />
   </ItemGroup>
 
 </Project>
