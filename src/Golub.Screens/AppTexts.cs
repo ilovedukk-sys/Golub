@@ -66,6 +66,7 @@ namespace Golub.Screens
         public static string MessageNotFound { get { return T("Это сообщение удалено или слишком далеко.", "This message was deleted or is too far away."); } }
         public static string NobodyFound { get { return T("Такого чата нет.", "There is no such chat."); } }
         public static string Open { get { return T("открыть", "open"); } }
+        public static string Done { get { return T("готово", "done"); } }
         public static string Cancel { get { return T("отмена", "cancel"); } }
         public static string Close { get { return T("закрыть", "close"); } }
         public static string OpenLinkTitle { get { return T("Открыть ссылку?", "Open this link?"); } }
@@ -78,7 +79,6 @@ namespace Golub.Screens
         public static string Off { get { return T("выключены", "off"); } }
 
         public static string DownloadedFiles { get { return T("скачанные файлы", "downloaded files"); } }
-        public static string Clear { get { return T("очистить", "clear"); } }
         public static string CheckSwitch { get { return T("проверять новое в фоне", "check for new messages"); } }
         public static string CheckNote
         {

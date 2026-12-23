@@ -56,6 +56,12 @@ namespace Golub.App
             var answer = e as FileOpenPickerContinuationEventArgs;
             if (answer == null || Client?.IsLoggedIn != true)
                 return;
+            if (PhoneFiles.IsOwnPhoto(answer))
+            {
+                if (answer.Files.Count > 0)
+                    await SettingsHost.Current.SetPhotoAsync(answer.Files[0]);
+                return;
+            }
             PeerId chat;
             bool isPhoto;
             var file = PhoneFiles.Picked(answer, out chat, out isPhoto);

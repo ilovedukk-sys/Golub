@@ -18,6 +18,15 @@ namespace Golub.Client
         /// <summary>К кому относятся настройки. В этом же порядке их возвращает <see cref="LoadAsync"/>.</summary>
         public static readonly NotifyPeerBase[] Scopes = { new NotifyUsers(), new NotifyChats(), new NotifyBroadcasts() };
 
+        /// <summary>То же, но для запросов к серверу.</summary>
+        public static readonly InputNotifyPeerBase[] Inputs = { new InputNotifyUsers(), new InputNotifyChats(), new InputNotifyBroadcasts() };
+
+        /// <summary>null — сервер ещё не ответил.</summary>
+        public PeerNotifySettings this[int scope]
+        {
+            get { return _settings[scope]; }
+        }
+
         public PeerNotifySettings For(PeerId chat, ChatBase group)
         {
             return _settings[chat.IsUser ? 0 : (group as Channel)?.Broadcast == true ? 2 : 1];
@@ -40,8 +49,7 @@ namespace Golub.Client
 
         public static Task<PeerNotifySettings[]> LoadAsync(Func<TLMethod<PeerNotifySettings>, Task<PeerNotifySettings>> call)
         {
-            return Task.WhenAll(new InputNotifyPeerBase[] { new InputNotifyUsers(), new InputNotifyChats(), new InputNotifyBroadcasts() }
-                .Select(scope => call(new AccountGetNotifySettings { Peer = scope })));
+            return Task.WhenAll(Inputs.Select(scope => call(new AccountGetNotifySettings { Peer = scope })));
         }
     }
 }

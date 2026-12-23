@@ -125,6 +125,7 @@ namespace Golub.App
             foreach (var text in new[] { AuthorText, ReplyTitleText, PageTitleText })
                 text.Foreground = accent;
             BodyText.Foreground = ink;
+            BodyText.FontSize = PhoneSettings.Current.FontSize;
             FileIcon.Foreground = ink;
             VoiceIcon.Foreground = VoiceLengthText.Foreground = ink;
             VoiceBack.Fill = VoiceFront.Fill = UnheardDot.Fill = accent;
@@ -195,14 +196,16 @@ namespace Golub.App
             PictureBlock.Background = row.IsSticker ? Clear : Shade;
             PictureBlock.Width = row.PictureWidth;
             PictureBlock.Height = row.PictureHeight;
-            var loading = Pictures.LoadAsync(row.Picture, row.PictureWidth, stop);
-            if (row.Placeholder != null && !loading.IsCompleted)
+            // Стикеры маленькие, а фото через мобильную сеть можно и не загружать: его откроет нажатие.
+            var isWanted = row.IsSticker || PhoneSettings.Current.LoadsPhotosNow || App.Client.IsFileLoaded(row.Picture);
+            var loading = isWanted ? Pictures.LoadAsync(row.Picture, row.PictureWidth, stop) : null;
+            if (row.Placeholder != null && loading?.IsCompleted != true)
             {
                 var placeholder = await Pictures.DecodeAsync(new MemoryStream(row.Placeholder), 0);
                 if (!stop.IsCancellationRequested)
                     PlaceholderImage.Source = placeholder;
             }
-            var image = await loading;
+            var image = loading == null ? null : await loading;
             if (stop.IsCancellationRequested)
                 return;
             PictureImage.Source = image;

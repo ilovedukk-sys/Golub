@@ -49,6 +49,8 @@ namespace Golub.App
             SetText(AboutText, _screen.About);
             SetText(ErrorText, _screen.Error);
             NotifySwitch.IsOn = !_screen.IsMuted;
+            BlockButton.Visibility = _screen.CanBlock ? Visibility.Visible : Visibility.Collapsed;
+            BlockButton.Content = _screen.IsBlocked ? Texts.Unblock : Texts.Block;
         }
 
         private async void OnNotifyToggled(object sender, RoutedEventArgs e)
@@ -57,6 +59,13 @@ namespace Golub.App
                 return;
             await _screen.SetMutedAsync(!NotifySwitch.IsOn);
             Refresh(); // если сервер отказал, переключатель вернётся на место
+        }
+
+        private async void OnBlock(object sender, RoutedEventArgs e)
+        {
+            var isBlocked = _screen.IsBlocked;
+            if (await SettingsHost.Current.ConfirmAsync(_screen.Header.Title, isBlocked ? Texts.UnblockQuestion : Texts.BlockQuestion, isBlocked ? Texts.Unblock : Texts.Block))
+                await _screen.SetBlockedAsync(!isBlocked);
         }
 
         private void OnPhotoTapped(object sender, TappedRoutedEventArgs e)

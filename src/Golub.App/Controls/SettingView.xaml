@@ -1,0 +1,18 @@
+<UserControl
+    x:Class="Golub.App.SettingView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid x:Name="Root" Background="Transparent" Tapped="OnTapped">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel x:Name="Words" Margin="19,8,12,8" VerticalAlignment="Center">
+            <TextBlock x:Name="TitleText" TextWrapping="Wrap" />
+            <TextBlock x:Name="ValueText" FontSize="17" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource PhoneMidBrush}" />
+        </StackPanel>
+        <!-- Нажимается вся строка, а сам переключатель только показывает положение. -->
+        <ToggleSwitch x:Name="Switch" Grid.Column="1" IsHitTestVisible="False" OnContent="" OffContent="" MinWidth="0" Margin="0,-6,12,-6" VerticalAlignment="Center" />
+    </Grid>
+</UserControl>

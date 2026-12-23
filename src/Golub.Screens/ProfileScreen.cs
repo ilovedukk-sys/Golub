@@ -17,6 +17,7 @@ namespace Golub.Screens
         private string _about;
         private string _error;
         private bool _isMuted;
+        private bool _isBlocked;
 
         public ProfileScreen(TelegramClient client, PeerId id)
         {
@@ -66,20 +67,47 @@ namespace Golub.Screens
             private set { Set(ref _isMuted, value); }
         }
 
+        /// <summary>Блокировать можно людей и ботов, но не себя.</summary>
+        public bool CanBlock
+        {
+            get { return Id.IsUser && Id.Id != _client.Self?.Id; }
+        }
+
+        public bool IsBlocked
+        {
+            get { return _isBlocked; }
+            private set { Set(ref _isBlocked, value); }
+        }
+
         public string Error
         {
             get { return _error; }
             private set { Set(ref _error, value); }
         }
 
-        public async Task SetMutedAsync(bool isMuted)
+        public Task SetMutedAsync(bool isMuted)
         {
-            if (isMuted == IsMuted)
-                return;
-            try
+            return isMuted == IsMuted ? Task.FromResult(true) : ChangeAsync(async () =>
             {
                 await _client.SetMutedAsync(Id, isMuted, _closing.Token);
                 IsMuted = isMuted;
+            });
+        }
+
+        public Task SetBlockedAsync(bool isBlocked)
+        {
+            return isBlocked == IsBlocked ? Task.FromResult(true) : ChangeAsync(async () =>
+            {
+                await _client.Settings.SetBlockedAsync(Id, isBlocked, _closing.Token);
+                IsBlocked = isBlocked;
+            });
+        }
+
+        private async Task ChangeAsync(Func<Task> change)
+        {
+            try
+            {
+                await change();
                 Error = null;
             }
             catch (OperationCanceledException)
@@ -119,6 +147,7 @@ namespace Golub.Screens
                 var profile = await _client.GetProfileAsync(Id, _closing.Token);
                 if (_closing.IsCancellationRequested)
                     return;
+                IsBlocked = profile.IsBlocked;
                 About = string.IsNullOrEmpty(profile.About) ? null : profile.About;
                 if (profile.MembersCount != null)
                     _members = Texts.Members(profile.MembersCount.Value, (_client.GetGroup(Id) as Channel)?.Broadcast == true);

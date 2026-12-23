@@ -426,7 +426,7 @@ sealed partial class FakeTelegram
     {
         Methods.Add(call.Method);
         _caller = call.Session;
-        return OnAnswer(Override(call) ?? AnswerFiles(call) ?? AnswerLogin(call) ?? (IsAuthorized ? AnswerStickers(call) ?? AnswerReactions(call) : null) ?? AnswerAccount(call));
+        return OnAnswer(Override(call) ?? AnswerFiles(call) ?? AnswerLogin(call) ?? (IsAuthorized ? AnswerStickers(call) ?? AnswerReactions(call) ?? AnswerSettings(call) : null) ?? AnswerAccount(call));
     }
 
     TLObject AnswerAccount(ServerCall call)
@@ -613,6 +613,8 @@ sealed partial class FakeTelegram
     static readonly BigInteger P = new(HandshakeTests.ServerInner.DhPrime, isUnsigned: true, isBigEndian: true);
     readonly byte[] _salt1 = RandomNumberGenerator.GetBytes(40), _salt2 = RandomNumberGenerator.GetBytes(16);
     BigInteger _b, _gB, _v;
+    BigInteger? _verifier; // пароль поставил клиент, и самого пароля сервер не знает
+    byte[] _currentSalt1;
     long _srpId;
     bool _needPassword;
 
@@ -678,7 +680,7 @@ sealed partial class FakeTelegram
 
     TLObject Authorize()
     {
-        _needPassword = Password != null;
+        _needPassword = HasPassword;
         return _needPassword ? Error(401, "SESSION_PASSWORD_NEEDED") : Authorized();
     }
 
@@ -698,17 +700,22 @@ sealed partial class FakeTelegram
 
     AccountPassword PasswordParameters()
     {
-        var x = Number(Reference.PasswordHash(Password, _salt1, _salt2));
-        _v = BigInteger.ModPow(3, x, P);
+        var offered = Algorithm(_salt1);
+        if (!HasPassword)
+            return new AccountPassword { NewAlgo = offered, NewSecureAlgo = new SecurePasswordKdfAlgoUnknown(), SecureRandom = [] };
+        if (Password != null)
+            _currentSalt1 = _salt1;
+        _v = _verifier ?? BigInteger.ModPow(3, Number(Reference.PasswordHash(Password, _salt1, _salt2)), P);
         _b = Number(RandomNumberGenerator.GetBytes(256));
         _gB = (Number(SHA256.HashData([.. Bytes256(P), .. Bytes256(3)])) * _v + BigInteger.ModPow(3, _b, P)) % P;
-        var algorithm = new PasswordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow { Salt1 = _salt1, Salt2 = _salt2, G = 3, P = Bytes256(P) };
         return new AccountPassword
         {
-            HasPassword = true, HasRecovery = true, Hint = "подсказка", CurrentAlgo = algorithm, NewAlgo = algorithm,
+            HasPassword = true, HasRecovery = true, Hint = PasswordHint, CurrentAlgo = Algorithm(_currentSalt1), NewAlgo = offered,
             NewSecureAlgo = new SecurePasswordKdfAlgoUnknown(), SecureRandom = [], SrpB = Bytes256(_gB), SrpId = ++_srpId,
         };
     }
+
+    PasswordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow Algorithm(byte[] salt1) => new() { Salt1 = salt1, Salt2 = _salt2, G = 3, P = Bytes256(P) };
 
     // Серверная сторона SRP: пароля сервер не знает, только v.
     bool IsPasswordRight(InputCheckPasswordSRP proof)
@@ -717,7 +724,7 @@ sealed partial class FakeTelegram
         var u = Number(SHA256.HashData([.. proof.A, .. Bytes256(_gB)]));
         var s = BigInteger.ModPow(Number(proof.A) * BigInteger.ModPow(_v, u, P), _b, P);
         var mix = Reference.Xor(SHA256.HashData(Bytes256(P)), SHA256.HashData(Bytes256(3)));
-        var expected = SHA256.HashData([.. mix, .. SHA256.HashData(_salt1), .. SHA256.HashData(_salt2), .. proof.A, .. Bytes256(_gB), .. SHA256.HashData(Bytes256(s))]);
+        var expected = SHA256.HashData([.. mix, .. SHA256.HashData(_currentSalt1), .. SHA256.HashData(_salt2), .. proof.A, .. Bytes256(_gB), .. SHA256.HashData(Bytes256(s))]);
         return proof.M1.SequenceEqual(expected);
     }
 

@@ -302,7 +302,7 @@ public class ScreenTests : TelegramFixture
     }
 
     [Fact]
-    public async Task Contacts_and_settings_are_shown()
+    public async Task Contacts_are_shown()
     {
         Telegram.AddUser(101, "Яна");
         Telegram.AddUser(102, "Борис");
@@ -316,12 +316,7 @@ public class ScreenTests : TelegramFixture
         Assert.Equal((null, "Борис", "был(а) давно"), (contacts.Note, contacts.Rows[0].Title, contacts.Rows[0].Subtitle));
 
         (await client.OpenFileAsync(RemoteFile.Of(message), null, Token)).Dispose();
-        var settings = _ui.Run(() => new SettingsScreen(client));
-        Assert.Equal("2 КБ", settings.FilesSize);
-        await _ui.Run(settings.ClearFilesAsync);
-        Assert.Equal("0 Б", settings.FilesSize);
-        await _ui.Run(settings.LogOutAsync);
-        Assert.False(client.IsLoggedIn);
+        Assert.Equal(2048, client.FilesSize);
         Assert.Empty(_ui.Errors);
     }
 

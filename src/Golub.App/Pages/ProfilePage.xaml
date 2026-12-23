@@ -20,6 +20,7 @@
             <TextBlock x:Name="UsernameText" FontSize="20" IsTextSelectionEnabled="True" Margin="0,6" />
             <TextBlock x:Name="AboutText" FontSize="18" TextWrapping="Wrap" IsTextSelectionEnabled="True" Margin="0,6" />
             <ToggleSwitch x:Name="NotifySwitch" Toggled="OnNotifyToggled" Margin="0,12,0,0" />
+            <HyperlinkButton x:Name="BlockButton" Click="OnBlock" FontSize="20" Margin="0,6" />
             <TextBlock x:Name="ErrorText" FontSize="16" TextWrapping="Wrap" Foreground="#FFE51400" Margin="0,6,0,0" />
         </StackPanel>
     </ScrollViewer>

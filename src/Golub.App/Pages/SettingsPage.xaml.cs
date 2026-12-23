@@ -1,96 +1,66 @@
-using System;
 using System.ComponentModel;
 using Golub.Screens;
-using Windows.ApplicationModel;
-using Windows.UI.Popups;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Navigation;
 
 namespace Golub.App
 {
-    /// <summary>Настройки и выход из аккаунта.</summary>
+    /// <summary>
+    /// Любой раздел настроек. Какие в нём строки и что они делают, решает сам раздел; вопросы пользователю задаёт
+    /// <see cref="SettingsHost"/>.
+    /// </summary>
     public sealed partial class SettingsPage : Page
     {
-        private SettingsScreen _screen;
+        private SettingsSection _section;
 
         public SettingsPage()
         {
             InitializeComponent();
-            TitleText.Text = Texts.Settings;
-            FilesTitleText.Text = Texts.DownloadedFiles;
-            ClearButton.Content = Texts.Clear;
-            CheckSwitch.Header = Texts.CheckSwitch;
-            CheckSwitch.OnContent = Texts.On;
-            CheckSwitch.OffContent = Texts.Off;
-            CheckSwitch.IsOn = BackgroundCheck.IsEnabled;
-            SpeedButton.Content = Texts.PhoneSpeed;
-            LogOutButton.Content = Texts.LogOut;
-            var version = Package.Current.Id.Version;
-            AboutText.Text = Texts.AppName + " " + version.Major + "." + version.Minor + "." + version.Revision + "\n" + Texts.Unofficial;
+            NavigationCacheMode = NavigationCacheMode.Disabled;
         }
 
-        protected override void OnNavigatedTo(NavigationEventArgs e)
+        protected override async void OnNavigatedTo(NavigationEventArgs e)
         {
-            _screen = new SettingsScreen(App.Client);
-            _screen.PropertyChanged += OnScreenChanged;
-            NameText.Text = _screen.Name;
-            PhoneText.Text = _screen.Phone + (_screen.Username == null ? "" : "\n" + _screen.Username);
-            Refresh();
-            ShowCheck(true);
+            // Первая страница настроек создаёт свой раздел, остальные получают уже выбранный.
+            _section = SettingsHost.Current.Enter(e.NavigationMode == NavigationMode.New && e.Parameter == null);
+            _section.PropertyChanged += OnSectionChanged;
+            TitleText.Text = _section.Title;
+            List.ItemsSource = _section.Items;
+            ShowState();
+            await _section.OpenAsync();
         }
 
         protected override void OnNavigatedFrom(NavigationEventArgs e)
         {
-            _screen.Dispose();
+            _section.PropertyChanged -= OnSectionChanged;
+            List.ItemsSource = null;
+            if (e.NavigationMode == NavigationMode.Back)
+                SettingsHost.Current.Leave(_section);
         }
 
-        private void OnScreenChanged(object sender, PropertyChangedEventArgs e)
+        /// <summary>Что-то изменилось помимо самого раздела: например, загрузилось новое фото.</summary>
+        internal async void Reload()
         {
-            Refresh();
+            await _section.OpenAsync();
         }
 
-        private void Refresh()
+        private void OnSectionChanged(object sender, PropertyChangedEventArgs e)
         {
-            FilesText.Text = _screen.FilesSize;
-            ErrorText.Text = _screen.Error ?? "";
-            Progress.Visibility = _screen.IsBusy ? Visibility.Visible : Visibility.Collapsed;
-            ClearButton.IsEnabled = LogOutButton.IsEnabled = !_screen.IsBusy;
+            ShowState();
         }
 
-        private async void OnCheckToggled(object sender, RoutedEventArgs e)
+        private void ShowState()
         {
-            if (CheckSwitch.IsOn == BackgroundCheck.IsEnabled)
-                return; // так выглядит и первая установка переключателя
-            BackgroundCheck.IsEnabled = CheckSwitch.IsOn;
-            ShowCheck(await BackgroundCheck.UpdateAsync());
+            Progress.Visibility = _section.IsBusy ? Visibility.Visible : Visibility.Collapsed;
+            ErrorText.Text = _section.Error ?? "";
+            ErrorText.Visibility = _section.Error == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
-        private void ShowCheck(bool isAllowed)
+        /// <summary>На строку нажали.</summary>
+        internal async void Activate(SettingItem item)
         {
-            var report = CheckReport.Read();
-            CheckText.Text = !isAllowed ? Texts.CheckDenied
-                : BackgroundCheck.IsEnabled ? Texts.CheckNote + "\n" + Texts.LastCheck(report.Time, report.Error, DateTime.Now) : Texts.CheckNote;
-        }
-
-        private async void OnClear(object sender, RoutedEventArgs e)
-        {
-            await _screen.ClearFilesAsync();
-        }
-
-        private void OnSpeed(object sender, RoutedEventArgs e)
-        {
-            Frame.Navigate(typeof(SpeedPage));
-        }
-
-        private async void OnLogOut(object sender, RoutedEventArgs e)
-        {
-            var leave = new UICommand(Texts.LogOut);
-            var question = new MessageDialog(Texts.LogOutExplanation, Texts.LogOutTitle);
-            question.Commands.Add(leave);
-            question.Commands.Add(new UICommand(Texts.Cancel));
-            if (await question.ShowAsync() == leave)
-                await _screen.LogOutAsync();
+            await _section.ActivateAsync(item);
         }
     }
 }

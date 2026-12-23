@@ -114,6 +114,25 @@ namespace Golub.Client
             }, cancellation);
         }
 
+        /// <summary>Убирает набор из установленных.</summary>
+        public async Task RemoveAsync(StickerSet set, CancellationToken cancellation)
+        {
+            await _api.CallAsync(new MessagesUninstallStickerSet { Stickerset = new InputStickerSetID { Id = set.Id, AccessHash = set.AccessHash } }, cancellation).ConfigureAwait(false);
+            ForgetSets();
+        }
+
+        public async Task OrderAsync(long[] ids, CancellationToken cancellation)
+        {
+            await _api.CallAsync(new MessagesReorderStickerSets { Order = ids }, cancellation).ConfigureAwait(false);
+            ForgetSets();
+        }
+
+        private void ForgetSets()
+        {
+            lock (_known)
+                _known.Remove("sets");
+        }
+
         /// <summary>Берёт свежий пропуск к стикеру из его набора.</summary>
         public async Task RefreshAsync(Sticker sticker)
         {

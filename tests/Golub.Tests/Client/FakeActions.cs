@@ -48,7 +48,13 @@ sealed partial class FakeTelegram
                 return NotifyDefaults[AccountGetNotifySettings.ReadBody(call.Body).Peer switch { InputNotifyUsers => 0, InputNotifyChats => 1, _ => 2 }];
             case AccountUpdateNotifySettings.TLId:
                 var notify = AccountUpdateNotifySettings.ReadBody(call.Body);
-                ChatOf(((InputNotifyPeer)notify.Peer).Peer).Notifications = new() { MuteUntil = notify.Settings.MuteUntil };
+                if (notify.Peer is InputNotifyPeer one)
+                {
+                    ChatOf(one.Peer).Notifications = new() { MuteUntil = notify.Settings.MuteUntil };
+                    return Bool(true);
+                }
+                ref var common = ref NotifyDefaults[notify.Peer switch { InputNotifyUsers => 0, InputNotifyChats => 1, _ => 2 }];
+                common = new() { MuteUntil = notify.Settings.MuteUntil ?? common.MuteUntil, ShowPreviews = notify.Settings.ShowPreviews ?? common.ShowPreviews };
                 return Bool(true);
             case MessagesSaveDraft.TLId:
                 ChatOf(MessagesSaveDraft.ReadBody(call.Body).Peer);
@@ -96,7 +102,7 @@ sealed partial class FakeTelegram
                 Assert.True(user is InputUserSelf || Users[id].AccessHash == ((InputUser)user).AccessHash);
                 return new UsersUserFull
                 {
-                    FullUser = new UserFull { Id = id, About = "о себе", CommonChatsCount = 2, Settings = new PeerSettings(), NotifySettings = new PeerNotifySettings() },
+                    FullUser = new UserFull { Id = id, About = id == SelfId ? About : "о себе", Birthday = id == SelfId ? Birthday : null, Blocked = Blocked.Contains(id), CommonChatsCount = 2, Settings = new PeerSettings(), NotifySettings = new PeerNotifySettings() },
                     Users = [Users[id]], Chats = [],
                 };
             case MessagesGetFullChat.TLId:

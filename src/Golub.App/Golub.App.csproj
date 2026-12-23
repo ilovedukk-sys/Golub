@@ -92,6 +92,9 @@
       <DependentUpon>ReactionButton.xaml</DependentUpon>
     </Compile>
     <Compile Include="Controls\WrapPanel.cs" />
+    <Compile Include="Controls\SettingView.xaml.cs">
+      <DependentUpon>SettingView.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Controls\StickerView.xaml.cs">
       <DependentUpon>StickerView.xaml</DependentUpon>
     </Compile>
@@ -110,9 +113,11 @@
     <Compile Include="Platform\PhoneCrypto.cs" />
     <Compile Include="Platform\PhoneFiles.cs" />
     <Compile Include="Platform\PhoneOptions.cs" />
+    <Compile Include="Platform\PhoneSettings.cs" />
     <Compile Include="Platform\PhoneSockets.cs" />
     <Compile Include="Platform\PhoneStorage.cs" />
     <Compile Include="Platform\ProtectedStorage.cs" />
+    <Compile Include="Platform\SettingsHost.cs" />
     <Compile Include="Platform\VoicePlayer.cs" />
     <Compile Include="Platform\VoiceRecorder.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
@@ -171,6 +176,10 @@
       <SubType>Designer</SubType>
     </Page>
     <Page Include="Controls\ReactionButton.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Controls\SettingView.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
