@@ -416,11 +416,17 @@ sealed partial class FakeTelegram
 
     static TLOpaque Bool(bool value) => new(BitConverter.GetBytes(value ? 0x997275b5 : 0xbc799737));
 
+    static TLOpaque Vector(IEnumerable<TLObject> items)
+    {
+        var all = items.ToList();
+        return new([.. BitConverter.GetBytes(0x1cb5c415), .. BitConverter.GetBytes(all.Count), .. all.SelectMany(item => item.ToBytes())]);
+    }
+
     TLObject Answer(ServerCall call)
     {
         Methods.Add(call.Method);
         _caller = call.Session;
-        return OnAnswer(Override(call) ?? AnswerFiles(call) ?? AnswerLogin(call) ?? (IsAuthorized ? AnswerStickers(call) : null) ?? AnswerAccount(call));
+        return OnAnswer(Override(call) ?? AnswerFiles(call) ?? AnswerLogin(call) ?? (IsAuthorized ? AnswerStickers(call) ?? AnswerReactions(call) : null) ?? AnswerAccount(call));
     }
 
     TLObject AnswerAccount(ServerCall call)
@@ -700,7 +706,7 @@ sealed partial class FakeTelegram
         return new AccountPassword
         {
             HasPassword = true, HasRecovery = true, Hint = "подсказка", CurrentAlgo = algorithm, NewAlgo = algorithm,
-            NewSecureAlgo = new TLOpaque(BitConverter.GetBytes(0x004a8537)), SecureRandom = [], SrpB = Bytes256(_gB), SrpId = ++_srpId,
+            NewSecureAlgo = new SecurePasswordKdfAlgoUnknown(), SecureRandom = [], SrpB = Bytes256(_gB), SrpId = ++_srpId,
         };
     }
 

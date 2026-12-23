@@ -125,6 +125,18 @@ namespace Golub.Screens
             return (size / 1024.0 / 1024).ToString("0.#") + T(" МБ", " MB");
         }
 
+        /// <summary>Большое число коротко: 1.2K.</summary>
+        internal static string Short(int count)
+        {
+            return count < 1000 ? count.ToString() : count < 1000000 ? Thousands(count / 1000.0) + "K" : Thousands(count / 1000000.0) + "M";
+        }
+
+        // Лишнего не приписываем: 1999 — это ещё 1.9K.
+        private static string Thousands(double count)
+        {
+            return (Math.Floor(count * 10) / 10).ToString(count < 100 ? "0.#" : "0", CultureInfo.InvariantCulture);
+        }
+
         /// <summary>Длительность записи: 1:05.</summary>
         public static string Length(double seconds)
         {

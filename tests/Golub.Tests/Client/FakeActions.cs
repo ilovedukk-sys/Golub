@@ -105,7 +105,7 @@ sealed partial class FakeTelegram
                 {
                     FullChat = new ChatFull
                     {
-                        Id = chatId, About = "о группе", NotifySettings = new PeerNotifySettings(),
+                        Id = chatId, About = "о группе", AvailableReactions = AllowedReactions, NotifySettings = new PeerNotifySettings(),
                         Participants = new ChatParticipants { ChatId = chatId, Participants = [new ChatParticipant { UserId = 101 }, new ChatParticipantCreator { UserId = SelfId }] },
                     },
                     Users = [], Chats = [Groups[PeerId.Group(chatId)]],
@@ -116,7 +116,7 @@ sealed partial class FakeTelegram
                 {
                     FullChat = new ChannelFull
                     {
-                        Id = full.Id.Id, About = "о канале", ParticipantsCount = 12345, ChatPhoto = new PhotoEmpty(), NotifySettings = new PeerNotifySettings(), BotInfo = [],
+                        Id = full.Id.Id, About = "о канале", AvailableReactions = AllowedReactions, ParticipantsCount = 12345, ChatPhoto = new PhotoEmpty(), NotifySettings = new PeerNotifySettings(), BotInfo = [],
                     },
                     Users = [], Chats = [Groups[full.Id]],
                 };

@@ -115,11 +115,12 @@ namespace Golub.Client
         }
 
         /// <summary>Неподвижная картинка стикера: он сам, если это WebP, а у движущегося — его уменьшенная копия, тоже WebP.</summary>
+        /// <remarks>Эмодзи и реакции устроены так же.</remarks>
         /// <returns>null, если в сообщении не стикер или картинки у него нет.</returns>
         public static RemoteFile OfSticker(MessageBase message)
         {
             var document = ((message as Message)?.Media as MessageMediaDocument)?.Document as Document;
-            if (document == null || !document.Attributes.Any(attribute => attribute is DocumentAttributeSticker))
+            if (document == null || !document.Attributes.Any(attribute => attribute is DocumentAttributeSticker || attribute is DocumentAttributeCustomEmoji))
                 return null;
             return document.MimeType == "image/webp" ? Of(message) : PreviewOf(message, int.MaxValue);
         }

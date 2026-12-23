@@ -303,6 +303,12 @@ namespace Golub.Client
             return message;
         }
 
+        /// <exception cref="InvalidOperationException">Вход не выполнен.</exception>
+        public Reactions Reactions
+        {
+            get { return Current().Reactions; }
+        }
+
         /// <summary>Недавние стикеры, от новых к старым.</summary>
         public Task<Sticker[]> GetRecentStickersAsync(CancellationToken cancellation = default(CancellationToken))
         {

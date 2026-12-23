@@ -167,7 +167,11 @@ namespace Golub.Client
                     break;
                 case UpdateMessageReactions.TLId:
                     var reactions = (UpdateMessageReactions)update;
-                    Change(PeerId.From(reactions.Peer), reactions.MsgId, m => m.Reactions = reactions.Reactions);
+                    var reactedIn = PeerId.From(reactions.Peer);
+                    if (_history.Get(reactedIn, reactions.MsgId) != null)
+                        Change(reactedIn, reactions.MsgId, m => m.Reactions = Reactions.Merge(m.Reactions, reactions.Reactions));
+                    else
+                        _events.RaiseReactions(reactedIn, reactions.MsgId, reactions.Reactions); // в кэше его уже нет, но на экране оно может быть
                     break;
 
                 case UpdateFolderPeers.TLId:
@@ -291,6 +295,9 @@ namespace Golub.Client
         {
             var chat = PeerId.Of(message);
             Remember(chat, message);
+            var ordinary = message as Message;
+            if (ordinary?.Reactions != null)
+                ordinary.Reactions = Reactions.Merge((_history.Get(chat, message.Id()) as Message)?.Reactions, ordinary.Reactions);
             if (_history.Replace(chat, message))
                 OnChanged(chat, message);
             else

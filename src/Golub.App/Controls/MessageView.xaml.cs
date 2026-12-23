@@ -16,6 +16,8 @@ namespace Golub.App
     public delegate void MessageHandler(MessageView view, MessageRow row);
     public delegate void LinkHandler(TextPart link);
 
+    public delegate void ReactionHandler(MessageRow row, ReactionRow reaction);
+
     /// <param name="share">С какого места слушать, от 0 до 1; null — продолжить или остановить.</param>
     public delegate void VoiceHandler(MessageRow row, double? share);
 
@@ -59,6 +61,9 @@ namespace Golub.App
         /// <summary>Нажато голосовое.</summary>
         public event VoiceHandler VoiceRequested;
 
+        /// <summary>Нажата реакция под сообщением.</summary>
+        public event ReactionHandler ReactionRequested;
+
         public object Row
         {
             get { return GetValue(RowProperty); }
@@ -79,6 +84,7 @@ namespace Golub.App
             view.ShowText(row);
             view.ShowPicture(row);
             view.ShowVoice(row);
+            view.ShowReactions(row);
         }
 
         private void OnChanged(object sender, PropertyChangedEventArgs e)
@@ -90,6 +96,8 @@ namespace Golub.App
                 ShowPicture(row);
             else if (e.PropertyName == "Voice")
                 ShowVoice(row);
+            else if (e.PropertyName == "Reactions")
+                ShowReactions(row);
             else if (e.PropertyName == "Played" || e.PropertyName == "IsPlaying")
                 ShowPlayback(row); // приходит много раз в секунду
             else
@@ -200,6 +208,21 @@ namespace Golub.App
             PictureImage.Source = image;
             if (image != null)
                 PlaceholderImage.Source = null;
+        }
+
+        private void ShowReactions(MessageRow row)
+        {
+            ReactionsBlock.Children.Clear();
+            ReactionsBlock.Visibility = VisibleIf(row.Reactions != null);
+            if (row.Reactions == null)
+                return;
+            var isFilled = row.IsOutgoing && !row.IsSticker;
+            foreach (var reaction in row.Reactions)
+            {
+                var button = new ReactionButton(reaction, isFilled ? White : Theme("PhoneForegroundBrush"), isFilled ? Shade : Theme("PhoneAccentBrush"));
+                button.Tapped += (sender, e) => ReactionRequested?.Invoke((MessageRow)Row, reaction);
+                ReactionsBlock.Children.Add(button);
+            }
         }
 
         private void ShowVoice(MessageRow row)

@@ -75,6 +75,7 @@ namespace Golub.Client
             Lookup = new Lookup(sync, api, _peers, _handler);
             Ads = new Ads(sync, api, _peers, _handler);
             Stickers = new StickerSets(api);
+            Reactions = new Reactions(sync, api, _peers, _handler, Accept);
             Files = new AccountFiles(sync, database, api, files, options.MaxFilesSize, _peers, _history, _outgoing, events, _crypto);
 
             _handler.DialogNeeded += NeedDialog;
@@ -92,6 +93,7 @@ namespace Golub.Client
         public Lookup Lookup { get; }
         public Ads Ads { get; }
         public StickerSets Stickers { get; }
+        public Reactions Reactions { get; }
 
         public Peers Peers
         {

@@ -1228,7 +1228,7 @@ namespace Golub.TL.Api
         {
             var o = new AuthAuthorizationSignUpRequired();
             var flags = r.ReadInt32();
-            if ((flags & 0x1) != 0) o.TermsOfService = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 214));
+            if ((flags & 0x1) != 0) o.TermsOfService = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 212));
             return o;
         }
     }
@@ -1390,7 +1390,7 @@ namespace Golub.TL.Api
         public string Hint;
         public string EmailUnconfirmedPattern;
         public PasswordKdfAlgoBase NewAlgo;
-        public TLOpaque NewSecureAlgo;
+        public SecurePasswordKdfAlgoBase NewSecureAlgo;
         public byte[] SecureRandom;
         public int? PendingResetDate;
         public string LoginEmailPattern;
@@ -1432,7 +1432,7 @@ namespace Golub.TL.Api
             if ((flags & 0x8) != 0) o.Hint = r.ReadString();
             if ((flags & 0x10) != 0) o.EmailUnconfirmedPattern = r.ReadString();
             o.NewAlgo = Api.PasswordKdfAlgoBase.Read(r);
-            o.NewSecureAlgo = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 157));
+            o.NewSecureAlgo = Api.SecurePasswordKdfAlgoBase.Read(r);
             o.SecureRandom = r.ReadBytes();
             if ((flags & 0x20) != 0) o.PendingResetDate = r.ReadInt32();
             if ((flags & 0x40) != 0) o.LoginEmailPattern = r.ReadString();
@@ -1780,7 +1780,7 @@ namespace Golub.TL.Api
                 case NotifyUsers.TLId: result = NotifyUsers.ReadBody(r); break;
                 case NotifyChats.TLId: result = NotifyChats.ReadBody(r); break;
                 case NotifyBroadcasts.TLId: result = NotifyBroadcasts.ReadBody(r); break;
-                default: result = new NotifyPeerOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 109)); break;
+                default: result = new NotifyPeerOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 108)); break;
             }
             r.Leave();
             return result;
@@ -2079,6 +2079,1012 @@ namespace Golub.TL.Api
         }
     }
 
+    /// <summary>InputPrivacyKey</summary>
+    public abstract class InputPrivacyKeyBase : TLObject
+    {
+        public static InputPrivacyKeyBase Read(TLReader r)
+        {
+            r.Enter();
+            var id = r.ReadUInt32();
+            InputPrivacyKeyBase result;
+            switch (id)
+            {
+                case InputPrivacyKeyStatusTimestamp.TLId: result = InputPrivacyKeyStatusTimestamp.ReadBody(r); break;
+                case InputPrivacyKeyChatInvite.TLId: result = InputPrivacyKeyChatInvite.ReadBody(r); break;
+                case InputPrivacyKeyPhoneCall.TLId: result = InputPrivacyKeyPhoneCall.ReadBody(r); break;
+                case InputPrivacyKeyPhoneP2P.TLId: result = InputPrivacyKeyPhoneP2P.ReadBody(r); break;
+                case InputPrivacyKeyForwards.TLId: result = InputPrivacyKeyForwards.ReadBody(r); break;
+                case InputPrivacyKeyProfilePhoto.TLId: result = InputPrivacyKeyProfilePhoto.ReadBody(r); break;
+                case InputPrivacyKeyPhoneNumber.TLId: result = InputPrivacyKeyPhoneNumber.ReadBody(r); break;
+                case InputPrivacyKeyAddedByPhone.TLId: result = InputPrivacyKeyAddedByPhone.ReadBody(r); break;
+                case InputPrivacyKeyVoiceMessages.TLId: result = InputPrivacyKeyVoiceMessages.ReadBody(r); break;
+                case InputPrivacyKeyAbout.TLId: result = InputPrivacyKeyAbout.ReadBody(r); break;
+                case InputPrivacyKeyBirthday.TLId: result = InputPrivacyKeyBirthday.ReadBody(r); break;
+                default: throw r.Unexpected(id, "InputPrivacyKey");
+            }
+            r.Leave();
+            return result;
+        }
+    }
+
+    /// <summary>inputPrivacyKeyStatusTimestamp</summary>
+    public sealed class InputPrivacyKeyStatusTimestamp : InputPrivacyKeyBase
+    {
+        public const uint TLId = 0x4f96cb18;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static InputPrivacyKeyStatusTimestamp ReadBody(TLReader r)
+        {
+            var o = new InputPrivacyKeyStatusTimestamp();
+            return o;
+        }
+    }
+
+    /// <summary>inputPrivacyKeyChatInvite</summary>
+    public sealed class InputPrivacyKeyChatInvite : InputPrivacyKeyBase
+    {
+        public const uint TLId = 0xbdfb0426;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static InputPrivacyKeyChatInvite ReadBody(TLReader r)
+        {
+            var o = new InputPrivacyKeyChatInvite();
+            return o;
+        }
+    }
+
+    /// <summary>inputPrivacyKeyPhoneCall</summary>
+    public sealed class InputPrivacyKeyPhoneCall : InputPrivacyKeyBase
+    {
+        public const uint TLId = 0xfabadc5f;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static InputPrivacyKeyPhoneCall ReadBody(TLReader r)
+        {
+            var o = new InputPrivacyKeyPhoneCall();
+            return o;
+        }
+    }
+
+    /// <summary>inputPrivacyKeyPhoneP2P</summary>
+    public sealed class InputPrivacyKeyPhoneP2P : InputPrivacyKeyBase
+    {
+        public const uint TLId = 0xdb9e70d2;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static InputPrivacyKeyPhoneP2P ReadBody(TLReader r)
+        {
+            var o = new InputPrivacyKeyPhoneP2P();
+            return o;
+        }
+    }
+
+    /// <summary>inputPrivacyKeyForwards</summary>
+    public sealed class InputPrivacyKeyForwards : InputPrivacyKeyBase
+    {
+        public const uint TLId = 0xa4dd4c08;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static InputPrivacyKeyForwards ReadBody(TLReader r)
+        {
+            var o = new InputPrivacyKeyForwards();
+            return o;
+        }
+    }
+
+    /// <summary>inputPrivacyKeyProfilePhoto</summary>
+    public sealed class InputPrivacyKeyProfilePhoto : InputPrivacyKeyBase
+    {
+        public const uint TLId = 0x5719bacc;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static InputPrivacyKeyProfilePhoto ReadBody(TLReader r)
+        {
+            var o = new InputPrivacyKeyProfilePhoto();
+            return o;
+        }
+    }
+
+    /// <summary>inputPrivacyKeyPhoneNumber</summary>
+    public sealed class InputPrivacyKeyPhoneNumber : InputPrivacyKeyBase
+    {
+        public const uint TLId = 0x0352dafa;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static InputPrivacyKeyPhoneNumber ReadBody(TLReader r)
+        {
+            var o = new InputPrivacyKeyPhoneNumber();
+            return o;
+        }
+    }
+
+    /// <summary>inputPrivacyKeyAddedByPhone</summary>
+    public sealed class InputPrivacyKeyAddedByPhone : InputPrivacyKeyBase
+    {
+        public const uint TLId = 0xd1219bdd;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static InputPrivacyKeyAddedByPhone ReadBody(TLReader r)
+        {
+            var o = new InputPrivacyKeyAddedByPhone();
+            return o;
+        }
+    }
+
+    /// <summary>inputPrivacyKeyVoiceMessages</summary>
+    public sealed class InputPrivacyKeyVoiceMessages : InputPrivacyKeyBase
+    {
+        public const uint TLId = 0xaee69d68;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static InputPrivacyKeyVoiceMessages ReadBody(TLReader r)
+        {
+            var o = new InputPrivacyKeyVoiceMessages();
+            return o;
+        }
+    }
+
+    /// <summary>inputPrivacyKeyAbout</summary>
+    public sealed class InputPrivacyKeyAbout : InputPrivacyKeyBase
+    {
+        public const uint TLId = 0x3823cc40;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static InputPrivacyKeyAbout ReadBody(TLReader r)
+        {
+            var o = new InputPrivacyKeyAbout();
+            return o;
+        }
+    }
+
+    /// <summary>inputPrivacyKeyBirthday</summary>
+    public sealed class InputPrivacyKeyBirthday : InputPrivacyKeyBase
+    {
+        public const uint TLId = 0xd65a11cc;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static InputPrivacyKeyBirthday ReadBody(TLReader r)
+        {
+            var o = new InputPrivacyKeyBirthday();
+            return o;
+        }
+    }
+
+    /// <summary>InputPrivacyRule</summary>
+    public abstract class InputPrivacyRuleBase : TLObject
+    {
+        public static InputPrivacyRuleBase Read(TLReader r)
+        {
+            r.Enter();
+            var id = r.ReadUInt32();
+            InputPrivacyRuleBase result;
+            switch (id)
+            {
+                case InputPrivacyValueAllowContacts.TLId: result = InputPrivacyValueAllowContacts.ReadBody(r); break;
+                case InputPrivacyValueAllowAll.TLId: result = InputPrivacyValueAllowAll.ReadBody(r); break;
+                case InputPrivacyValueAllowUsers.TLId: result = InputPrivacyValueAllowUsers.ReadBody(r); break;
+                case InputPrivacyValueDisallowContacts.TLId: result = InputPrivacyValueDisallowContacts.ReadBody(r); break;
+                case InputPrivacyValueDisallowAll.TLId: result = InputPrivacyValueDisallowAll.ReadBody(r); break;
+                case InputPrivacyValueDisallowUsers.TLId: result = InputPrivacyValueDisallowUsers.ReadBody(r); break;
+                case InputPrivacyValueAllowChatParticipants.TLId: result = InputPrivacyValueAllowChatParticipants.ReadBody(r); break;
+                case InputPrivacyValueDisallowChatParticipants.TLId: result = InputPrivacyValueDisallowChatParticipants.ReadBody(r); break;
+                case InputPrivacyValueAllowCloseFriends.TLId: result = InputPrivacyValueAllowCloseFriends.ReadBody(r); break;
+                case InputPrivacyValueAllowPremium.TLId: result = InputPrivacyValueAllowPremium.ReadBody(r); break;
+                case InputPrivacyValueAllowBots.TLId: result = InputPrivacyValueAllowBots.ReadBody(r); break;
+                case InputPrivacyValueDisallowBots.TLId: result = InputPrivacyValueDisallowBots.ReadBody(r); break;
+                default: throw r.Unexpected(id, "InputPrivacyRule");
+            }
+            r.Leave();
+            return result;
+        }
+    }
+
+    /// <summary>inputPrivacyValueAllowContacts</summary>
+    public sealed class InputPrivacyValueAllowContacts : InputPrivacyRuleBase
+    {
+        public const uint TLId = 0x0d09e07b;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static InputPrivacyValueAllowContacts ReadBody(TLReader r)
+        {
+            var o = new InputPrivacyValueAllowContacts();
+            return o;
+        }
+    }
+
+    /// <summary>inputPrivacyValueAllowAll</summary>
+    public sealed class InputPrivacyValueAllowAll : InputPrivacyRuleBase
+    {
+        public const uint TLId = 0x184b35ce;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static InputPrivacyValueAllowAll ReadBody(TLReader r)
+        {
+            var o = new InputPrivacyValueAllowAll();
+            return o;
+        }
+    }
+
+    /// <summary>inputPrivacyValueAllowUsers</summary>
+    public sealed class InputPrivacyValueAllowUsers : InputPrivacyRuleBase
+    {
+        public const uint TLId = 0x131cc67f;
+        public override uint Constructor { get { return TLId; } }
+        public InputUserBase[] Users;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteVector(Users, "users");
+        }
+        public static InputPrivacyValueAllowUsers ReadBody(TLReader r)
+        {
+            var o = new InputPrivacyValueAllowUsers();
+            o.Users = r.ReadVector(Api.InputUserBase.Read);
+            return o;
+        }
+    }
+
+    /// <summary>inputPrivacyValueDisallowContacts</summary>
+    public sealed class InputPrivacyValueDisallowContacts : InputPrivacyRuleBase
+    {
+        public const uint TLId = 0x0ba52007;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static InputPrivacyValueDisallowContacts ReadBody(TLReader r)
+        {
+            var o = new InputPrivacyValueDisallowContacts();
+            return o;
+        }
+    }
+
+    /// <summary>inputPrivacyValueDisallowAll</summary>
+    public sealed class InputPrivacyValueDisallowAll : InputPrivacyRuleBase
+    {
+        public const uint TLId = 0xd66b66c9;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static InputPrivacyValueDisallowAll ReadBody(TLReader r)
+        {
+            var o = new InputPrivacyValueDisallowAll();
+            return o;
+        }
+    }
+
+    /// <summary>inputPrivacyValueDisallowUsers</summary>
+    public sealed class InputPrivacyValueDisallowUsers : InputPrivacyRuleBase
+    {
+        public const uint TLId = 0x90110467;
+        public override uint Constructor { get { return TLId; } }
+        public InputUserBase[] Users;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteVector(Users, "users");
+        }
+        public static InputPrivacyValueDisallowUsers ReadBody(TLReader r)
+        {
+            var o = new InputPrivacyValueDisallowUsers();
+            o.Users = r.ReadVector(Api.InputUserBase.Read);
+            return o;
+        }
+    }
+
+    /// <summary>inputPrivacyValueAllowChatParticipants</summary>
+    public sealed class InputPrivacyValueAllowChatParticipants : InputPrivacyRuleBase
+    {
+        public const uint TLId = 0x840649cf;
+        public override uint Constructor { get { return TLId; } }
+        public long[] Chats;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteVector(Chats, "chats");
+        }
+        public static InputPrivacyValueAllowChatParticipants ReadBody(TLReader r)
+        {
+            var o = new InputPrivacyValueAllowChatParticipants();
+            o.Chats = r.ReadVector(TLReader.ReadInt64);
+            return o;
+        }
+    }
+
+    /// <summary>inputPrivacyValueDisallowChatParticipants</summary>
+    public sealed class InputPrivacyValueDisallowChatParticipants : InputPrivacyRuleBase
+    {
+        public const uint TLId = 0xe94f0f86;
+        public override uint Constructor { get { return TLId; } }
+        public long[] Chats;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteVector(Chats, "chats");
+        }
+        public static InputPrivacyValueDisallowChatParticipants ReadBody(TLReader r)
+        {
+            var o = new InputPrivacyValueDisallowChatParticipants();
+            o.Chats = r.ReadVector(TLReader.ReadInt64);
+            return o;
+        }
+    }
+
+    /// <summary>inputPrivacyValueAllowCloseFriends</summary>
+    public sealed class InputPrivacyValueAllowCloseFriends : InputPrivacyRuleBase
+    {
+        public const uint TLId = 0x2f453e49;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static InputPrivacyValueAllowCloseFriends ReadBody(TLReader r)
+        {
+            var o = new InputPrivacyValueAllowCloseFriends();
+            return o;
+        }
+    }
+
+    /// <summary>inputPrivacyValueAllowPremium</summary>
+    public sealed class InputPrivacyValueAllowPremium : InputPrivacyRuleBase
+    {
+        public const uint TLId = 0x77cdc9f1;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static InputPrivacyValueAllowPremium ReadBody(TLReader r)
+        {
+            var o = new InputPrivacyValueAllowPremium();
+            return o;
+        }
+    }
+
+    /// <summary>inputPrivacyValueAllowBots</summary>
+    public sealed class InputPrivacyValueAllowBots : InputPrivacyRuleBase
+    {
+        public const uint TLId = 0x5a4fcce5;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static InputPrivacyValueAllowBots ReadBody(TLReader r)
+        {
+            var o = new InputPrivacyValueAllowBots();
+            return o;
+        }
+    }
+
+    /// <summary>inputPrivacyValueDisallowBots</summary>
+    public sealed class InputPrivacyValueDisallowBots : InputPrivacyRuleBase
+    {
+        public const uint TLId = 0xc4e57915;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static InputPrivacyValueDisallowBots ReadBody(TLReader r)
+        {
+            var o = new InputPrivacyValueDisallowBots();
+            return o;
+        }
+    }
+
+    /// <summary>PrivacyRule</summary>
+    public abstract class PrivacyRuleBase : TLObject
+    {
+        public static PrivacyRuleBase Read(TLReader r)
+        {
+            r.Enter();
+            var id = r.ReadUInt32();
+            PrivacyRuleBase result;
+            switch (id)
+            {
+                case PrivacyValueAllowContacts.TLId: result = PrivacyValueAllowContacts.ReadBody(r); break;
+                case PrivacyValueAllowAll.TLId: result = PrivacyValueAllowAll.ReadBody(r); break;
+                case PrivacyValueAllowUsers.TLId: result = PrivacyValueAllowUsers.ReadBody(r); break;
+                case PrivacyValueDisallowContacts.TLId: result = PrivacyValueDisallowContacts.ReadBody(r); break;
+                case PrivacyValueDisallowAll.TLId: result = PrivacyValueDisallowAll.ReadBody(r); break;
+                case PrivacyValueDisallowUsers.TLId: result = PrivacyValueDisallowUsers.ReadBody(r); break;
+                case PrivacyValueAllowChatParticipants.TLId: result = PrivacyValueAllowChatParticipants.ReadBody(r); break;
+                case PrivacyValueDisallowChatParticipants.TLId: result = PrivacyValueDisallowChatParticipants.ReadBody(r); break;
+                case PrivacyValueAllowCloseFriends.TLId: result = PrivacyValueAllowCloseFriends.ReadBody(r); break;
+                case PrivacyValueAllowPremium.TLId: result = PrivacyValueAllowPremium.ReadBody(r); break;
+                case PrivacyValueAllowBots.TLId: result = PrivacyValueAllowBots.ReadBody(r); break;
+                case PrivacyValueDisallowBots.TLId: result = PrivacyValueDisallowBots.ReadBody(r); break;
+                default: throw r.Unexpected(id, "PrivacyRule");
+            }
+            r.Leave();
+            return result;
+        }
+    }
+
+    /// <summary>privacyValueAllowContacts</summary>
+    public sealed class PrivacyValueAllowContacts : PrivacyRuleBase
+    {
+        public const uint TLId = 0xfffe1bac;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static PrivacyValueAllowContacts ReadBody(TLReader r)
+        {
+            var o = new PrivacyValueAllowContacts();
+            return o;
+        }
+    }
+
+    /// <summary>privacyValueAllowAll</summary>
+    public sealed class PrivacyValueAllowAll : PrivacyRuleBase
+    {
+        public const uint TLId = 0x65427b82;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static PrivacyValueAllowAll ReadBody(TLReader r)
+        {
+            var o = new PrivacyValueAllowAll();
+            return o;
+        }
+    }
+
+    /// <summary>privacyValueAllowUsers</summary>
+    public sealed class PrivacyValueAllowUsers : PrivacyRuleBase
+    {
+        public const uint TLId = 0xb8905fb2;
+        public override uint Constructor { get { return TLId; } }
+        public long[] Users;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteVector(Users, "users");
+        }
+        public static PrivacyValueAllowUsers ReadBody(TLReader r)
+        {
+            var o = new PrivacyValueAllowUsers();
+            o.Users = r.ReadVector(TLReader.ReadInt64);
+            return o;
+        }
+    }
+
+    /// <summary>privacyValueDisallowContacts</summary>
+    public sealed class PrivacyValueDisallowContacts : PrivacyRuleBase
+    {
+        public const uint TLId = 0xf888fa1a;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static PrivacyValueDisallowContacts ReadBody(TLReader r)
+        {
+            var o = new PrivacyValueDisallowContacts();
+            return o;
+        }
+    }
+
+    /// <summary>privacyValueDisallowAll</summary>
+    public sealed class PrivacyValueDisallowAll : PrivacyRuleBase
+    {
+        public const uint TLId = 0x8b73e763;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static PrivacyValueDisallowAll ReadBody(TLReader r)
+        {
+            var o = new PrivacyValueDisallowAll();
+            return o;
+        }
+    }
+
+    /// <summary>privacyValueDisallowUsers</summary>
+    public sealed class PrivacyValueDisallowUsers : PrivacyRuleBase
+    {
+        public const uint TLId = 0xe4621141;
+        public override uint Constructor { get { return TLId; } }
+        public long[] Users;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteVector(Users, "users");
+        }
+        public static PrivacyValueDisallowUsers ReadBody(TLReader r)
+        {
+            var o = new PrivacyValueDisallowUsers();
+            o.Users = r.ReadVector(TLReader.ReadInt64);
+            return o;
+        }
+    }
+
+    /// <summary>privacyValueAllowChatParticipants</summary>
+    public sealed class PrivacyValueAllowChatParticipants : PrivacyRuleBase
+    {
+        public const uint TLId = 0x6b134e8e;
+        public override uint Constructor { get { return TLId; } }
+        public long[] Chats;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteVector(Chats, "chats");
+        }
+        public static PrivacyValueAllowChatParticipants ReadBody(TLReader r)
+        {
+            var o = new PrivacyValueAllowChatParticipants();
+            o.Chats = r.ReadVector(TLReader.ReadInt64);
+            return o;
+        }
+    }
+
+    /// <summary>privacyValueDisallowChatParticipants</summary>
+    public sealed class PrivacyValueDisallowChatParticipants : PrivacyRuleBase
+    {
+        public const uint TLId = 0x41c87565;
+        public override uint Constructor { get { return TLId; } }
+        public long[] Chats;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteVector(Chats, "chats");
+        }
+        public static PrivacyValueDisallowChatParticipants ReadBody(TLReader r)
+        {
+            var o = new PrivacyValueDisallowChatParticipants();
+            o.Chats = r.ReadVector(TLReader.ReadInt64);
+            return o;
+        }
+    }
+
+    /// <summary>privacyValueAllowCloseFriends</summary>
+    public sealed class PrivacyValueAllowCloseFriends : PrivacyRuleBase
+    {
+        public const uint TLId = 0xf7e8d89b;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static PrivacyValueAllowCloseFriends ReadBody(TLReader r)
+        {
+            var o = new PrivacyValueAllowCloseFriends();
+            return o;
+        }
+    }
+
+    /// <summary>privacyValueAllowPremium</summary>
+    public sealed class PrivacyValueAllowPremium : PrivacyRuleBase
+    {
+        public const uint TLId = 0xece9814b;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static PrivacyValueAllowPremium ReadBody(TLReader r)
+        {
+            var o = new PrivacyValueAllowPremium();
+            return o;
+        }
+    }
+
+    /// <summary>privacyValueAllowBots</summary>
+    public sealed class PrivacyValueAllowBots : PrivacyRuleBase
+    {
+        public const uint TLId = 0x21461b5d;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static PrivacyValueAllowBots ReadBody(TLReader r)
+        {
+            var o = new PrivacyValueAllowBots();
+            return o;
+        }
+    }
+
+    /// <summary>privacyValueDisallowBots</summary>
+    public sealed class PrivacyValueDisallowBots : PrivacyRuleBase
+    {
+        public const uint TLId = 0xf6a5f82f;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static PrivacyValueDisallowBots ReadBody(TLReader r)
+        {
+            var o = new PrivacyValueDisallowBots();
+            return o;
+        }
+    }
+
+    /// <summary>account.privacyRules</summary>
+    public sealed class AccountPrivacyRules : TLObject
+    {
+        public const uint TLId = 0x50a04e45;
+        public override uint Constructor { get { return TLId; } }
+        public PrivacyRuleBase[] Rules;
+        public ChatBase[] Chats;
+        public UserBase[] Users;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteVector(Rules, "rules");
+            w.WriteVector(Chats, "chats");
+            w.WriteVector(Users, "users");
+        }
+        public static AccountPrivacyRules ReadBody(TLReader r)
+        {
+            var o = new AccountPrivacyRules();
+            o.Rules = r.ReadVector(Api.PrivacyRuleBase.Read);
+            o.Chats = r.ReadVector(Api.ChatBase.Read);
+            o.Users = r.ReadVector(Api.UserBase.Read);
+            return o;
+        }
+        public static AccountPrivacyRules Read(TLReader r)
+        {
+            r.Enter();
+            var id = r.ReadUInt32();
+            if (id != TLId)
+                throw r.Unexpected(id, "account.PrivacyRules");
+            var result = ReadBody(r);
+            r.Leave();
+            return result;
+        }
+    }
+
+    /// <summary>globalPrivacySettings</summary>
+    public sealed class GlobalPrivacySettings : TLObject
+    {
+        public const uint TLId = 0xfe41b34f;
+        public override uint Constructor { get { return TLId; } }
+        public bool ArchiveAndMuteNewNoncontactPeers;
+        public bool KeepArchivedUnmuted;
+        public bool KeepArchivedFolders;
+        public bool HideReadMarks;
+        public bool NewNoncontactPeersRequirePremium;
+        public bool DisplayGiftsButton;
+        public long? NoncontactPeersPaidStars;
+        public DisallowedGiftsSettings DisallowedGifts;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (ArchiveAndMuteNewNoncontactPeers) flags |= 0x1;
+            if (KeepArchivedUnmuted) flags |= 0x2;
+            if (KeepArchivedFolders) flags |= 0x4;
+            if (HideReadMarks) flags |= 0x8;
+            if (NewNoncontactPeersRequirePremium) flags |= 0x10;
+            if (DisplayGiftsButton) flags |= 0x80;
+            if (NoncontactPeersPaidStars != null) flags |= 0x20;
+            if (DisallowedGifts != null) flags |= 0x40;
+            w.WriteInt32(flags);
+            if ((flags & 0x20) != 0) w.WriteInt64(NoncontactPeersPaidStars, "noncontact_peers_paid_stars");
+            if ((flags & 0x40) != 0) w.WriteObject(DisallowedGifts, "disallowed_gifts");
+        }
+        public static GlobalPrivacySettings ReadBody(TLReader r)
+        {
+            var o = new GlobalPrivacySettings();
+            var flags = r.ReadInt32();
+            o.ArchiveAndMuteNewNoncontactPeers = (flags & 0x1) != 0;
+            o.KeepArchivedUnmuted = (flags & 0x2) != 0;
+            o.KeepArchivedFolders = (flags & 0x4) != 0;
+            o.HideReadMarks = (flags & 0x8) != 0;
+            o.NewNoncontactPeersRequirePremium = (flags & 0x10) != 0;
+            o.DisplayGiftsButton = (flags & 0x80) != 0;
+            if ((flags & 0x20) != 0) o.NoncontactPeersPaidStars = r.ReadInt64();
+            if ((flags & 0x40) != 0) o.DisallowedGifts = Api.DisallowedGiftsSettings.Read(r);
+            return o;
+        }
+        public static GlobalPrivacySettings Read(TLReader r)
+        {
+            r.Enter();
+            var id = r.ReadUInt32();
+            if (id != TLId)
+                throw r.Unexpected(id, "GlobalPrivacySettings");
+            var result = ReadBody(r);
+            r.Leave();
+            return result;
+        }
+    }
+
+    /// <summary>disallowedGiftsSettings</summary>
+    public sealed class DisallowedGiftsSettings : TLObject
+    {
+        public const uint TLId = 0x71f276c4;
+        public override uint Constructor { get { return TLId; } }
+        public bool DisallowUnlimitedStargifts;
+        public bool DisallowLimitedStargifts;
+        public bool DisallowUniqueStargifts;
+        public bool DisallowPremiumGifts;
+        public bool DisallowStargiftsFromChannels;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (DisallowUnlimitedStargifts) flags |= 0x1;
+            if (DisallowLimitedStargifts) flags |= 0x2;
+            if (DisallowUniqueStargifts) flags |= 0x4;
+            if (DisallowPremiumGifts) flags |= 0x8;
+            if (DisallowStargiftsFromChannels) flags |= 0x10;
+            w.WriteInt32(flags);
+        }
+        public static DisallowedGiftsSettings ReadBody(TLReader r)
+        {
+            var o = new DisallowedGiftsSettings();
+            var flags = r.ReadInt32();
+            o.DisallowUnlimitedStargifts = (flags & 0x1) != 0;
+            o.DisallowLimitedStargifts = (flags & 0x2) != 0;
+            o.DisallowUniqueStargifts = (flags & 0x4) != 0;
+            o.DisallowPremiumGifts = (flags & 0x8) != 0;
+            o.DisallowStargiftsFromChannels = (flags & 0x10) != 0;
+            return o;
+        }
+        public static DisallowedGiftsSettings Read(TLReader r)
+        {
+            r.Enter();
+            var id = r.ReadUInt32();
+            if (id != TLId)
+                throw r.Unexpected(id, "DisallowedGiftsSettings");
+            var result = ReadBody(r);
+            r.Leave();
+            return result;
+        }
+    }
+
+    /// <summary>accountDaysTTL</summary>
+    public sealed class AccountDaysTTL : TLObject
+    {
+        public const uint TLId = 0xb8d0afdf;
+        public override uint Constructor { get { return TLId; } }
+        public int Days;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteInt32(Days);
+        }
+        public static AccountDaysTTL ReadBody(TLReader r)
+        {
+            var o = new AccountDaysTTL();
+            o.Days = r.ReadInt32();
+            return o;
+        }
+        public static AccountDaysTTL Read(TLReader r)
+        {
+            r.Enter();
+            var id = r.ReadUInt32();
+            if (id != TLId)
+                throw r.Unexpected(id, "AccountDaysTTL");
+            var result = ReadBody(r);
+            r.Leave();
+            return result;
+        }
+    }
+
+    /// <summary>defaultHistoryTTL</summary>
+    public sealed class DefaultHistoryTTL : TLObject
+    {
+        public const uint TLId = 0x43b46b20;
+        public override uint Constructor { get { return TLId; } }
+        public int Period;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteInt32(Period);
+        }
+        public static DefaultHistoryTTL ReadBody(TLReader r)
+        {
+            var o = new DefaultHistoryTTL();
+            o.Period = r.ReadInt32();
+            return o;
+        }
+        public static DefaultHistoryTTL Read(TLReader r)
+        {
+            r.Enter();
+            var id = r.ReadUInt32();
+            if (id != TLId)
+                throw r.Unexpected(id, "DefaultHistoryTTL");
+            var result = ReadBody(r);
+            r.Leave();
+            return result;
+        }
+    }
+
+    /// <summary>account.passwordInputSettings</summary>
+    public sealed class AccountPasswordInputSettings : TLObject
+    {
+        public const uint TLId = 0xc23727c9;
+        public override uint Constructor { get { return TLId; } }
+        public PasswordKdfAlgoBase NewAlgo;
+        public byte[] NewPasswordHash;
+        public string Hint;
+        public string Email;
+        public SecureSecretSettings NewSecureSettings;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (NewAlgo != null) flags |= 0x1;
+            if (NewPasswordHash != null) flags |= 0x1;
+            if (Hint != null) flags |= 0x1;
+            if (Email != null) flags |= 0x2;
+            if (NewSecureSettings != null) flags |= 0x4;
+            w.WriteInt32(flags);
+            if ((flags & 0x1) != 0) w.WriteObject(NewAlgo, "new_algo");
+            if ((flags & 0x1) != 0) w.WriteBytes(NewPasswordHash, "new_password_hash");
+            if ((flags & 0x1) != 0) w.WriteString(Hint, "hint");
+            if ((flags & 0x2) != 0) w.WriteString(Email, "email");
+            if ((flags & 0x4) != 0) w.WriteObject(NewSecureSettings, "new_secure_settings");
+        }
+        public static AccountPasswordInputSettings ReadBody(TLReader r)
+        {
+            var o = new AccountPasswordInputSettings();
+            var flags = r.ReadInt32();
+            if ((flags & 0x1) != 0) o.NewAlgo = Api.PasswordKdfAlgoBase.Read(r);
+            if ((flags & 0x1) != 0) o.NewPasswordHash = r.ReadBytes();
+            if ((flags & 0x1) != 0) o.Hint = r.ReadString();
+            if ((flags & 0x2) != 0) o.Email = r.ReadString();
+            if ((flags & 0x4) != 0) o.NewSecureSettings = Api.SecureSecretSettings.Read(r);
+            return o;
+        }
+        public static AccountPasswordInputSettings Read(TLReader r)
+        {
+            r.Enter();
+            var id = r.ReadUInt32();
+            if (id != TLId)
+                throw r.Unexpected(id, "account.PasswordInputSettings");
+            var result = ReadBody(r);
+            r.Leave();
+            return result;
+        }
+    }
+
+    /// <summary>secureSecretSettings</summary>
+    public sealed class SecureSecretSettings : TLObject
+    {
+        public const uint TLId = 0x1527bcac;
+        public override uint Constructor { get { return TLId; } }
+        public SecurePasswordKdfAlgoBase SecureAlgo;
+        public byte[] SecureSecret;
+        public long SecureSecretId;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteObject(SecureAlgo, "secure_algo");
+            w.WriteBytes(SecureSecret, "secure_secret");
+            w.WriteInt64(SecureSecretId);
+        }
+        public static SecureSecretSettings ReadBody(TLReader r)
+        {
+            var o = new SecureSecretSettings();
+            o.SecureAlgo = Api.SecurePasswordKdfAlgoBase.Read(r);
+            o.SecureSecret = r.ReadBytes();
+            o.SecureSecretId = r.ReadInt64();
+            return o;
+        }
+        public static SecureSecretSettings Read(TLReader r)
+        {
+            r.Enter();
+            var id = r.ReadUInt32();
+            if (id != TLId)
+                throw r.Unexpected(id, "SecureSecretSettings");
+            var result = ReadBody(r);
+            r.Leave();
+            return result;
+        }
+    }
+
+    /// <summary>SecurePasswordKdfAlgo</summary>
+    public abstract class SecurePasswordKdfAlgoBase : TLObject
+    {
+        public static SecurePasswordKdfAlgoBase Read(TLReader r)
+        {
+            r.Enter();
+            var id = r.ReadUInt32();
+            SecurePasswordKdfAlgoBase result;
+            switch (id)
+            {
+                case SecurePasswordKdfAlgoUnknown.TLId: result = SecurePasswordKdfAlgoUnknown.ReadBody(r); break;
+                case SecurePasswordKdfAlgoPBKDF2HMACSHA512iter100000.TLId: result = SecurePasswordKdfAlgoPBKDF2HMACSHA512iter100000.ReadBody(r); break;
+                case SecurePasswordKdfAlgoSHA512.TLId: result = SecurePasswordKdfAlgoSHA512.ReadBody(r); break;
+                default: throw r.Unexpected(id, "SecurePasswordKdfAlgo");
+            }
+            r.Leave();
+            return result;
+        }
+    }
+
+    /// <summary>securePasswordKdfAlgoUnknown</summary>
+    public sealed class SecurePasswordKdfAlgoUnknown : SecurePasswordKdfAlgoBase
+    {
+        public const uint TLId = 0x004a8537;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static SecurePasswordKdfAlgoUnknown ReadBody(TLReader r)
+        {
+            var o = new SecurePasswordKdfAlgoUnknown();
+            return o;
+        }
+    }
+
+    /// <summary>securePasswordKdfAlgoPBKDF2HMACSHA512iter100000</summary>
+    public sealed class SecurePasswordKdfAlgoPBKDF2HMACSHA512iter100000 : SecurePasswordKdfAlgoBase
+    {
+        public const uint TLId = 0xbbf2dda0;
+        public override uint Constructor { get { return TLId; } }
+        public byte[] Salt;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteBytes(Salt, "salt");
+        }
+        public static SecurePasswordKdfAlgoPBKDF2HMACSHA512iter100000 ReadBody(TLReader r)
+        {
+            var o = new SecurePasswordKdfAlgoPBKDF2HMACSHA512iter100000();
+            o.Salt = r.ReadBytes();
+            return o;
+        }
+    }
+
+    /// <summary>securePasswordKdfAlgoSHA512</summary>
+    public sealed class SecurePasswordKdfAlgoSHA512 : SecurePasswordKdfAlgoBase
+    {
+        public const uint TLId = 0x86471d92;
+        public override uint Constructor { get { return TLId; } }
+        public byte[] Salt;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteBytes(Salt, "salt");
+        }
+        public static SecurePasswordKdfAlgoSHA512 ReadBody(TLReader r)
+        {
+            var o = new SecurePasswordKdfAlgoSHA512();
+            o.Salt = r.ReadBytes();
+            return o;
+        }
+    }
+
+    /// <summary>photos.photo</summary>
+    public sealed class PhotosPhoto : TLObject
+    {
+        public const uint TLId = 0x20212ca8;
+        public override uint Constructor { get { return TLId; } }
+        public PhotoBase Photo;
+        public UserBase[] Users;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteObject(Photo, "photo");
+            w.WriteVector(Users, "users");
+        }
+        public static PhotosPhoto ReadBody(TLReader r)
+        {
+            var o = new PhotosPhoto();
+            o.Photo = Api.PhotoBase.Read(r);
+            o.Users = r.ReadVector(Api.UserBase.Read);
+            return o;
+        }
+        public static PhotosPhoto Read(TLReader r)
+        {
+            r.Enter();
+            var id = r.ReadUInt32();
+            if (id != TLId)
+                throw r.Unexpected(id, "photos.Photo");
+            var result = ReadBody(r);
+            r.Leave();
+            return result;
+        }
+    }
+
     /// <summary>updates.state</summary>
     public sealed class UpdatesState : TLObject
     {
@@ -2190,9 +3196,9 @@ namespace Golub.TL.Api
         {
             var o = new UpdatesDifference();
             var flags = r.ReadInt32();
-            if ((flags & 0x1) != 0) o.Topics = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 54)));
+            if ((flags & 0x1) != 0) o.Topics = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 53)));
             o.NewMessages = r.ReadVector(Api.MessageBase.Read);
-            o.NewEncryptedMessages = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 47)));
+            o.NewEncryptedMessages = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 46)));
             o.OtherUpdates = r.ReadVector(Api.UpdateBase.Read);
             o.Chats = r.ReadVector(Api.ChatBase.Read);
             o.Users = r.ReadVector(Api.UserBase.Read);
@@ -2230,9 +3236,9 @@ namespace Golub.TL.Api
         {
             var o = new UpdatesDifferenceSlice();
             var flags = r.ReadInt32();
-            if ((flags & 0x1) != 0) o.Topics = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 54)));
+            if ((flags & 0x1) != 0) o.Topics = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 53)));
             o.NewMessages = r.ReadVector(Api.MessageBase.Read);
-            o.NewEncryptedMessages = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 47)));
+            o.NewEncryptedMessages = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 46)));
             o.OtherUpdates = r.ReadVector(Api.UpdateBase.Read);
             o.Chats = r.ReadVector(Api.ChatBase.Read);
             o.Users = r.ReadVector(Api.UserBase.Read);
@@ -2339,7 +3345,7 @@ namespace Golub.TL.Api
             var flags = r.ReadInt32();
             o.Final = (flags & 0x1) != 0;
             if ((flags & 0x2) != 0) o.Timeout = r.ReadInt32();
-            if ((flags & 0x4) != 0) o.Topics = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 54)));
+            if ((flags & 0x4) != 0) o.Topics = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 53)));
             o.Dialog = Api.DialogBase.Read(r);
             o.Messages = r.ReadVector(Api.MessageBase.Read);
             o.Chats = r.ReadVector(Api.ChatBase.Read);
@@ -2383,7 +3389,7 @@ namespace Golub.TL.Api
             o.Final = (flags & 0x1) != 0;
             o.Pts = r.ReadInt32();
             if ((flags & 0x2) != 0) o.Timeout = r.ReadInt32();
-            if ((flags & 0x4) != 0) o.Topics = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 54)));
+            if ((flags & 0x4) != 0) o.Topics = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 53)));
             o.NewMessages = r.ReadVector(Api.MessageBase.Read);
             o.OtherUpdates = r.ReadVector(Api.UpdateBase.Read);
             o.Chats = r.ReadVector(Api.ChatBase.Read);
@@ -2813,6 +3819,7 @@ namespace Golub.TL.Api
                 case UpdateDcOptions.TLId: result = UpdateDcOptions.ReadBody(r); break;
                 case UpdateNotifySettings.TLId: result = UpdateNotifySettings.ReadBody(r); break;
                 case UpdateServiceNotification.TLId: result = UpdateServiceNotification.ReadBody(r); break;
+                case UpdatePrivacy.TLId: result = UpdatePrivacy.ReadBody(r); break;
                 case UpdateUserPhone.TLId: result = UpdateUserPhone.ReadBody(r); break;
                 case UpdateReadHistoryInbox.TLId: result = UpdateReadHistoryInbox.ReadBody(r); break;
                 case UpdateReadHistoryOutbox.TLId: result = UpdateReadHistoryOutbox.ReadBody(r); break;
@@ -2838,6 +3845,7 @@ namespace Golub.TL.Api
                 case UpdateChannelWebPage.TLId: result = UpdateChannelWebPage.ReadBody(r); break;
                 case UpdateDialogPinned.TLId: result = UpdateDialogPinned.ReadBody(r); break;
                 case UpdatePinnedDialogs.TLId: result = UpdatePinnedDialogs.ReadBody(r); break;
+                case UpdatePhoneCall.TLId: result = UpdatePhoneCall.ReadBody(r); break;
                 case UpdateChannelReadMessagesContents.TLId: result = UpdateChannelReadMessagesContents.ReadBody(r); break;
                 case UpdateContactsReset.TLId: result = UpdateContactsReset.ReadBody(r); break;
                 case UpdateChannelAvailableMessages.TLId: result = UpdateChannelAvailableMessages.ReadBody(r); break;
@@ -2850,6 +3858,7 @@ namespace Golub.TL.Api
                 case UpdateDialogFilter.TLId: result = UpdateDialogFilter.ReadBody(r); break;
                 case UpdateDialogFilterOrder.TLId: result = UpdateDialogFilterOrder.ReadBody(r); break;
                 case UpdateDialogFilters.TLId: result = UpdateDialogFilters.ReadBody(r); break;
+                case UpdatePhoneCallSignalingData.TLId: result = UpdatePhoneCallSignalingData.ReadBody(r); break;
                 case UpdateChannelMessageForwards.TLId: result = UpdateChannelMessageForwards.ReadBody(r); break;
                 case UpdatePeerBlocked.TLId: result = UpdatePeerBlocked.ReadBody(r); break;
                 case UpdateChannelUserTyping.TLId: result = UpdateChannelUserTyping.ReadBody(r); break;
@@ -2859,7 +3868,7 @@ namespace Golub.TL.Api
                 case UpdateMessageReactions.TLId: result = UpdateMessageReactions.ReadBody(r); break;
                 case UpdateUser.TLId: result = UpdateUser.ReadBody(r); break;
                 case UpdateMessageWidgetData.TLId: result = UpdateMessageWidgetData.ReadBody(r); break;
-                default: result = new UpdateOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 191)); break;
+                default: result = new UpdateOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 189)); break;
             }
             r.Leave();
             return result;
@@ -3115,7 +4124,7 @@ namespace Golub.TL.Api
         public static UpdateNewEncryptedMessage ReadBody(TLReader r)
         {
             var o = new UpdateNewEncryptedMessage();
-            o.Message = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 47));
+            o.Message = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 46));
             o.Qts = r.ReadInt32();
             return o;
         }
@@ -3250,6 +4259,27 @@ namespace Golub.TL.Api
             o.Message = r.ReadString();
             o.Media = Api.MessageMediaBase.Read(r);
             o.Entities = r.ReadVector(Api.MessageEntityBase.Read);
+            return o;
+        }
+    }
+
+    /// <summary>updatePrivacy</summary>
+    public sealed class UpdatePrivacy : UpdateBase
+    {
+        public const uint TLId = 0xee3b272a;
+        public override uint Constructor { get { return TLId; } }
+        public TLOpaque Key;
+        public PrivacyRuleBase[] Rules;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteObject(Key, "key");
+            w.WriteVector(Rules, "rules");
+        }
+        public static UpdatePrivacy ReadBody(TLReader r)
+        {
+            var o = new UpdatePrivacy();
+            o.Key = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 138));
+            o.Rules = r.ReadVector(Api.PrivacyRuleBase.Read);
             return o;
         }
     }
@@ -3881,6 +4911,24 @@ namespace Golub.TL.Api
         }
     }
 
+    /// <summary>updatePhoneCall</summary>
+    public sealed class UpdatePhoneCall : UpdateBase
+    {
+        public const uint TLId = 0xab0f6b1e;
+        public override uint Constructor { get { return TLId; } }
+        public PhoneCallBase PhoneCall;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteObject(PhoneCall, "phone_call");
+        }
+        public static UpdatePhoneCall ReadBody(TLReader r)
+        {
+            var o = new UpdatePhoneCall();
+            o.PhoneCall = Api.PhoneCallBase.Read(r);
+            return o;
+        }
+    }
+
     /// <summary>updateChannelReadMessagesContents</summary>
     public sealed class UpdateChannelReadMessagesContents : UpdateBase
     {
@@ -4155,6 +5203,27 @@ namespace Golub.TL.Api
         public static UpdateDialogFilters ReadBody(TLReader r)
         {
             var o = new UpdateDialogFilters();
+            return o;
+        }
+    }
+
+    /// <summary>updatePhoneCallSignalingData</summary>
+    public sealed class UpdatePhoneCallSignalingData : UpdateBase
+    {
+        public const uint TLId = 0x2661bf09;
+        public override uint Constructor { get { return TLId; } }
+        public long PhoneCallId;
+        public byte[] Data;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteInt64(PhoneCallId);
+            w.WriteBytes(Data, "data");
+        }
+        public static UpdatePhoneCallSignalingData ReadBody(TLReader r)
+        {
+            var o = new UpdatePhoneCallSignalingData();
+            o.PhoneCallId = r.ReadInt64();
+            o.Data = r.ReadBytes();
             return o;
         }
     }
@@ -5053,9 +6122,9 @@ namespace Golub.TL.Api
             if ((flags & 0x40000) != 0) o.RestrictionReason = r.ReadVector(Api.RestrictionReason.Read);
             if ((flags & 0x80000) != 0) o.BotInlinePlaceholder = r.ReadString();
             if ((flags & 0x400000) != 0) o.LangCode = r.ReadString();
-            if ((flags & 0x40000000) != 0) o.EmojiStatus = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 44));
+            if ((flags & 0x40000000) != 0) o.EmojiStatus = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 43));
             if ((flags2 & 0x1) != 0) o.Usernames = r.ReadVector(Api.Username.Read);
-            if ((flags2 & 0x20) != 0) o.StoriesMaxId = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 145));
+            if ((flags2 & 0x20) != 0) o.StoriesMaxId = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 144));
             if ((flags2 & 0x100) != 0) o.Color = Api.PeerColorBase.Read(r);
             if ((flags2 & 0x200) != 0) o.ProfileColor = Api.PeerColorBase.Read(r);
             if ((flags2 & 0x1000) != 0) o.BotActiveUsers = r.ReadInt32();
@@ -5661,10 +6730,10 @@ namespace Golub.TL.Api
             if ((flags & 0x40000) != 0) o.DefaultBannedRights = Api.ChatBannedRights.Read(r);
             if ((flags & 0x20000) != 0) o.ParticipantsCount = r.ReadInt32();
             if ((flags2 & 0x1) != 0) o.Usernames = r.ReadVector(Api.Username.Read);
-            if ((flags2 & 0x10) != 0) o.StoriesMaxId = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 145));
+            if ((flags2 & 0x10) != 0) o.StoriesMaxId = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 144));
             if ((flags2 & 0x80) != 0) o.Color = Api.PeerColorBase.Read(r);
             if ((flags2 & 0x100) != 0) o.ProfileColor = Api.PeerColorBase.Read(r);
-            if ((flags2 & 0x200) != 0) o.EmojiStatus = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 44));
+            if ((flags2 & 0x200) != 0) o.EmojiStatus = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 43));
             if ((flags2 & 0x400) != 0) o.Level = r.ReadInt32();
             if ((flags2 & 0x800) != 0) o.SubscriptionUntilDate = r.ReadInt32();
             if ((flags2 & 0x2000) != 0) o.BotVerificationIcon = r.ReadInt64();
@@ -6140,7 +7209,7 @@ namespace Golub.TL.Api
         public TLOpaque StarrefProgram;
         public TLOpaque BotVerification;
         public long? SendPaidMessagesStars;
-        public TLOpaque DisallowedGifts;
+        public DisallowedGiftsSettings DisallowedGifts;
         public TLOpaque StarsRating;
         public TLOpaque StarsMyPendingRating;
         public int? StarsMyPendingRatingDate;
@@ -6297,8 +7366,8 @@ namespace Golub.TL.Api
             if ((flags & 0x10000) != 0) o.PrivateForwardName = r.ReadString();
             if ((flags & 0x20000) != 0) o.BotGroupAdminRights = Api.ChatAdminRights.Read(r);
             if ((flags & 0x40000) != 0) o.BotBroadcastAdminRights = Api.ChatAdminRights.Read(r);
-            if ((flags & 0x1000000) != 0) o.Wallpaper = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 198));
-            if ((flags & 0x2000000) != 0) o.Stories = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 127));
+            if ((flags & 0x1000000) != 0) o.Wallpaper = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 196));
+            if ((flags & 0x2000000) != 0) o.Stories = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 126));
             if ((flags2 & 0x1) != 0) o.BusinessWorkHours = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 21));
             if ((flags2 & 0x2) != 0) o.BusinessLocation = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 18));
             if ((flags2 & 0x4) != 0) o.BusinessGreetingMessage = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 16));
@@ -6308,19 +7377,19 @@ namespace Golub.TL.Api
             if ((flags2 & 0x40) != 0) o.PersonalChannelId = r.ReadInt64();
             if ((flags2 & 0x40) != 0) o.PersonalChannelMessage = r.ReadInt32();
             if ((flags2 & 0x100) != 0) o.StargiftsCount = r.ReadInt32();
-            if ((flags2 & 0x800) != 0) o.StarrefProgram = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 170));
+            if ((flags2 & 0x800) != 0) o.StarrefProgram = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 168));
             if ((flags2 & 0x1000) != 0) o.BotVerification = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 11));
             if ((flags2 & 0x4000) != 0) o.SendPaidMessagesStars = r.ReadInt64();
-            if ((flags2 & 0x8000) != 0) o.DisallowedGifts = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 40));
-            if ((flags2 & 0x20000) != 0) o.StarsRating = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 172));
-            if ((flags2 & 0x40000) != 0) o.StarsMyPendingRating = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 172));
+            if ((flags2 & 0x8000) != 0) o.DisallowedGifts = Api.DisallowedGiftsSettings.Read(r);
+            if ((flags2 & 0x20000) != 0) o.StarsRating = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 170));
+            if ((flags2 & 0x40000) != 0) o.StarsMyPendingRating = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 170));
             if ((flags2 & 0x40000) != 0) o.StarsMyPendingRatingDate = r.ReadInt32();
-            if ((flags2 & 0x100000) != 0) o.MainTab = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 141));
+            if ((flags2 & 0x100000) != 0) o.MainTab = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 140));
             if ((flags2 & 0x200000) != 0) o.SavedMusic = Api.DocumentBase.Read(r);
             if ((flags2 & 0x400000) != 0) o.Note = Api.TextWithEntities.Read(r);
             if ((flags2 & 0x2000000) != 0) o.BotManagerId = r.ReadInt64();
-            if ((flags2 & 0x80000) != 0) o.WalletCard = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 218));
-            if ((flags2 & 0x8000000) != 0) o.ShareTheme = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 162));
+            if ((flags2 & 0x80000) != 0) o.WalletCard = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 216));
+            if ((flags2 & 0x8000000) != 0) o.ShareTheme = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 160));
             if ((flags2 & 0x10000000) != 0) o.BotProfileWidget = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 10));
             return o;
         }
@@ -6736,7 +7805,7 @@ namespace Golub.TL.Api
             if ((flags & 0x8) != 0) o.BotInfo = r.ReadVector(Api.BotInfo.Read);
             if ((flags & 0x40) != 0) o.PinnedMsgId = r.ReadInt32();
             if ((flags & 0x800) != 0) o.FolderId = r.ReadInt32();
-            if ((flags & 0x1000) != 0) o.Call = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 73));
+            if ((flags & 0x1000) != 0) o.Call = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 72));
             if ((flags & 0x4000) != 0) o.TtlPeriod = r.ReadInt32();
             if ((flags & 0x8000) != 0) o.GroupcallDefaultJoinAs = Api.PeerBase.Read(r);
             if ((flags & 0x10000) != 0) o.ThemeEmoticon = r.ReadString();
@@ -6989,7 +8058,7 @@ namespace Golub.TL.Api
             if ((flags & 0x40000) != 0) o.SlowmodeNextSendDate = r.ReadInt32();
             if ((flags & 0x1000) != 0) o.StatsDc = r.ReadInt32();
             o.Pts = r.ReadInt32();
-            if ((flags & 0x200000) != 0) o.Call = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 73));
+            if ((flags & 0x200000) != 0) o.Call = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 72));
             if ((flags & 0x1000000) != 0) o.TtlPeriod = r.ReadInt32();
             if ((flags & 0x2000000) != 0) o.PendingSuggestions = r.ReadVector(TLReader.ReadString);
             if ((flags & 0x4000000) != 0) o.GroupcallDefaultJoinAs = Api.PeerBase.Read(r);
@@ -6999,17 +8068,17 @@ namespace Golub.TL.Api
             if ((flags & 0x20000000) != 0) o.DefaultSendAs = Api.PeerBase.Read(r);
             if ((flags & 0x40000000) != 0) o.AvailableReactions = Api.ChatReactionsBase.Read(r);
             if ((flags2 & 0x2000) != 0) o.ReactionsLimit = r.ReadInt32();
-            if ((flags2 & 0x10) != 0) o.Stories = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 127));
-            if ((flags2 & 0x80) != 0) o.Wallpaper = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 198));
+            if ((flags2 & 0x10) != 0) o.Stories = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 126));
+            if ((flags2 & 0x80) != 0) o.Wallpaper = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 196));
             if ((flags2 & 0x100) != 0) o.BoostsApplied = r.ReadInt32();
             if ((flags2 & 0x200) != 0) o.BoostsUnrestrict = r.ReadInt32();
             if ((flags2 & 0x400) != 0) o.Emojiset = Api.StickerSet.Read(r);
             if ((flags2 & 0x20000) != 0) o.BotVerification = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 11));
             if ((flags2 & 0x40000) != 0) o.StargiftsCount = r.ReadInt32();
             if ((flags2 & 0x200000) != 0) o.SendPaidMessagesStars = r.ReadInt64();
-            if ((flags2 & 0x400000) != 0) o.MainTab = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 141));
+            if ((flags2 & 0x400000) != 0) o.MainTab = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 140));
             if ((flags2 & 0x800000) != 0) o.GuardBotId = r.ReadInt64();
-            if ((flags2 & 0x2000000) != 0) o.ShareTheme = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 162));
+            if ((flags2 & 0x2000000) != 0) o.ShareTheme = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 160));
             return o;
         }
     }
@@ -7670,7 +8739,7 @@ namespace Golub.TL.Api
             if ((flags & 0x80) != 0) o.Requested = r.ReadInt32();
             if ((flags & 0x400) != 0) o.SubscriptionExpired = r.ReadInt32();
             if ((flags & 0x100) != 0) o.Title = r.ReadString();
-            if ((flags & 0x200) != 0) o.SubscriptionPricing = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 174));
+            if ((flags & 0x200) != 0) o.SubscriptionPricing = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 172));
             return o;
         }
     }
@@ -7798,7 +8867,7 @@ namespace Golub.TL.Api
             o.ParticipantsCount = r.ReadInt32();
             if ((flags & 0x10) != 0) o.Participants = r.ReadVector(Api.UserBase.Read);
             o.Color = r.ReadInt32();
-            if ((flags & 0x400) != 0) o.SubscriptionPricing = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 174));
+            if ((flags & 0x400) != 0) o.SubscriptionPricing = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 172));
             if ((flags & 0x1000) != 0) o.SubscriptionFormId = r.ReadInt64();
             if ((flags & 0x2000) != 0) o.BotVerification = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 11));
             return o;
@@ -8542,7 +9611,7 @@ namespace Golub.TL.Api
         {
             var o = new MessagesDialogs();
             var flags = r.ReadInt32();
-            if ((flags & 0x1) != 0) o.Topics = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 54)));
+            if ((flags & 0x1) != 0) o.Topics = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 53)));
             o.Dialogs = r.ReadVector(Api.DialogBase.Read);
             o.Messages = r.ReadVector(Api.MessageBase.Read);
             o.Chats = r.ReadVector(Api.ChatBase.Read);
@@ -8579,7 +9648,7 @@ namespace Golub.TL.Api
             var o = new MessagesDialogsSlice();
             var flags = r.ReadInt32();
             o.Count = r.ReadInt32();
-            if ((flags & 0x1) != 0) o.Topics = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 54)));
+            if ((flags & 0x1) != 0) o.Topics = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 53)));
             o.Dialogs = r.ReadVector(Api.DialogBase.Read);
             o.Messages = r.ReadVector(Api.MessageBase.Read);
             o.Chats = r.ReadVector(Api.ChatBase.Read);
@@ -8633,7 +9702,7 @@ namespace Golub.TL.Api
         {
             var o = new MessagesPeerDialogs();
             var flags = r.ReadInt32();
-            if ((flags & 0x1) != 0) o.Topics = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 54)));
+            if ((flags & 0x1) != 0) o.Topics = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 53)));
             o.Dialogs = r.ReadVector(Api.DialogBase.Read);
             o.Messages = r.ReadVector(Api.MessageBase.Read);
             o.Chats = r.ReadVector(Api.ChatBase.Read);
@@ -9068,7 +10137,7 @@ namespace Golub.TL.Api
             var o = new DraftMessageEmpty();
             var flags = r.ReadInt32();
             if ((flags & 0x1) != 0) o.Date = r.ReadInt32();
-            if ((flags & 0x2) != 0) o.AiStyle = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 65));
+            if ((flags & 0x2) != 0) o.AiStyle = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 64));
             return o;
         }
     }
@@ -9124,9 +10193,9 @@ namespace Golub.TL.Api
             if ((flags & 0x20) != 0) o.Media = Api.InputMediaBase.Read(r);
             o.Date = r.ReadInt32();
             if ((flags & 0x80) != 0) o.Effect = r.ReadInt64();
-            if ((flags & 0x100) != 0) o.SuggestedPost = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 182));
-            if ((flags & 0x200) != 0) o.RichMessage = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 151));
-            if ((flags & 0x400) != 0) o.AiStyle = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 65));
+            if ((flags & 0x100) != 0) o.SuggestedPost = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 180));
+            if ((flags & 0x200) != 0) o.RichMessage = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 150));
+            if ((flags & 0x400) != 0) o.AiStyle = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 64));
             return o;
         }
     }
@@ -9312,6 +10381,37 @@ namespace Golub.TL.Api
         }
     }
 
+    /// <summary>dialogFilterSuggested</summary>
+    public sealed class DialogFilterSuggested : TLObject
+    {
+        public const uint TLId = 0x77744d4a;
+        public override uint Constructor { get { return TLId; } }
+        public DialogFilterBase Filter;
+        public string Description;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteObject(Filter, "filter");
+            w.WriteString(Description, "description");
+        }
+        public static DialogFilterSuggested ReadBody(TLReader r)
+        {
+            var o = new DialogFilterSuggested();
+            o.Filter = Api.DialogFilterBase.Read(r);
+            o.Description = r.ReadString();
+            return o;
+        }
+        public static DialogFilterSuggested Read(TLReader r)
+        {
+            r.Enter();
+            var id = r.ReadUInt32();
+            if (id != TLId)
+                throw r.Unexpected(id, "DialogFilterSuggested");
+            var result = ReadBody(r);
+            r.Leave();
+            return result;
+        }
+    }
+
     /// <summary>messages.Messages</summary>
     public abstract class MessagesMessagesBase : TLObject
     {
@@ -9353,7 +10453,7 @@ namespace Golub.TL.Api
         {
             var o = new MessagesMessages();
             o.Messages = r.ReadVector(Api.MessageBase.Read);
-            o.Topics = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 54)));
+            o.Topics = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 53)));
             o.Chats = r.ReadVector(Api.ChatBase.Read);
             o.Users = r.ReadVector(Api.UserBase.Read);
             return o;
@@ -9399,9 +10499,9 @@ namespace Golub.TL.Api
             o.Count = r.ReadInt32();
             if ((flags & 0x1) != 0) o.NextRate = r.ReadInt32();
             if ((flags & 0x4) != 0) o.OffsetIdOffset = r.ReadInt32();
-            if ((flags & 0x8) != 0) o.SearchFlood = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 153));
+            if ((flags & 0x8) != 0) o.SearchFlood = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 152));
             o.Messages = r.ReadVector(Api.MessageBase.Read);
-            o.Topics = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 54)));
+            o.Topics = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 53)));
             o.Chats = r.ReadVector(Api.ChatBase.Read);
             o.Users = r.ReadVector(Api.UserBase.Read);
             return o;
@@ -9444,7 +10544,7 @@ namespace Golub.TL.Api
             o.Count = r.ReadInt32();
             if ((flags & 0x4) != 0) o.OffsetIdOffset = r.ReadInt32();
             o.Messages = r.ReadVector(Api.MessageBase.Read);
-            o.Topics = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 54)));
+            o.Topics = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 53)));
             o.Chats = r.ReadVector(Api.ChatBase.Read);
             o.Users = r.ReadVector(Api.UserBase.Read);
             return o;
@@ -9701,13 +10801,13 @@ namespace Golub.TL.Api
             if ((flags & 0x2000000) != 0) o.TtlPeriod = r.ReadInt32();
             if ((flags & 0x40000000) != 0) o.QuickReplyShortcutId = r.ReadInt32();
             if ((flags2 & 0x4) != 0) o.Effect = r.ReadInt64();
-            if ((flags2 & 0x8) != 0) o.Factcheck = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 50));
+            if ((flags2 & 0x8) != 0) o.Factcheck = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 49));
             if ((flags2 & 0x20) != 0) o.ReportDeliveryUntilDate = r.ReadInt32();
             if ((flags2 & 0x40) != 0) o.PaidMessageStars = r.ReadInt64();
-            if ((flags2 & 0x80) != 0) o.SuggestedPost = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 182));
+            if ((flags2 & 0x80) != 0) o.SuggestedPost = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 180));
             if ((flags2 & 0x400) != 0) o.ScheduleRepeatPeriod = r.ReadInt32();
             if ((flags2 & 0x800) != 0) o.SummaryFromLanguage = r.ReadString();
-            if ((flags2 & 0x2000) != 0) o.RichMessage = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 151));
+            if ((flags2 & 0x2000) != 0) o.RichMessage = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 150));
             return o;
         }
     }
@@ -9948,7 +11048,7 @@ namespace Golub.TL.Api
             if ((flags & 0x400) != 0) o.QuoteOffset = r.ReadInt32();
             if ((flags & 0x800) != 0) o.TodoItemId = r.ReadInt32();
             if ((flags & 0x1000) != 0) o.PollOption = r.ReadBytes();
-            if ((flags & 0x4000) != 0) o.QuoteRich = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 152)));
+            if ((flags & 0x4000) != 0) o.QuoteRich = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 151)));
             return o;
         }
     }
@@ -10968,7 +12068,7 @@ namespace Golub.TL.Api
             switch (id)
             {
                 case InputReplyToMessage.TLId: result = InputReplyToMessage.ReadBody(r); break;
-                default: result = new InputReplyToOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 77)); break;
+                default: result = new InputReplyToOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 76)); break;
             }
             r.Leave();
             return result;
@@ -11038,7 +12138,7 @@ namespace Golub.TL.Api
             if ((flags & 0x20) != 0) o.MonoforumPeerId = Api.InputPeerBase.Read(r);
             if ((flags & 0x40) != 0) o.TodoItemId = r.ReadInt32();
             if ((flags & 0x80) != 0) o.PollOption = r.ReadBytes();
-            if ((flags & 0x100) != 0) o.QuoteRich = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 152)));
+            if ((flags & 0x100) != 0) o.QuoteRich = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 151)));
             return o;
         }
     }
@@ -11303,7 +12403,7 @@ namespace Golub.TL.Api
                 case MessageActionChatJoinedByRequest.TLId: result = MessageActionChatJoinedByRequest.ReadBody(r); break;
                 case MessageActionTopicCreate.TLId: result = MessageActionTopicCreate.ReadBody(r); break;
                 case MessageActionTopicEdit.TLId: result = MessageActionTopicEdit.ReadBody(r); break;
-                default: result = new MessageActionOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 98)); break;
+                default: result = new MessageActionOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 97)); break;
             }
             r.Leave();
             return result;
@@ -11648,7 +12748,7 @@ namespace Golub.TL.Api
         {
             var o = new MessageActionGroupCall();
             var flags = r.ReadInt32();
-            o.Call = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 73));
+            o.Call = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 72));
             if ((flags & 0x1) != 0) o.Duration = r.ReadInt32();
             return o;
         }
@@ -11669,7 +12769,7 @@ namespace Golub.TL.Api
         public static MessageActionInviteToGroupCall ReadBody(TLReader r)
         {
             var o = new MessageActionInviteToGroupCall();
-            o.Call = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 73));
+            o.Call = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 72));
             o.Users = r.ReadVector(TLReader.ReadInt64);
             return o;
         }
@@ -11715,7 +12815,7 @@ namespace Golub.TL.Api
         public static MessageActionGroupCallScheduled ReadBody(TLReader r)
         {
             var o = new MessageActionGroupCallScheduled();
-            o.Call = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 73));
+            o.Call = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 72));
             o.ScheduleDate = r.ReadInt32();
             return o;
         }
@@ -11940,7 +13040,7 @@ namespace Golub.TL.Api
                 case SendMessageRecordRoundAction.TLId: result = SendMessageRecordRoundAction.ReadBody(r); break;
                 case SendMessageUploadRoundAction.TLId: result = SendMessageUploadRoundAction.ReadBody(r); break;
                 case SendMessageChooseStickerAction.TLId: result = SendMessageChooseStickerAction.ReadBody(r); break;
-                default: result = new SendMessageActionOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 161)); break;
+                default: result = new SendMessageActionOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 159)); break;
             }
             r.Leave();
             return result;
@@ -12296,7 +13396,7 @@ namespace Golub.TL.Api
             o.ReactionsAsTags = (flags & 0x8) != 0;
             o.Results = r.ReadVector(Api.ReactionCount.Read);
             if ((flags & 0x2) != 0) o.RecentReactions = r.ReadVector(Api.MessagePeerReaction.Read);
-            if ((flags & 0x10) != 0) o.TopReactors = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 105)));
+            if ((flags & 0x10) != 0) o.TopReactors = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 104)));
             return o;
         }
         public static MessageReactions Read(TLReader r)
@@ -12409,6 +13509,50 @@ namespace Golub.TL.Api
             o.Hash = r.ReadInt32();
             o.Reactions = r.ReadVector(Api.AvailableReaction.Read);
             return o;
+        }
+    }
+
+    /// <summary>messages.messageReactionsList</summary>
+    public sealed class MessagesMessageReactionsList : TLObject
+    {
+        public const uint TLId = 0x31bd492d;
+        public override uint Constructor { get { return TLId; } }
+        public int Count;
+        public MessagePeerReaction[] Reactions;
+        public ChatBase[] Chats;
+        public UserBase[] Users;
+        public string NextOffset;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (NextOffset != null) flags |= 0x1;
+            w.WriteInt32(flags);
+            w.WriteInt32(Count);
+            w.WriteVector(Reactions, "reactions");
+            w.WriteVector(Chats, "chats");
+            w.WriteVector(Users, "users");
+            if ((flags & 0x1) != 0) w.WriteString(NextOffset, "next_offset");
+        }
+        public static MessagesMessageReactionsList ReadBody(TLReader r)
+        {
+            var o = new MessagesMessageReactionsList();
+            var flags = r.ReadInt32();
+            o.Count = r.ReadInt32();
+            o.Reactions = r.ReadVector(Api.MessagePeerReaction.Read);
+            o.Chats = r.ReadVector(Api.ChatBase.Read);
+            o.Users = r.ReadVector(Api.UserBase.Read);
+            if ((flags & 0x1) != 0) o.NextOffset = r.ReadString();
+            return o;
+        }
+        public static MessagesMessageReactionsList Read(TLReader r)
+        {
+            r.Enter();
+            var id = r.ReadUInt32();
+            if (id != TLId)
+                throw r.Unexpected(id, "messages.MessageReactionsList");
+            var result = ReadBody(r);
+            r.Leave();
+            return result;
         }
     }
 
@@ -12857,7 +14001,7 @@ namespace Golub.TL.Api
                 case InlineButtonTypeUserProfile.TLId: result = InlineButtonTypeUserProfile.ReadBody(r); break;
                 case InlineButtonTypeCopy.TLId: result = InlineButtonTypeCopy.ReadBody(r); break;
                 case InlineButtonTypeDisabled.TLId: result = InlineButtonTypeDisabled.ReadBody(r); break;
-                default: result = new InlineButtonTypeOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 63)); break;
+                default: result = new InlineButtonTypeOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 62)); break;
             }
             r.Leave();
             return result;
@@ -13037,7 +14181,7 @@ namespace Golub.TL.Api
                 case MessageMediaGeoLive.TLId: result = MessageMediaGeoLive.ReadBody(r); break;
                 case MessageMediaPoll.TLId: result = MessageMediaPoll.ReadBody(r); break;
                 case MessageMediaDice.TLId: result = MessageMediaDice.ReadBody(r); break;
-                default: result = new MessageMediaOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 102)); break;
+                default: result = new MessageMediaOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 101)); break;
             }
             r.Leave();
             return result;
@@ -13371,7 +14515,7 @@ namespace Golub.TL.Api
             var flags = r.ReadInt32();
             o.Value = r.ReadInt32();
             o.Emoticon = r.ReadString();
-            if ((flags & 0x1) != 0) o.GameOutcome = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 216));
+            if ((flags & 0x1) != 0) o.GameOutcome = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 214));
             return o;
         }
     }
@@ -13631,7 +14775,7 @@ namespace Golub.TL.Api
             switch (id)
             {
                 case VideoSize.TLId: result = VideoSize.ReadBody(r); break;
-                default: result = new VideoSizeOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 197)); break;
+                default: result = new VideoSizeOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 195)); break;
             }
             r.Leave();
             return result;
@@ -13857,7 +15001,7 @@ namespace Golub.TL.Api
             o.Mask = (flags & 0x2) != 0;
             o.Alt = r.ReadString();
             o.Stickerset = Api.InputStickerSetBase.Read(r);
-            if ((flags & 0x1) != 0) o.MaskCoords = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 94));
+            if ((flags & 0x1) != 0) o.MaskCoords = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 93));
             return o;
         }
     }
@@ -14234,8 +15378,8 @@ namespace Golub.TL.Api
             if ((flags & 0x80) != 0) o.Duration = r.ReadInt32();
             if ((flags & 0x100) != 0) o.Author = r.ReadString();
             if ((flags & 0x200) != 0) o.Document = Api.DocumentBase.Read(r);
-            if ((flags & 0x400) != 0) o.CachedPage = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 110));
-            if ((flags & 0x1000) != 0) o.Attributes = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 208)));
+            if ((flags & 0x400) != 0) o.CachedPage = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 109));
+            if ((flags & 0x1000) != 0) o.Attributes = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 206)));
             return o;
         }
     }
@@ -14389,7 +15533,7 @@ namespace Golub.TL.Api
             switch (id)
             {
                 case PollAnswer.TLId: result = PollAnswer.ReadBody(r); break;
-                default: result = new PollAnswerOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 135)); break;
+                default: result = new PollAnswerOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 134)); break;
             }
             r.Leave();
             return result;
@@ -14567,7 +15711,7 @@ namespace Golub.TL.Api
                 case InputMediaUploadedDocument.TLId: result = InputMediaUploadedDocument.ReadBody(r); break;
                 case InputMediaDocument.TLId: result = InputMediaDocument.ReadBody(r); break;
                 case InputMediaWebPage.TLId: result = InputMediaWebPage.ReadBody(r); break;
-                default: result = new InputMediaOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 74)); break;
+                default: result = new InputMediaOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 73)); break;
             }
             r.Leave();
             return result;
@@ -15076,7 +16220,7 @@ namespace Golub.TL.Api
             {
                 case InputFile.TLId: result = InputFile.ReadBody(r); break;
                 case InputFileBig.TLId: result = InputFileBig.ReadBody(r); break;
-                default: result = new InputFileOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 70)); break;
+                default: result = new InputFileOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 69)); break;
             }
             r.Leave();
             return result;
@@ -15158,7 +16302,7 @@ namespace Golub.TL.Api
                 case InputStickerSetEmpty.TLId: result = InputStickerSetEmpty.ReadBody(r); break;
                 case InputStickerSetID.TLId: result = InputStickerSetID.ReadBody(r); break;
                 case InputStickerSetShortName.TLId: result = InputStickerSetShortName.ReadBody(r); break;
-                default: result = new InputStickerSetOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 81)); break;
+                default: result = new InputStickerSetOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 80)); break;
             }
             r.Leave();
             return result;
@@ -15443,7 +16587,7 @@ namespace Golub.TL.Api
             var o = new MessagesStickerSet();
             o.Set = Api.StickerSet.Read(r);
             o.Packs = r.ReadVector(Api.StickerPack.Read);
-            o.Keywords = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 175)));
+            o.Keywords = r.ReadVector(x => new TLOpaque(x.ReadOpaque(ApiSchema.SkipTable, 173)));
             o.Documents = r.ReadVector(Api.DocumentBase.Read);
             return o;
         }
@@ -15522,6 +16666,539 @@ namespace Golub.TL.Api
             o.Stickers = r.ReadVector(Api.DocumentBase.Read);
             o.Dates = r.ReadVector(TLReader.ReadInt32);
             return o;
+        }
+    }
+
+    /// <summary>messages.DhConfig</summary>
+    public abstract class MessagesDhConfigBase : TLObject
+    {
+        public static MessagesDhConfigBase Read(TLReader r)
+        {
+            r.Enter();
+            var id = r.ReadUInt32();
+            MessagesDhConfigBase result;
+            switch (id)
+            {
+                case MessagesDhConfigNotModified.TLId: result = MessagesDhConfigNotModified.ReadBody(r); break;
+                case MessagesDhConfig.TLId: result = MessagesDhConfig.ReadBody(r); break;
+                default: throw r.Unexpected(id, "messages.DhConfig");
+            }
+            r.Leave();
+            return result;
+        }
+    }
+
+    /// <summary>messages.dhConfigNotModified</summary>
+    public sealed class MessagesDhConfigNotModified : MessagesDhConfigBase
+    {
+        public const uint TLId = 0xc0e24635;
+        public override uint Constructor { get { return TLId; } }
+        public byte[] Random;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteBytes(Random, "random");
+        }
+        public static MessagesDhConfigNotModified ReadBody(TLReader r)
+        {
+            var o = new MessagesDhConfigNotModified();
+            o.Random = r.ReadBytes();
+            return o;
+        }
+    }
+
+    /// <summary>messages.dhConfig</summary>
+    public sealed class MessagesDhConfig : MessagesDhConfigBase
+    {
+        public const uint TLId = 0x2c221edd;
+        public override uint Constructor { get { return TLId; } }
+        public int G;
+        public byte[] P;
+        public int Version;
+        public byte[] Random;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteInt32(G);
+            w.WriteBytes(P, "p");
+            w.WriteInt32(Version);
+            w.WriteBytes(Random, "random");
+        }
+        public static MessagesDhConfig ReadBody(TLReader r)
+        {
+            var o = new MessagesDhConfig();
+            o.G = r.ReadInt32();
+            o.P = r.ReadBytes();
+            o.Version = r.ReadInt32();
+            o.Random = r.ReadBytes();
+            return o;
+        }
+    }
+
+    /// <summary>inputPhoneCall</summary>
+    public sealed class InputPhoneCall : TLObject
+    {
+        public const uint TLId = 0x1e36fded;
+        public override uint Constructor { get { return TLId; } }
+        public long Id;
+        public long AccessHash;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteInt64(Id);
+            w.WriteInt64(AccessHash);
+        }
+        public static InputPhoneCall ReadBody(TLReader r)
+        {
+            var o = new InputPhoneCall();
+            o.Id = r.ReadInt64();
+            o.AccessHash = r.ReadInt64();
+            return o;
+        }
+        public static InputPhoneCall Read(TLReader r)
+        {
+            r.Enter();
+            var id = r.ReadUInt32();
+            if (id != TLId)
+                throw r.Unexpected(id, "InputPhoneCall");
+            var result = ReadBody(r);
+            r.Leave();
+            return result;
+        }
+    }
+
+    /// <summary>PhoneCall</summary>
+    public abstract class PhoneCallBase : TLObject
+    {
+        public static PhoneCallBase Read(TLReader r)
+        {
+            r.Enter();
+            var id = r.ReadUInt32();
+            PhoneCallBase result;
+            switch (id)
+            {
+                case PhoneCallEmpty.TLId: result = PhoneCallEmpty.ReadBody(r); break;
+                case PhoneCallWaiting.TLId: result = PhoneCallWaiting.ReadBody(r); break;
+                case PhoneCallRequested.TLId: result = PhoneCallRequested.ReadBody(r); break;
+                case PhoneCallAccepted.TLId: result = PhoneCallAccepted.ReadBody(r); break;
+                case PhoneCall.TLId: result = PhoneCall.ReadBody(r); break;
+                case PhoneCallDiscarded.TLId: result = PhoneCallDiscarded.ReadBody(r); break;
+                default: throw r.Unexpected(id, "PhoneCall");
+            }
+            r.Leave();
+            return result;
+        }
+    }
+
+    /// <summary>phoneCallEmpty</summary>
+    public sealed class PhoneCallEmpty : PhoneCallBase
+    {
+        public const uint TLId = 0x5366c915;
+        public override uint Constructor { get { return TLId; } }
+        public long Id;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteInt64(Id);
+        }
+        public static PhoneCallEmpty ReadBody(TLReader r)
+        {
+            var o = new PhoneCallEmpty();
+            o.Id = r.ReadInt64();
+            return o;
+        }
+    }
+
+    /// <summary>phoneCallWaiting</summary>
+    public sealed class PhoneCallWaiting : PhoneCallBase
+    {
+        public const uint TLId = 0xc5226f17;
+        public override uint Constructor { get { return TLId; } }
+        public bool Video;
+        public long Id;
+        public long AccessHash;
+        public int Date;
+        public long AdminId;
+        public long ParticipantId;
+        public PhoneCallProtocol Protocol;
+        public int? ReceiveDate;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (Video) flags |= 0x40;
+            if (ReceiveDate != null) flags |= 0x1;
+            w.WriteInt32(flags);
+            w.WriteInt64(Id);
+            w.WriteInt64(AccessHash);
+            w.WriteInt32(Date);
+            w.WriteInt64(AdminId);
+            w.WriteInt64(ParticipantId);
+            w.WriteObject(Protocol, "protocol");
+            if ((flags & 0x1) != 0) w.WriteInt32(ReceiveDate, "receive_date");
+        }
+        public static PhoneCallWaiting ReadBody(TLReader r)
+        {
+            var o = new PhoneCallWaiting();
+            var flags = r.ReadInt32();
+            o.Video = (flags & 0x40) != 0;
+            o.Id = r.ReadInt64();
+            o.AccessHash = r.ReadInt64();
+            o.Date = r.ReadInt32();
+            o.AdminId = r.ReadInt64();
+            o.ParticipantId = r.ReadInt64();
+            o.Protocol = Api.PhoneCallProtocol.Read(r);
+            if ((flags & 0x1) != 0) o.ReceiveDate = r.ReadInt32();
+            return o;
+        }
+    }
+
+    /// <summary>phoneCallRequested</summary>
+    public sealed class PhoneCallRequested : PhoneCallBase
+    {
+        public const uint TLId = 0x14b0ed0c;
+        public override uint Constructor { get { return TLId; } }
+        public bool Video;
+        public long Id;
+        public long AccessHash;
+        public int Date;
+        public long AdminId;
+        public long ParticipantId;
+        public byte[] GAHash;
+        public PhoneCallProtocol Protocol;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (Video) flags |= 0x40;
+            w.WriteInt32(flags);
+            w.WriteInt64(Id);
+            w.WriteInt64(AccessHash);
+            w.WriteInt32(Date);
+            w.WriteInt64(AdminId);
+            w.WriteInt64(ParticipantId);
+            w.WriteBytes(GAHash, "g_a_hash");
+            w.WriteObject(Protocol, "protocol");
+        }
+        public static PhoneCallRequested ReadBody(TLReader r)
+        {
+            var o = new PhoneCallRequested();
+            var flags = r.ReadInt32();
+            o.Video = (flags & 0x40) != 0;
+            o.Id = r.ReadInt64();
+            o.AccessHash = r.ReadInt64();
+            o.Date = r.ReadInt32();
+            o.AdminId = r.ReadInt64();
+            o.ParticipantId = r.ReadInt64();
+            o.GAHash = r.ReadBytes();
+            o.Protocol = Api.PhoneCallProtocol.Read(r);
+            return o;
+        }
+    }
+
+    /// <summary>phoneCallAccepted</summary>
+    public sealed class PhoneCallAccepted : PhoneCallBase
+    {
+        public const uint TLId = 0x3660c311;
+        public override uint Constructor { get { return TLId; } }
+        public bool Video;
+        public long Id;
+        public long AccessHash;
+        public int Date;
+        public long AdminId;
+        public long ParticipantId;
+        public byte[] GB;
+        public PhoneCallProtocol Protocol;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (Video) flags |= 0x40;
+            w.WriteInt32(flags);
+            w.WriteInt64(Id);
+            w.WriteInt64(AccessHash);
+            w.WriteInt32(Date);
+            w.WriteInt64(AdminId);
+            w.WriteInt64(ParticipantId);
+            w.WriteBytes(GB, "g_b");
+            w.WriteObject(Protocol, "protocol");
+        }
+        public static PhoneCallAccepted ReadBody(TLReader r)
+        {
+            var o = new PhoneCallAccepted();
+            var flags = r.ReadInt32();
+            o.Video = (flags & 0x40) != 0;
+            o.Id = r.ReadInt64();
+            o.AccessHash = r.ReadInt64();
+            o.Date = r.ReadInt32();
+            o.AdminId = r.ReadInt64();
+            o.ParticipantId = r.ReadInt64();
+            o.GB = r.ReadBytes();
+            o.Protocol = Api.PhoneCallProtocol.Read(r);
+            return o;
+        }
+    }
+
+    /// <summary>phoneCall</summary>
+    public sealed class PhoneCall : PhoneCallBase
+    {
+        public const uint TLId = 0x30535af5;
+        public override uint Constructor { get { return TLId; } }
+        public bool P2pAllowed;
+        public bool Video;
+        public bool ConferenceSupported;
+        public long Id;
+        public long AccessHash;
+        public int Date;
+        public long AdminId;
+        public long ParticipantId;
+        public byte[] GAOrB;
+        public long KeyFingerprint;
+        public PhoneCallProtocol Protocol;
+        public PhoneConnectionBase[] Connections;
+        public int StartDate;
+        public TLOpaque CustomParameters;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (P2pAllowed) flags |= 0x20;
+            if (Video) flags |= 0x40;
+            if (ConferenceSupported) flags |= 0x100;
+            if (CustomParameters != null) flags |= 0x80;
+            w.WriteInt32(flags);
+            w.WriteInt64(Id);
+            w.WriteInt64(AccessHash);
+            w.WriteInt32(Date);
+            w.WriteInt64(AdminId);
+            w.WriteInt64(ParticipantId);
+            w.WriteBytes(GAOrB, "g_a_or_b");
+            w.WriteInt64(KeyFingerprint);
+            w.WriteObject(Protocol, "protocol");
+            w.WriteVector(Connections, "connections");
+            w.WriteInt32(StartDate);
+            if ((flags & 0x80) != 0) w.WriteObject(CustomParameters, "custom_parameters");
+        }
+        public static PhoneCall ReadBody(TLReader r)
+        {
+            var o = new PhoneCall();
+            var flags = r.ReadInt32();
+            o.P2pAllowed = (flags & 0x20) != 0;
+            o.Video = (flags & 0x40) != 0;
+            o.ConferenceSupported = (flags & 0x100) != 0;
+            o.Id = r.ReadInt64();
+            o.AccessHash = r.ReadInt64();
+            o.Date = r.ReadInt32();
+            o.AdminId = r.ReadInt64();
+            o.ParticipantId = r.ReadInt64();
+            o.GAOrB = r.ReadBytes();
+            o.KeyFingerprint = r.ReadInt64();
+            o.Protocol = Api.PhoneCallProtocol.Read(r);
+            o.Connections = r.ReadVector(Api.PhoneConnectionBase.Read);
+            o.StartDate = r.ReadInt32();
+            if ((flags & 0x80) != 0) o.CustomParameters = new TLOpaque(r.ReadOpaque(ApiSchema.SkipTable, 35));
+            return o;
+        }
+    }
+
+    /// <summary>phoneCallDiscarded</summary>
+    public sealed class PhoneCallDiscarded : PhoneCallBase
+    {
+        public const uint TLId = 0x50ca4de1;
+        public override uint Constructor { get { return TLId; } }
+        public bool NeedRating;
+        public bool NeedDebug;
+        public bool Video;
+        public long Id;
+        public PhoneCallDiscardReasonBase Reason;
+        public int? Duration;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (NeedRating) flags |= 0x4;
+            if (NeedDebug) flags |= 0x8;
+            if (Video) flags |= 0x40;
+            if (Reason != null) flags |= 0x1;
+            if (Duration != null) flags |= 0x2;
+            w.WriteInt32(flags);
+            w.WriteInt64(Id);
+            if ((flags & 0x1) != 0) w.WriteObject(Reason, "reason");
+            if ((flags & 0x2) != 0) w.WriteInt32(Duration, "duration");
+        }
+        public static PhoneCallDiscarded ReadBody(TLReader r)
+        {
+            var o = new PhoneCallDiscarded();
+            var flags = r.ReadInt32();
+            o.NeedRating = (flags & 0x4) != 0;
+            o.NeedDebug = (flags & 0x8) != 0;
+            o.Video = (flags & 0x40) != 0;
+            o.Id = r.ReadInt64();
+            if ((flags & 0x1) != 0) o.Reason = Api.PhoneCallDiscardReasonBase.Read(r);
+            if ((flags & 0x2) != 0) o.Duration = r.ReadInt32();
+            return o;
+        }
+    }
+
+    /// <summary>phoneCallProtocol</summary>
+    public sealed class PhoneCallProtocol : TLObject
+    {
+        public const uint TLId = 0xfc878fc8;
+        public override uint Constructor { get { return TLId; } }
+        public bool UdpP2p;
+        public bool UdpReflector;
+        public int MinLayer;
+        public int MaxLayer;
+        public string[] LibraryVersions;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (UdpP2p) flags |= 0x1;
+            if (UdpReflector) flags |= 0x2;
+            w.WriteInt32(flags);
+            w.WriteInt32(MinLayer);
+            w.WriteInt32(MaxLayer);
+            w.WriteVector(LibraryVersions, "library_versions");
+        }
+        public static PhoneCallProtocol ReadBody(TLReader r)
+        {
+            var o = new PhoneCallProtocol();
+            var flags = r.ReadInt32();
+            o.UdpP2p = (flags & 0x1) != 0;
+            o.UdpReflector = (flags & 0x2) != 0;
+            o.MinLayer = r.ReadInt32();
+            o.MaxLayer = r.ReadInt32();
+            o.LibraryVersions = r.ReadVector(TLReader.ReadString);
+            return o;
+        }
+        public static PhoneCallProtocol Read(TLReader r)
+        {
+            r.Enter();
+            var id = r.ReadUInt32();
+            if (id != TLId)
+                throw r.Unexpected(id, "PhoneCallProtocol");
+            var result = ReadBody(r);
+            r.Leave();
+            return result;
+        }
+    }
+
+    /// <summary>PhoneConnection</summary>
+    public abstract class PhoneConnectionBase : TLObject
+    {
+        public static PhoneConnectionBase Read(TLReader r)
+        {
+            r.Enter();
+            var id = r.ReadUInt32();
+            PhoneConnectionBase result;
+            switch (id)
+            {
+                case PhoneConnection.TLId: result = PhoneConnection.ReadBody(r); break;
+                case PhoneConnectionWebrtc.TLId: result = PhoneConnectionWebrtc.ReadBody(r); break;
+                default: throw r.Unexpected(id, "PhoneConnection");
+            }
+            r.Leave();
+            return result;
+        }
+    }
+
+    /// <summary>phoneConnection</summary>
+    public sealed class PhoneConnection : PhoneConnectionBase
+    {
+        public const uint TLId = 0x9cc123c7;
+        public override uint Constructor { get { return TLId; } }
+        public bool Tcp;
+        public long Id;
+        public string Ip;
+        public string Ipv6;
+        public int Port;
+        public byte[] PeerTag;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (Tcp) flags |= 0x1;
+            w.WriteInt32(flags);
+            w.WriteInt64(Id);
+            w.WriteString(Ip, "ip");
+            w.WriteString(Ipv6, "ipv6");
+            w.WriteInt32(Port);
+            w.WriteBytes(PeerTag, "peer_tag");
+        }
+        public static PhoneConnection ReadBody(TLReader r)
+        {
+            var o = new PhoneConnection();
+            var flags = r.ReadInt32();
+            o.Tcp = (flags & 0x1) != 0;
+            o.Id = r.ReadInt64();
+            o.Ip = r.ReadString();
+            o.Ipv6 = r.ReadString();
+            o.Port = r.ReadInt32();
+            o.PeerTag = r.ReadBytes();
+            return o;
+        }
+    }
+
+    /// <summary>phoneConnectionWebrtc</summary>
+    public sealed class PhoneConnectionWebrtc : PhoneConnectionBase
+    {
+        public const uint TLId = 0x635fe375;
+        public override uint Constructor { get { return TLId; } }
+        public bool Turn;
+        public bool Stun;
+        public long Id;
+        public string Ip;
+        public string Ipv6;
+        public int Port;
+        public string Username;
+        public string Password;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (Turn) flags |= 0x1;
+            if (Stun) flags |= 0x2;
+            w.WriteInt32(flags);
+            w.WriteInt64(Id);
+            w.WriteString(Ip, "ip");
+            w.WriteString(Ipv6, "ipv6");
+            w.WriteInt32(Port);
+            w.WriteString(Username, "username");
+            w.WriteString(Password, "password");
+        }
+        public static PhoneConnectionWebrtc ReadBody(TLReader r)
+        {
+            var o = new PhoneConnectionWebrtc();
+            var flags = r.ReadInt32();
+            o.Turn = (flags & 0x1) != 0;
+            o.Stun = (flags & 0x2) != 0;
+            o.Id = r.ReadInt64();
+            o.Ip = r.ReadString();
+            o.Ipv6 = r.ReadString();
+            o.Port = r.ReadInt32();
+            o.Username = r.ReadString();
+            o.Password = r.ReadString();
+            return o;
+        }
+    }
+
+    /// <summary>phone.phoneCall</summary>
+    public sealed class PhonePhoneCall : TLObject
+    {
+        public const uint TLId = 0xec82e140;
+        public override uint Constructor { get { return TLId; } }
+        public PhoneCallBase PhoneCall;
+        public UserBase[] Users;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteObject(PhoneCall, "phone_call");
+            w.WriteVector(Users, "users");
+        }
+        public static PhonePhoneCall ReadBody(TLReader r)
+        {
+            var o = new PhonePhoneCall();
+            o.PhoneCall = Api.PhoneCallBase.Read(r);
+            o.Users = r.ReadVector(Api.UserBase.Read);
+            return o;
+        }
+        public static PhonePhoneCall Read(TLReader r)
+        {
+            r.Enter();
+            var id = r.ReadUInt32();
+            if (id != TLId)
+                throw r.Unexpected(id, "phone.PhoneCall");
+            var result = ReadBody(r);
+            r.Leave();
+            return result;
         }
     }
 
@@ -15694,7 +17371,7 @@ namespace Golub.TL.Api
             switch (id)
             {
                 case PeerColor.TLId: result = PeerColor.ReadBody(r); break;
-                default: result = new PeerColorOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 123)); break;
+                default: result = new PeerColorOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 122)); break;
             }
             r.Leave();
             return result;

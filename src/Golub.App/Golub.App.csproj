@@ -88,6 +88,10 @@
     <Compile Include="Pages\SpeedPage.xaml.cs">
       <DependentUpon>SpeedPage.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Controls\ReactionButton.xaml.cs">
+      <DependentUpon>ReactionButton.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\WrapPanel.cs" />
     <Compile Include="Controls\StickerView.xaml.cs">
       <DependentUpon>StickerView.xaml</DependentUpon>
     </Compile>
@@ -166,6 +170,10 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="Controls\ReactionButton.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="Controls\StickerView.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -187,10 +195,12 @@
       <Link>THIRD-PARTY.txt</Link>
     </Content>
     <Content Include="Assets\BadgeLogo.scale-240.png" />
-    <Content Include="Assets\Dove40.scale-240.png" />
-    <Content Include="Assets\Dove72.scale-240.png" />
-    <Content Include="Assets\Dove110.scale-240.png" />
-    <Content Include="Assets\Dove152.scale-240.png" />
+    <Content Include="Assets\DoveSmall1.scale-240.png" />
+    <Content Include="Assets\DoveSmall2.scale-240.png" />
+    <Content Include="Assets\DoveSmall3.scale-240.png" />
+    <Content Include="Assets\DoveMedium1.scale-240.png" />
+    <Content Include="Assets\DoveMedium2.scale-240.png" />
+    <Content Include="Assets\DoveMedium3.scale-240.png" />
     <Content Include="Assets\Logo.scale-240.png" />
     <Content Include="Assets\SmallLogo.scale-240.png" />
     <Content Include="Assets\SplashScreen.scale-240.png" />

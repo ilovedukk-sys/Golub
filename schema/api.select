@@ -17,6 +17,12 @@ account.getPassword account.sendVerifyEmailCode account.verifyEmail
 # Аккаунт, устройства, уведомления
 account.updateStatus account.updateProfile account.getAuthorizations account.resetAuthorization
 account.registerDevice account.unregisterDevice account.getNotifySettings account.updateNotifySettings
+account.checkUsername account.updateUsername account.updateBirthday auth.resetAuthorizations account.setAuthorizationTTL
+account.getPrivacy account.setPrivacy account.getGlobalPrivacySettings account.setGlobalPrivacySettings
+account.getAccountTTL account.setAccountTTL messages.getDefaultHistoryTTL messages.setDefaultHistoryTTL
+account.updatePasswordSettings account.sendChangePhoneCode account.changePhone
+account.getContactSignUpNotification account.setContactSignUpNotification account.resetNotifySettings
+photos.uploadProfilePhoto photos.deletePhotos
 
 # Обновления
 updates.getState updates.getDifference updates.getChannelDifference
@@ -29,6 +35,7 @@ contacts.search contacts.resolveUsername contacts.block contacts.unblock contact
 # Список чатов
 messages.getDialogs messages.getPinnedDialogs messages.getPeerDialogs messages.toggleDialogPin
 messages.markDialogUnread messages.saveDraft folders.editPeerFolders messages.getDialogFilters
+messages.updateDialogFilter messages.updateDialogFiltersOrder messages.getSuggestedDialogFilters
 
 # Сообщения
 messages.getHistory messages.getMessages channels.getMessages messages.search messages.searchGlobal
@@ -37,7 +44,8 @@ messages.sendMessage messages.sendMedia messages.uploadMedia messages.sendMultiM
 messages.forwardMessages messages.deleteMessages channels.deleteMessages messages.deleteHistory
 messages.updatePinnedMessage messages.setTyping messages.getWebPagePreview
 messages.readHistory channels.readHistory messages.readMessageContents channels.readMessageContents
-messages.sendReaction messages.getAvailableReactions messages.sendVote messages.getBotCallbackAnswer messages.startBot
+messages.sendReaction messages.getAvailableReactions messages.getMessagesReactions messages.getMessageReactionsList
+messages.getCustomEmojiDocuments messages.sendVote messages.getBotCallbackAnswer messages.startBot
 
 # Группы и каналы
 messages.getFullChat channels.getFullChannel channels.getParticipants channels.getParticipant
@@ -46,6 +54,11 @@ messages.createChat messages.addChatUser messages.deleteChatUser
 
 # Стикеры
 messages.getAllStickers messages.getStickerSet messages.getRecentStickers
+messages.uninstallStickerSet messages.reorderStickerSets
+
+# Звонки
+messages.getDhConfig phone.requestCall phone.receivedCall phone.acceptCall phone.confirmCall phone.discardCall
+phone.sendSignalingData phone.setCallRating
 
 # Спонсорские сообщения: обязательны по п. 3.3 условий API
 messages.getSponsoredMessages messages.viewSponsoredMessage messages.clickSponsoredMessage
@@ -87,6 +100,23 @@ InputPeerNotifySettings: *
 PeerNotifySettings: *
 NotificationSound: *
 
+# Приватность, облачный пароль и остальные настройки
+InputPrivacyKey:
+  inputPrivacyKeyStatusTimestamp inputPrivacyKeyChatInvite inputPrivacyKeyPhoneCall inputPrivacyKeyPhoneP2P
+  inputPrivacyKeyForwards inputPrivacyKeyProfilePhoto inputPrivacyKeyPhoneNumber inputPrivacyKeyAddedByPhone
+  inputPrivacyKeyVoiceMessages inputPrivacyKeyAbout inputPrivacyKeyBirthday
+InputPrivacyRule: *
+PrivacyRule: *
+account.PrivacyRules: *
+GlobalPrivacySettings: *
+DisallowedGiftsSettings: *
+AccountDaysTTL: *
+DefaultHistoryTTL: *
+account.PasswordInputSettings: *
+SecureSecretSettings: *
+SecurePasswordKdfAlgo: *
+photos.Photo: *
+
 # Обновления. Все обновления с pts, которые приходят обычному пользователю, должны быть здесь:
 # пропуск неизвестного pts выглядит как потеря сообщений. Это проверяет SelectionTests.
 updates.State: *
@@ -112,6 +142,7 @@ Update:
   updateNotifySettings updatePeerSettings updatePeerBlocked
   updateChannelMessageViews updateChannelMessageForwards updateMessageReactions updateMessagePoll
   updateDcOptions updateConfig updateLoginToken updateNewAuthorization updateServiceNotification
+  updatePhoneCall updatePhoneCallSignalingData updatePrivacy
   updateNewStickerSet updateStickerSets updateStickerSetsOrder updateRecentStickers
 
 # Люди и чаты
@@ -175,6 +206,7 @@ DialogPeer: dialogPeer dialogPeerFolder
 DraftMessage: *
 messages.DialogFilters: *
 DialogFilter: *
+DialogFilterSuggested: *
 
 # Сообщения
 messages.Messages: *
@@ -216,6 +248,7 @@ ReactionCount: *
 MessageReactions: *
 MessagePeerReaction: *
 messages.AvailableReactions: *
+messages.MessageReactionsList: *
 AvailableReaction: *
 
 # Кнопки ботов
@@ -264,6 +297,14 @@ StickerPack: *
 messages.AllStickers: *
 messages.StickerSet: *
 messages.RecentStickers: *
+
+# Звонки
+messages.DhConfig: *
+InputPhoneCall: *
+PhoneCall: *
+PhoneCallProtocol: *
+PhoneConnection: *
+phone.PhoneCall: *
 
 # Спонсорские сообщения
 messages.SponsoredMessages: *

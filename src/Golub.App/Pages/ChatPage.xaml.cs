@@ -13,6 +13,7 @@ using Windows.UI.Core;
 using Windows.UI.Popups;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Controls.Primitives;
 using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Navigation;
@@ -493,6 +494,8 @@ namespace Golub.App
             var menu = new MenuFlyout();
             if (row.State == MessageState.Failed)
                 Add(menu, Texts.ResendAction, () => _screen.Resend(row));
+            if (_screen.CanReact(row))
+                Add(menu, Texts.ReactAction, () => ChooseReactionAsync(view, row));
             if (_screen.CanReply(row))
                 Add(menu, Texts.ReplyAction, () => _screen.Reply(row));
             if (row.PlainText != "")
@@ -507,6 +510,8 @@ namespace Golub.App
                     Input.SelectionStart = Input.Text.Length;
                     Input.Focus(FocusState.Programmatic);
                 });
+            if (_screen.CanSeeReactions(row))
+                Add(menu, Texts.WhoReacted, () => ShowWhoReactedAsync(row));
             if (_screen.CanDeleteForEveryone(row))
             {
                 Add(menu, Texts.DeleteForMe, () => _screen.DeleteAsync(row, false));
@@ -531,6 +536,46 @@ namespace Golub.App
             var item = new MenuFlyoutItem { Text = text };
             item.Click += async (sender, e) => await action();
             menu.Items.Add(item);
+        }
+
+        private async Task ChooseReactionAsync(MessageView view, MessageRow row)
+        {
+            var screen = _screen;
+            var icons = await screen.GetReactionsAsync();
+            if (screen != _screen)
+                return;
+            if (icons.Length == 0)
+            {
+                await new MessageDialog(screen.Error ?? Texts.NoReactions).ShowAsync();
+                return;
+            }
+            var list = new GridView { ItemsSource = icons, SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, ItemTemplate = (DataTemplate)Resources["ReactionTemplate"], MaxHeight = 330 };
+            var flyout = new Flyout { Content = list, Placement = FlyoutPlacementMode.Top };
+            list.ItemClick += async (sender, e) =>
+            {
+                flyout.Hide();
+                await screen.ReactAsync(row, (ReactionIcon)e.ClickedItem);
+            };
+            flyout.ShowAt(this);
+        }
+
+        private async void OnReaction(MessageRow row, ReactionRow reaction)
+        {
+            if (reaction.CanToggle && _screen.CanReact(row))
+                await _screen.ReactAsync(row, reaction);
+        }
+
+        private async Task ShowWhoReactedAsync(MessageRow row)
+        {
+            var who = await _screen.GetWhoReactedAsync(row);
+            if (who != null)
+                await new ContentDialog
+                {
+                    Title = Texts.WhoReacted,
+                    Content = new ScrollViewer { Content = new TextBlock { Text = string.Join("\n", who), FontSize = 20, TextWrapping = TextWrapping.Wrap } },
+                    PrimaryButtonText = Texts.Close,
+                    FullSizeDesired = true,
+                }.ShowAsync();
         }
 
         // Скопировать текст приложение не может: буфер обмена в Windows Phone 8.1 доступен только полю ввода.

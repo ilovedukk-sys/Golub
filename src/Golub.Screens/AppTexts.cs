@@ -39,6 +39,9 @@ namespace Golub.Screens
         public static string Send { get { return T("отправить", "send"); } }
         public static string Save { get { return T("сохранить", "save"); } }
         public static string Photo { get { return T("фото", "photo"); } }
+        public static string ReactAction { get { return T("отреагировать", "react"); } }
+        public static string WhoReacted { get { return T("кто отреагировал", "who reacted"); } }
+        public static string NoReactions { get { return T("В этом чате реакции выключены.", "Reactions are off in this chat."); } }
         public static string RecordVoice { get { return T("записать", "record"); } }
         public static string Recording { get { return T("запись ", "recording "); } }
         public static string PreparingVoice { get { return T("подготовка голосового…", "preparing the voice message…"); } }

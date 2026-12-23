@@ -578,6 +578,429 @@ namespace Golub.TL.Api.Methods
         public override bool ReadResult(TLReader r) { return r.ReadBool(); }
     }
 
+    /// <summary>account.checkUsername</summary>
+    public sealed class AccountCheckUsername : TLMethod<bool>
+    {
+        public const uint TLId = 0x2714d86c;
+        public override uint Constructor { get { return TLId; } }
+        public string Username;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteString(Username, "username");
+        }
+        public static AccountCheckUsername ReadBody(TLReader r)
+        {
+            var o = new AccountCheckUsername();
+            o.Username = r.ReadString();
+            return o;
+        }
+        public override bool ReadResult(TLReader r) { return r.ReadBool(); }
+    }
+
+    /// <summary>account.updateUsername</summary>
+    public sealed class AccountUpdateUsername : TLMethod<UserBase>
+    {
+        public const uint TLId = 0x3e0bdd7c;
+        public override uint Constructor { get { return TLId; } }
+        public string Username;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteString(Username, "username");
+        }
+        public static AccountUpdateUsername ReadBody(TLReader r)
+        {
+            var o = new AccountUpdateUsername();
+            o.Username = r.ReadString();
+            return o;
+        }
+        public override UserBase ReadResult(TLReader r) { return Api.UserBase.Read(r); }
+    }
+
+    /// <summary>account.updateBirthday</summary>
+    public sealed class AccountUpdateBirthday : TLMethod<bool>
+    {
+        public const uint TLId = 0xcc6e0c11;
+        public override uint Constructor { get { return TLId; } }
+        public Birthday Birthday;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (Birthday != null) flags |= 0x1;
+            w.WriteInt32(flags);
+            if ((flags & 0x1) != 0) w.WriteObject(Birthday, "birthday");
+        }
+        public static AccountUpdateBirthday ReadBody(TLReader r)
+        {
+            var o = new AccountUpdateBirthday();
+            var flags = r.ReadInt32();
+            if ((flags & 0x1) != 0) o.Birthday = Api.Birthday.Read(r);
+            return o;
+        }
+        public override bool ReadResult(TLReader r) { return r.ReadBool(); }
+    }
+
+    /// <summary>auth.resetAuthorizations</summary>
+    public sealed class AuthResetAuthorizations : TLMethod<bool>
+    {
+        public const uint TLId = 0x9fab0d1a;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static AuthResetAuthorizations ReadBody(TLReader r)
+        {
+            var o = new AuthResetAuthorizations();
+            return o;
+        }
+        public override bool ReadResult(TLReader r) { return r.ReadBool(); }
+    }
+
+    /// <summary>account.setAuthorizationTTL</summary>
+    public sealed class AccountSetAuthorizationTTL : TLMethod<bool>
+    {
+        public const uint TLId = 0xbf899aa0;
+        public override uint Constructor { get { return TLId; } }
+        public int AuthorizationTtlDays;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteInt32(AuthorizationTtlDays);
+        }
+        public static AccountSetAuthorizationTTL ReadBody(TLReader r)
+        {
+            var o = new AccountSetAuthorizationTTL();
+            o.AuthorizationTtlDays = r.ReadInt32();
+            return o;
+        }
+        public override bool ReadResult(TLReader r) { return r.ReadBool(); }
+    }
+
+    /// <summary>account.getPrivacy</summary>
+    public sealed class AccountGetPrivacy : TLMethod<AccountPrivacyRules>
+    {
+        public const uint TLId = 0xdadbc950;
+        public override uint Constructor { get { return TLId; } }
+        public InputPrivacyKeyBase Key;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteObject(Key, "key");
+        }
+        public static AccountGetPrivacy ReadBody(TLReader r)
+        {
+            var o = new AccountGetPrivacy();
+            o.Key = Api.InputPrivacyKeyBase.Read(r);
+            return o;
+        }
+        public override AccountPrivacyRules ReadResult(TLReader r) { return Api.AccountPrivacyRules.Read(r); }
+    }
+
+    /// <summary>account.setPrivacy</summary>
+    public sealed class AccountSetPrivacy : TLMethod<AccountPrivacyRules>
+    {
+        public const uint TLId = 0xc9f81ce8;
+        public override uint Constructor { get { return TLId; } }
+        public InputPrivacyKeyBase Key;
+        public InputPrivacyRuleBase[] Rules;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteObject(Key, "key");
+            w.WriteVector(Rules, "rules");
+        }
+        public static AccountSetPrivacy ReadBody(TLReader r)
+        {
+            var o = new AccountSetPrivacy();
+            o.Key = Api.InputPrivacyKeyBase.Read(r);
+            o.Rules = r.ReadVector(Api.InputPrivacyRuleBase.Read);
+            return o;
+        }
+        public override AccountPrivacyRules ReadResult(TLReader r) { return Api.AccountPrivacyRules.Read(r); }
+    }
+
+    /// <summary>account.getGlobalPrivacySettings</summary>
+    public sealed class AccountGetGlobalPrivacySettings : TLMethod<GlobalPrivacySettings>
+    {
+        public const uint TLId = 0xeb2b4cf6;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static AccountGetGlobalPrivacySettings ReadBody(TLReader r)
+        {
+            var o = new AccountGetGlobalPrivacySettings();
+            return o;
+        }
+        public override GlobalPrivacySettings ReadResult(TLReader r) { return Api.GlobalPrivacySettings.Read(r); }
+    }
+
+    /// <summary>account.setGlobalPrivacySettings</summary>
+    public sealed class AccountSetGlobalPrivacySettings : TLMethod<GlobalPrivacySettings>
+    {
+        public const uint TLId = 0x1edaaac2;
+        public override uint Constructor { get { return TLId; } }
+        public GlobalPrivacySettings Settings;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteObject(Settings, "settings");
+        }
+        public static AccountSetGlobalPrivacySettings ReadBody(TLReader r)
+        {
+            var o = new AccountSetGlobalPrivacySettings();
+            o.Settings = Api.GlobalPrivacySettings.Read(r);
+            return o;
+        }
+        public override GlobalPrivacySettings ReadResult(TLReader r) { return Api.GlobalPrivacySettings.Read(r); }
+    }
+
+    /// <summary>account.getAccountTTL</summary>
+    public sealed class AccountGetAccountTTL : TLMethod<AccountDaysTTL>
+    {
+        public const uint TLId = 0x08fc711d;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static AccountGetAccountTTL ReadBody(TLReader r)
+        {
+            var o = new AccountGetAccountTTL();
+            return o;
+        }
+        public override AccountDaysTTL ReadResult(TLReader r) { return Api.AccountDaysTTL.Read(r); }
+    }
+
+    /// <summary>account.setAccountTTL</summary>
+    public sealed class AccountSetAccountTTL : TLMethod<bool>
+    {
+        public const uint TLId = 0x2442485e;
+        public override uint Constructor { get { return TLId; } }
+        public AccountDaysTTL Ttl;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteObject(Ttl, "ttl");
+        }
+        public static AccountSetAccountTTL ReadBody(TLReader r)
+        {
+            var o = new AccountSetAccountTTL();
+            o.Ttl = Api.AccountDaysTTL.Read(r);
+            return o;
+        }
+        public override bool ReadResult(TLReader r) { return r.ReadBool(); }
+    }
+
+    /// <summary>messages.getDefaultHistoryTTL</summary>
+    public sealed class MessagesGetDefaultHistoryTTL : TLMethod<DefaultHistoryTTL>
+    {
+        public const uint TLId = 0x658b7188;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static MessagesGetDefaultHistoryTTL ReadBody(TLReader r)
+        {
+            var o = new MessagesGetDefaultHistoryTTL();
+            return o;
+        }
+        public override DefaultHistoryTTL ReadResult(TLReader r) { return Api.DefaultHistoryTTL.Read(r); }
+    }
+
+    /// <summary>messages.setDefaultHistoryTTL</summary>
+    public sealed class MessagesSetDefaultHistoryTTL : TLMethod<bool>
+    {
+        public const uint TLId = 0x9eb51445;
+        public override uint Constructor { get { return TLId; } }
+        public int Period;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteInt32(Period);
+        }
+        public static MessagesSetDefaultHistoryTTL ReadBody(TLReader r)
+        {
+            var o = new MessagesSetDefaultHistoryTTL();
+            o.Period = r.ReadInt32();
+            return o;
+        }
+        public override bool ReadResult(TLReader r) { return r.ReadBool(); }
+    }
+
+    /// <summary>account.updatePasswordSettings</summary>
+    public sealed class AccountUpdatePasswordSettings : TLMethod<bool>
+    {
+        public const uint TLId = 0xa59b102f;
+        public override uint Constructor { get { return TLId; } }
+        public InputCheckPasswordSRPBase Password;
+        public AccountPasswordInputSettings NewSettings;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteObject(Password, "password");
+            w.WriteObject(NewSettings, "new_settings");
+        }
+        public static AccountUpdatePasswordSettings ReadBody(TLReader r)
+        {
+            var o = new AccountUpdatePasswordSettings();
+            o.Password = Api.InputCheckPasswordSRPBase.Read(r);
+            o.NewSettings = Api.AccountPasswordInputSettings.Read(r);
+            return o;
+        }
+        public override bool ReadResult(TLReader r) { return r.ReadBool(); }
+    }
+
+    /// <summary>account.sendChangePhoneCode</summary>
+    public sealed class AccountSendChangePhoneCode : TLMethod<AuthSentCodeBase>
+    {
+        public const uint TLId = 0x82574ae5;
+        public override uint Constructor { get { return TLId; } }
+        public string PhoneNumber;
+        public CodeSettings Settings;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteString(PhoneNumber, "phone_number");
+            w.WriteObject(Settings, "settings");
+        }
+        public static AccountSendChangePhoneCode ReadBody(TLReader r)
+        {
+            var o = new AccountSendChangePhoneCode();
+            o.PhoneNumber = r.ReadString();
+            o.Settings = Api.CodeSettings.Read(r);
+            return o;
+        }
+        public override AuthSentCodeBase ReadResult(TLReader r) { return Api.AuthSentCodeBase.Read(r); }
+    }
+
+    /// <summary>account.changePhone</summary>
+    public sealed class AccountChangePhone : TLMethod<UserBase>
+    {
+        public const uint TLId = 0x70c32edb;
+        public override uint Constructor { get { return TLId; } }
+        public string PhoneNumber;
+        public string PhoneCodeHash;
+        public string PhoneCode;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteString(PhoneNumber, "phone_number");
+            w.WriteString(PhoneCodeHash, "phone_code_hash");
+            w.WriteString(PhoneCode, "phone_code");
+        }
+        public static AccountChangePhone ReadBody(TLReader r)
+        {
+            var o = new AccountChangePhone();
+            o.PhoneNumber = r.ReadString();
+            o.PhoneCodeHash = r.ReadString();
+            o.PhoneCode = r.ReadString();
+            return o;
+        }
+        public override UserBase ReadResult(TLReader r) { return Api.UserBase.Read(r); }
+    }
+
+    /// <summary>account.getContactSignUpNotification</summary>
+    public sealed class AccountGetContactSignUpNotification : TLMethod<bool>
+    {
+        public const uint TLId = 0x9f07c728;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static AccountGetContactSignUpNotification ReadBody(TLReader r)
+        {
+            var o = new AccountGetContactSignUpNotification();
+            return o;
+        }
+        public override bool ReadResult(TLReader r) { return r.ReadBool(); }
+    }
+
+    /// <summary>account.setContactSignUpNotification</summary>
+    public sealed class AccountSetContactSignUpNotification : TLMethod<bool>
+    {
+        public const uint TLId = 0xcff43f61;
+        public override uint Constructor { get { return TLId; } }
+        public bool Silent;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteBool(Silent);
+        }
+        public static AccountSetContactSignUpNotification ReadBody(TLReader r)
+        {
+            var o = new AccountSetContactSignUpNotification();
+            o.Silent = r.ReadBool();
+            return o;
+        }
+        public override bool ReadResult(TLReader r) { return r.ReadBool(); }
+    }
+
+    /// <summary>account.resetNotifySettings</summary>
+    public sealed class AccountResetNotifySettings : TLMethod<bool>
+    {
+        public const uint TLId = 0xdb7e1747;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static AccountResetNotifySettings ReadBody(TLReader r)
+        {
+            var o = new AccountResetNotifySettings();
+            return o;
+        }
+        public override bool ReadResult(TLReader r) { return r.ReadBool(); }
+    }
+
+    /// <summary>photos.uploadProfilePhoto</summary>
+    public sealed class PhotosUploadProfilePhoto : TLMethod<PhotosPhoto>
+    {
+        public const uint TLId = 0x0388a3b5;
+        public override uint Constructor { get { return TLId; } }
+        public bool Fallback;
+        public InputUserBase Bot;
+        public InputFileBase File;
+        public InputFileBase Video;
+        public double? VideoStartTs;
+        public VideoSizeBase VideoEmojiMarkup;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (Fallback) flags |= 0x8;
+            if (Bot != null) flags |= 0x20;
+            if (File != null) flags |= 0x1;
+            if (Video != null) flags |= 0x2;
+            if (VideoStartTs != null) flags |= 0x4;
+            if (VideoEmojiMarkup != null) flags |= 0x10;
+            w.WriteInt32(flags);
+            if ((flags & 0x20) != 0) w.WriteObject(Bot, "bot");
+            if ((flags & 0x1) != 0) w.WriteObject(File, "file");
+            if ((flags & 0x2) != 0) w.WriteObject(Video, "video");
+            if ((flags & 0x4) != 0) w.WriteDouble(VideoStartTs, "video_start_ts");
+            if ((flags & 0x10) != 0) w.WriteObject(VideoEmojiMarkup, "video_emoji_markup");
+        }
+        public static PhotosUploadProfilePhoto ReadBody(TLReader r)
+        {
+            var o = new PhotosUploadProfilePhoto();
+            var flags = r.ReadInt32();
+            o.Fallback = (flags & 0x8) != 0;
+            if ((flags & 0x20) != 0) o.Bot = Api.InputUserBase.Read(r);
+            if ((flags & 0x1) != 0) o.File = Api.InputFileBase.Read(r);
+            if ((flags & 0x2) != 0) o.Video = Api.InputFileBase.Read(r);
+            if ((flags & 0x4) != 0) o.VideoStartTs = r.ReadDouble();
+            if ((flags & 0x10) != 0) o.VideoEmojiMarkup = Api.VideoSizeBase.Read(r);
+            return o;
+        }
+        public override PhotosPhoto ReadResult(TLReader r) { return Api.PhotosPhoto.Read(r); }
+    }
+
+    /// <summary>photos.deletePhotos</summary>
+    public sealed class PhotosDeletePhotos : TLMethod<long[]>
+    {
+        public const uint TLId = 0x87cf7f2f;
+        public override uint Constructor { get { return TLId; } }
+        public InputPhotoBase[] Id;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteVector(Id, "id");
+        }
+        public static PhotosDeletePhotos ReadBody(TLReader r)
+        {
+            var o = new PhotosDeletePhotos();
+            o.Id = r.ReadVector(Api.InputPhotoBase.Read);
+            return o;
+        }
+        public override long[] ReadResult(TLReader r) { return r.ReadVector(TLReader.ReadInt64); }
+    }
+
     /// <summary>updates.getState</summary>
     public sealed class UpdatesGetState : TLMethod<UpdatesState>
     {
@@ -1179,6 +1602,67 @@ namespace Golub.TL.Api.Methods
             return o;
         }
         public override MessagesDialogFilters ReadResult(TLReader r) { return Api.MessagesDialogFilters.Read(r); }
+    }
+
+    /// <summary>messages.updateDialogFilter</summary>
+    public sealed class MessagesUpdateDialogFilter : TLMethod<bool>
+    {
+        public const uint TLId = 0x1ad4a04a;
+        public override uint Constructor { get { return TLId; } }
+        public int Id;
+        public DialogFilterBase Filter;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (Filter != null) flags |= 0x1;
+            w.WriteInt32(flags);
+            w.WriteInt32(Id);
+            if ((flags & 0x1) != 0) w.WriteObject(Filter, "filter");
+        }
+        public static MessagesUpdateDialogFilter ReadBody(TLReader r)
+        {
+            var o = new MessagesUpdateDialogFilter();
+            var flags = r.ReadInt32();
+            o.Id = r.ReadInt32();
+            if ((flags & 0x1) != 0) o.Filter = Api.DialogFilterBase.Read(r);
+            return o;
+        }
+        public override bool ReadResult(TLReader r) { return r.ReadBool(); }
+    }
+
+    /// <summary>messages.updateDialogFiltersOrder</summary>
+    public sealed class MessagesUpdateDialogFiltersOrder : TLMethod<bool>
+    {
+        public const uint TLId = 0xc563c1e4;
+        public override uint Constructor { get { return TLId; } }
+        public int[] Order;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteVector(Order, "order");
+        }
+        public static MessagesUpdateDialogFiltersOrder ReadBody(TLReader r)
+        {
+            var o = new MessagesUpdateDialogFiltersOrder();
+            o.Order = r.ReadVector(TLReader.ReadInt32);
+            return o;
+        }
+        public override bool ReadResult(TLReader r) { return r.ReadBool(); }
+    }
+
+    /// <summary>messages.getSuggestedDialogFilters</summary>
+    public sealed class MessagesGetSuggestedDialogFilters : TLMethod<DialogFilterSuggested[]>
+    {
+        public const uint TLId = 0xa29cd42c;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static MessagesGetSuggestedDialogFilters ReadBody(TLReader r)
+        {
+            var o = new MessagesGetSuggestedDialogFilters();
+            return o;
+        }
+        public override DialogFilterSuggested[] ReadResult(TLReader r) { return r.ReadVector(Api.DialogFilterSuggested.Read); }
     }
 
     /// <summary>messages.getHistory</summary>
@@ -2212,6 +2696,83 @@ namespace Golub.TL.Api.Methods
         public override MessagesAvailableReactionsBase ReadResult(TLReader r) { return Api.MessagesAvailableReactionsBase.Read(r); }
     }
 
+    /// <summary>messages.getMessagesReactions</summary>
+    public sealed class MessagesGetMessagesReactions : TLMethod<UpdatesBase>
+    {
+        public const uint TLId = 0x8bba90e6;
+        public override uint Constructor { get { return TLId; } }
+        public InputPeerBase Peer;
+        public int[] Id;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteObject(Peer, "peer");
+            w.WriteVector(Id, "id");
+        }
+        public static MessagesGetMessagesReactions ReadBody(TLReader r)
+        {
+            var o = new MessagesGetMessagesReactions();
+            o.Peer = Api.InputPeerBase.Read(r);
+            o.Id = r.ReadVector(TLReader.ReadInt32);
+            return o;
+        }
+        public override UpdatesBase ReadResult(TLReader r) { return Api.UpdatesBase.Read(r); }
+    }
+
+    /// <summary>messages.getMessageReactionsList</summary>
+    public sealed class MessagesGetMessageReactionsList : TLMethod<MessagesMessageReactionsList>
+    {
+        public const uint TLId = 0x461b3f48;
+        public override uint Constructor { get { return TLId; } }
+        public InputPeerBase Peer;
+        public int Id;
+        public ReactionBase Reaction;
+        public string Offset;
+        public int Limit;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (Reaction != null) flags |= 0x1;
+            if (Offset != null) flags |= 0x2;
+            w.WriteInt32(flags);
+            w.WriteObject(Peer, "peer");
+            w.WriteInt32(Id);
+            if ((flags & 0x1) != 0) w.WriteObject(Reaction, "reaction");
+            if ((flags & 0x2) != 0) w.WriteString(Offset, "offset");
+            w.WriteInt32(Limit);
+        }
+        public static MessagesGetMessageReactionsList ReadBody(TLReader r)
+        {
+            var o = new MessagesGetMessageReactionsList();
+            var flags = r.ReadInt32();
+            o.Peer = Api.InputPeerBase.Read(r);
+            o.Id = r.ReadInt32();
+            if ((flags & 0x1) != 0) o.Reaction = Api.ReactionBase.Read(r);
+            if ((flags & 0x2) != 0) o.Offset = r.ReadString();
+            o.Limit = r.ReadInt32();
+            return o;
+        }
+        public override MessagesMessageReactionsList ReadResult(TLReader r) { return Api.MessagesMessageReactionsList.Read(r); }
+    }
+
+    /// <summary>messages.getCustomEmojiDocuments</summary>
+    public sealed class MessagesGetCustomEmojiDocuments : TLMethod<DocumentBase[]>
+    {
+        public const uint TLId = 0xd9ab0f54;
+        public override uint Constructor { get { return TLId; } }
+        public long[] DocumentId;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteVector(DocumentId, "document_id");
+        }
+        public static MessagesGetCustomEmojiDocuments ReadBody(TLReader r)
+        {
+            var o = new MessagesGetCustomEmojiDocuments();
+            o.DocumentId = r.ReadVector(TLReader.ReadInt64);
+            return o;
+        }
+        public override DocumentBase[] ReadResult(TLReader r) { return r.ReadVector(Api.DocumentBase.Read); }
+    }
+
     /// <summary>messages.sendVote</summary>
     public sealed class MessagesSendVote : TLMethod<UpdatesBase>
     {
@@ -2620,6 +3181,268 @@ namespace Golub.TL.Api.Methods
             return o;
         }
         public override MessagesRecentStickersBase ReadResult(TLReader r) { return Api.MessagesRecentStickersBase.Read(r); }
+    }
+
+    /// <summary>messages.uninstallStickerSet</summary>
+    public sealed class MessagesUninstallStickerSet : TLMethod<bool>
+    {
+        public const uint TLId = 0xf96e55de;
+        public override uint Constructor { get { return TLId; } }
+        public InputStickerSetBase Stickerset;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteObject(Stickerset, "stickerset");
+        }
+        public static MessagesUninstallStickerSet ReadBody(TLReader r)
+        {
+            var o = new MessagesUninstallStickerSet();
+            o.Stickerset = Api.InputStickerSetBase.Read(r);
+            return o;
+        }
+        public override bool ReadResult(TLReader r) { return r.ReadBool(); }
+    }
+
+    /// <summary>messages.reorderStickerSets</summary>
+    public sealed class MessagesReorderStickerSets : TLMethod<bool>
+    {
+        public const uint TLId = 0x78337739;
+        public override uint Constructor { get { return TLId; } }
+        public bool Masks;
+        public bool Emojis;
+        public long[] Order;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (Masks) flags |= 0x1;
+            if (Emojis) flags |= 0x2;
+            w.WriteInt32(flags);
+            w.WriteVector(Order, "order");
+        }
+        public static MessagesReorderStickerSets ReadBody(TLReader r)
+        {
+            var o = new MessagesReorderStickerSets();
+            var flags = r.ReadInt32();
+            o.Masks = (flags & 0x1) != 0;
+            o.Emojis = (flags & 0x2) != 0;
+            o.Order = r.ReadVector(TLReader.ReadInt64);
+            return o;
+        }
+        public override bool ReadResult(TLReader r) { return r.ReadBool(); }
+    }
+
+    /// <summary>messages.getDhConfig</summary>
+    public sealed class MessagesGetDhConfig : TLMethod<MessagesDhConfigBase>
+    {
+        public const uint TLId = 0x26cf8950;
+        public override uint Constructor { get { return TLId; } }
+        public int Version;
+        public int RandomLength;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteInt32(Version);
+            w.WriteInt32(RandomLength);
+        }
+        public static MessagesGetDhConfig ReadBody(TLReader r)
+        {
+            var o = new MessagesGetDhConfig();
+            o.Version = r.ReadInt32();
+            o.RandomLength = r.ReadInt32();
+            return o;
+        }
+        public override MessagesDhConfigBase ReadResult(TLReader r) { return Api.MessagesDhConfigBase.Read(r); }
+    }
+
+    /// <summary>phone.requestCall</summary>
+    public sealed class PhoneRequestCall : TLMethod<PhonePhoneCall>
+    {
+        public const uint TLId = 0x42ff96ed;
+        public override uint Constructor { get { return TLId; } }
+        public bool Video;
+        public InputUserBase UserId;
+        public int RandomId;
+        public byte[] GAHash;
+        public PhoneCallProtocol Protocol;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (Video) flags |= 0x1;
+            w.WriteInt32(flags);
+            w.WriteObject(UserId, "user_id");
+            w.WriteInt32(RandomId);
+            w.WriteBytes(GAHash, "g_a_hash");
+            w.WriteObject(Protocol, "protocol");
+        }
+        public static PhoneRequestCall ReadBody(TLReader r)
+        {
+            var o = new PhoneRequestCall();
+            var flags = r.ReadInt32();
+            o.Video = (flags & 0x1) != 0;
+            o.UserId = Api.InputUserBase.Read(r);
+            o.RandomId = r.ReadInt32();
+            o.GAHash = r.ReadBytes();
+            o.Protocol = Api.PhoneCallProtocol.Read(r);
+            return o;
+        }
+        public override PhonePhoneCall ReadResult(TLReader r) { return Api.PhonePhoneCall.Read(r); }
+    }
+
+    /// <summary>phone.receivedCall</summary>
+    public sealed class PhoneReceivedCall : TLMethod<bool>
+    {
+        public const uint TLId = 0x17d54f61;
+        public override uint Constructor { get { return TLId; } }
+        public InputPhoneCall Peer;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteObject(Peer, "peer");
+        }
+        public static PhoneReceivedCall ReadBody(TLReader r)
+        {
+            var o = new PhoneReceivedCall();
+            o.Peer = Api.InputPhoneCall.Read(r);
+            return o;
+        }
+        public override bool ReadResult(TLReader r) { return r.ReadBool(); }
+    }
+
+    /// <summary>phone.acceptCall</summary>
+    public sealed class PhoneAcceptCall : TLMethod<PhonePhoneCall>
+    {
+        public const uint TLId = 0x3bd2b4a0;
+        public override uint Constructor { get { return TLId; } }
+        public InputPhoneCall Peer;
+        public byte[] GB;
+        public PhoneCallProtocol Protocol;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteObject(Peer, "peer");
+            w.WriteBytes(GB, "g_b");
+            w.WriteObject(Protocol, "protocol");
+        }
+        public static PhoneAcceptCall ReadBody(TLReader r)
+        {
+            var o = new PhoneAcceptCall();
+            o.Peer = Api.InputPhoneCall.Read(r);
+            o.GB = r.ReadBytes();
+            o.Protocol = Api.PhoneCallProtocol.Read(r);
+            return o;
+        }
+        public override PhonePhoneCall ReadResult(TLReader r) { return Api.PhonePhoneCall.Read(r); }
+    }
+
+    /// <summary>phone.confirmCall</summary>
+    public sealed class PhoneConfirmCall : TLMethod<PhonePhoneCall>
+    {
+        public const uint TLId = 0x2efe1722;
+        public override uint Constructor { get { return TLId; } }
+        public InputPhoneCall Peer;
+        public byte[] GA;
+        public long KeyFingerprint;
+        public PhoneCallProtocol Protocol;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteObject(Peer, "peer");
+            w.WriteBytes(GA, "g_a");
+            w.WriteInt64(KeyFingerprint);
+            w.WriteObject(Protocol, "protocol");
+        }
+        public static PhoneConfirmCall ReadBody(TLReader r)
+        {
+            var o = new PhoneConfirmCall();
+            o.Peer = Api.InputPhoneCall.Read(r);
+            o.GA = r.ReadBytes();
+            o.KeyFingerprint = r.ReadInt64();
+            o.Protocol = Api.PhoneCallProtocol.Read(r);
+            return o;
+        }
+        public override PhonePhoneCall ReadResult(TLReader r) { return Api.PhonePhoneCall.Read(r); }
+    }
+
+    /// <summary>phone.discardCall</summary>
+    public sealed class PhoneDiscardCall : TLMethod<UpdatesBase>
+    {
+        public const uint TLId = 0xb2cbc1c0;
+        public override uint Constructor { get { return TLId; } }
+        public bool Video;
+        public InputPhoneCall Peer;
+        public int Duration;
+        public PhoneCallDiscardReasonBase Reason;
+        public long ConnectionId;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (Video) flags |= 0x1;
+            w.WriteInt32(flags);
+            w.WriteObject(Peer, "peer");
+            w.WriteInt32(Duration);
+            w.WriteObject(Reason, "reason");
+            w.WriteInt64(ConnectionId);
+        }
+        public static PhoneDiscardCall ReadBody(TLReader r)
+        {
+            var o = new PhoneDiscardCall();
+            var flags = r.ReadInt32();
+            o.Video = (flags & 0x1) != 0;
+            o.Peer = Api.InputPhoneCall.Read(r);
+            o.Duration = r.ReadInt32();
+            o.Reason = Api.PhoneCallDiscardReasonBase.Read(r);
+            o.ConnectionId = r.ReadInt64();
+            return o;
+        }
+        public override UpdatesBase ReadResult(TLReader r) { return Api.UpdatesBase.Read(r); }
+    }
+
+    /// <summary>phone.sendSignalingData</summary>
+    public sealed class PhoneSendSignalingData : TLMethod<bool>
+    {
+        public const uint TLId = 0xff7a9383;
+        public override uint Constructor { get { return TLId; } }
+        public InputPhoneCall Peer;
+        public byte[] Data;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteObject(Peer, "peer");
+            w.WriteBytes(Data, "data");
+        }
+        public static PhoneSendSignalingData ReadBody(TLReader r)
+        {
+            var o = new PhoneSendSignalingData();
+            o.Peer = Api.InputPhoneCall.Read(r);
+            o.Data = r.ReadBytes();
+            return o;
+        }
+        public override bool ReadResult(TLReader r) { return r.ReadBool(); }
+    }
+
+    /// <summary>phone.setCallRating</summary>
+    public sealed class PhoneSetCallRating : TLMethod<UpdatesBase>
+    {
+        public const uint TLId = 0x59ead627;
+        public override uint Constructor { get { return TLId; } }
+        public bool UserInitiative;
+        public InputPhoneCall Peer;
+        public int Rating;
+        public string Comment;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (UserInitiative) flags |= 0x1;
+            w.WriteInt32(flags);
+            w.WriteObject(Peer, "peer");
+            w.WriteInt32(Rating);
+            w.WriteString(Comment, "comment");
+        }
+        public static PhoneSetCallRating ReadBody(TLReader r)
+        {
+            var o = new PhoneSetCallRating();
+            var flags = r.ReadInt32();
+            o.UserInitiative = (flags & 0x1) != 0;
+            o.Peer = Api.InputPhoneCall.Read(r);
+            o.Rating = r.ReadInt32();
+            o.Comment = r.ReadString();
+            return o;
+        }
+        public override UpdatesBase ReadResult(TLReader r) { return Api.UpdatesBase.Read(r); }
     }
 
     /// <summary>messages.getSponsoredMessages</summary>

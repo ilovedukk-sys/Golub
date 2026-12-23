@@ -161,12 +161,32 @@ public sealed class UnreadTests : TelegramFixture
         Assert.Equal(["Анна", "a & b"], tile.Descendants("text").Select(t => t.Value).Take(2));
         Assert.Equal("2", XDocument.Parse(NotificationXml.Badge(alerts)).Root.Attribute("value").Value);
         Assert.InRange(Encoding.UTF8.GetByteCount(NotificationXml.Tile(alerts)), 1, 5000);
+        Assert.All(tile.Descendants("image"), image => Assert.True(File.Exists(AssetOf(image.Attribute("src").Value)), image.ToString()));
         var toast = XDocument.Parse(NotificationXml.Toast(alerts.News[0]));
         Assert.StartsWith("<b>&\"Имя'яяя", toast.Descendants("text").First().Value);
         Assert.StartsWith("]]></text>\uFFFD 😀😀", toast.Descendants("text").Last().Value);
         Assert.EndsWith("😀…", toast.Descendants("text").Last().Value);
         Assert.Equal(nasty, NotificationXml.ChatOf(toast.Root.Attribute("launch").Value));
         Assert.All(["", null, "chat=", "chat=x", "123"], arguments => Assert.True(NotificationXml.ChatOf(arguments).IsEmpty));
+    }
+
+    static string AssetOf(string address)
+    {
+        var folder = AppContext.BaseDirectory;
+        while (!Directory.Exists(Path.Combine(folder, "src")))
+            folder = Path.GetDirectoryName(folder);
+        return Path.Combine(folder, "src", "Golub.App", address["ms-appx:///".Length..].Replace(".png", ".scale-240.png"));
+    }
+
+    [Theory, InlineData(9, "Small1", "Medium1"), InlineData(10, "Small2", "Medium2"), InlineData(120, "Small3", "Medium3")]
+    public async Task The_longer_the_number_the_narrower_the_dove(int count, string small, string medium)
+    {
+        for (var i = 0; i < count; i++)
+            Telegram.Receive(_anna, "сообщение " + i);
+        await LogInAsync();
+        var images = XDocument.Parse(NotificationXml.Tile(new Alerts(await CheckAsync(), 1))).Descendants("image").Select(i => i.Attribute("src").Value).ToList();
+        Assert.Equal([$"ms-appx:///Assets/Dove{small}.png", $"ms-appx:///Assets/Dove{medium}.png", "ms-appx:///Assets/DoveMedium1.png"], images);
+        Assert.All(images, image => Assert.True(File.Exists(AssetOf(image)), image));
     }
 
     [Fact]

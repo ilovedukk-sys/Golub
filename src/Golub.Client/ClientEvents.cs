@@ -38,6 +38,9 @@ namespace Golub.Client
         /// <summary>Сообщение изменилось. Его может и не быть в кэше: там хранятся только последние.</summary>
         public event Action<PeerId, MessageBase> MessageChanged;
 
+        /// <summary>Сменились реакции на сообщение, которого в кэше уже нет.</summary>
+        public event Action<PeerId, int, MessageReactions> ReactionsChanged;
+
         /// <summary>
         /// Сообщения удалены. Пустой чат означает личный или обычную группу, но неизвестно, какие именно: номера
         /// сообщений у них общие, поэтому на экране их можно найти и так.
@@ -101,6 +104,11 @@ namespace Golub.Client
         internal void RaiseChanged(PeerId chat, MessageBase message)
         {
             Add(() => MessageChanged?.Invoke(chat, message));
+        }
+
+        internal void RaiseReactions(PeerId chat, int id, MessageReactions reactions)
+        {
+            Add(() => ReactionsChanged?.Invoke(chat, id, reactions));
         }
 
         internal void RaiseDeleted(PeerId chat, int[] ids)
