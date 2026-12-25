@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Описание написано вручную: часть для телефона собирает другой MSBuild, и сам dotnet pack её не найдёт. Пакет делает tools/phone/pack-media.ps1. -->
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>Golub.Media</id>
+    <version>$version$</version>
+    <authors>ilovedukk-sys</authors>
+    <description>WebP and Ogg Opus decoding for Windows Phone 8.1 (WinRT) apps: WebP to WriteableBitmap, Ogg Opus to PCM. Pure C#, asynchronous, with cancellation and memory limits for 512 MB phones. Раскодирует WebP и Ogg Opus в приложениях для Windows Phone 8.1.</description>
+    <license type="expression">MIT</license>
+    <readme>README.md</readme>
+    <projectUrl>https://github.com/ilovedukk-sys/Golub/tree/main/src/Golub.Media</projectUrl>
+    <repository type="git" url="https://github.com/ilovedukk-sys/Golub" />
+    <tags>webp opus ogg wp8 wp8.1 wpa81 windowsphone winrt decoder</tags>
+    <dependencies>
+      <group targetFramework="wpa81">
+        <dependency id="Concentus" version="1.1.7" />
+      </group>
+      <group targetFramework="netstandard1.2">
+        <dependency id="Concentus" version="1.1.7" />
+        <dependency id="NETStandard.Library" version="1.6.1" />
+      </group>
+    </dependencies>
+  </metadata>
+  <files>
+    <file src="bin\Release\netstandard1.2\Golub.Media.dll" target="lib\netstandard1.2" />
+    <file src="bin\Release\netstandard1.2\Golub.Media.xml" target="lib\netstandard1.2" />
+    <file src="bin\Release\netstandard1.2\Golub.Media.dll" target="lib\wpa81" />
+    <file src="bin\Release\netstandard1.2\Golub.Media.xml" target="lib\wpa81" />
+    <file src="..\Golub.Media.Phone\bin\Release\Golub.Media.Phone.dll" target="lib\wpa81" />
+    <file src="..\Golub.Media.Phone\bin\Release\Golub.Media.Phone.xml" target="lib\wpa81" />
+    <file src="README.md" />
+    <file src="LICENSE" />
+    <file src="THIRD-PARTY.txt" />
+  </files>
+</package>

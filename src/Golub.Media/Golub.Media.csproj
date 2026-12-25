@@ -11,6 +11,9 @@
     <NoWarn>$(NoWarn);1573</NoWarn>
     <!-- Приложение берёт библиотеки прямо из папки сборки, поэтому Concentus.dll должен лежать там же. -->
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <Version>1.0.0-beta1</Version>
+    <NuspecFile>Golub.Media.nuspec</NuspecFile>
+    <NuspecProperties>version=$(Version)</NuspecProperties>
   </PropertyGroup>
 
   <ItemGroup>

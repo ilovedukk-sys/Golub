@@ -4,7 +4,7 @@ name: Консольный клиент
 
 on:
   push:
-    branches: [main, 'stage-*']
+    branches: [main, 'stage-*', 'claude/**']
     paths:
       - src/**
       - tests/**

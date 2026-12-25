@@ -1,0 +1,59 @@
+# Проверяет библиотеку Golub.Media и собирает её пакет NuGet. На nuget.org ничего не отправляет.
+name: Golub.Media
+
+on:
+  push:
+    branches: [main, 'stage-*', 'claude/**']
+    paths:
+      - src/Golub.Media/**
+      - src/Golub.Media.Phone/**
+      - tests/Golub.Media.Tests/**
+      - tools/phone/**
+      - .github/actions/**
+      - .github/workflows/media.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: media-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Тесты
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test --project tests/Golub.Media.Tests
+
+  package:
+    name: Пакет NuGet
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: ./.github/actions/wp81-tools
+      - name: Сборка
+        shell: pwsh
+        run: |
+          try { tools/phone/pack-media.ps1 *>&1 | Tee-Object media.log }
+          catch {
+            $text = (@(Get-Content media.log -ErrorAction SilentlyContinue | Select-String ': (error|warning) ' | Select-Object -First 30) + "$_" | Out-String).Trim()
+            Write-Output ('::error title=Golub.Media::' + ($text -replace '%', '%25' -replace "`r", '' -replace "`n", '%0A'))
+            exit 1
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: golub-media-nuget
+          path: out/media/*.nupkg
+          if-no-files-found: error
+          retention-days: 90
