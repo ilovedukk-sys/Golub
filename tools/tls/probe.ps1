@@ -80,6 +80,16 @@ foreach ($platform in 'ARM', 'Win32') {
     $errors | Select-Object -First 40 | ForEach-Object { '  ' + $_.Replace($Source, '') }
     if ($code -ne 0) { $log | Where-Object { $_ -match '\\(CL|link)\.exe ' } | ForEach-Object { '  ' + $_.Trim() } | Select-Object -First 3 }
     @($log | Where-Object { $_ -match ': warning ' } | Sort-Object -Unique) | Select-Object -First 15 | ForEach-Object { '  ' + $_.Trim().Replace($Source, '') }
-    Get-ChildItem "$folder\*" -Include *.dll, *.winmd -ErrorAction SilentlyContinue | ForEach-Object { "  $($_.Name) $($_.Length)" }
+    $results = @(Get-ChildItem $folder -Recurse -Include *.dll, *.winmd)
+    $results | ForEach-Object { "  $($_.FullName) $($_.Length)" }
+    # Что внутри: процессор, признак приложения из магазина и системные функции, которые берёт библиотека.
+    $env:PATH = "$vc\bin;$systemPath"
+    foreach ($dll in $results | Where-Object Extension -eq '.dll') {
+        & "$vc\bin\link.exe" /dump /nologo /headers $dll.FullName | Where-Object { $_ -match 'machine \(|App Container|subsystem' } | ForEach-Object { '  ' + $_.Trim() }
+        & "$vc\bin\link.exe" /dump /nologo /imports $dll.FullName | Where-Object { $_ -match '^\s+\S+\.dll$|^\s+[0-9A-F]+ [A-Za-z_]\w+$' } |
+            ForEach-Object { $_.Trim() -replace '^[0-9A-F]+ ', '' } | Join-String -Separator ' ' -OutputPrefix '  '
+    }
+    $env:PATH = $systemPath
+    if (-not ($results | Where-Object Extension -eq '.dll')) { $log | Select-Object -Last 25 }
 }
 $global:LASTEXITCODE = 0
