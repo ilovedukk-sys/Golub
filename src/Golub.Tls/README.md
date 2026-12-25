@@ -30,6 +30,10 @@ using (var response = await http.GetAsync("https://example.com/"))
 в свойстве `Error`: `UntrustedCertificate`, `WrongHost`, `CertificateExpired`, `Timeout` и другие. Если `CertificateExpired` или
 `CertificateNotYetValid` приходят от всех сайтов сразу, на телефоне неверные часы.
 
+**Назовите своё приложение:** `http.DefaultRequestHeaders.UserAgent.ParseAdd("MyApp/1.0")`. Без этого некоторые сайты, например Википедия, отвечают 403.
+
+**Скорость.** На Lumia 435, одном из самых слабых телефонов, рукопожатие TLS 1.3 заняло около 220 мс, загрузка шла со скоростью 4,6 МБ/с.
+
 **Чего нет**
 - Отозванные сертификаты не распознаются.
 - Старые шифры (CBC), TLS 1.0 и 1.1, сертификаты с подписью SHA-1 не поддерживаются намеренно.
@@ -76,6 +80,10 @@ Not HTTP? `new TlsClient(PhoneTls.Platform).ConnectAsync("example.com", 993)` re
 **Errors.** `TlsClient` throws `TlsException`; `HttpClient` throws `HttpRequestException` with a `TlsException` inside. The reason is in `Error`:
 `UntrustedCertificate`, `WrongHost`, `CertificateExpired`, `Timeout` and so on. If every site gives `CertificateExpired` or
 `CertificateNotYetValid`, the clock of the phone is wrong.
+
+**Introduce your app:** `http.DefaultRequestHeaders.UserAgent.ParseAdd("MyApp/1.0")`. Without it some sites, such as Wikipedia, answer 403.
+
+**Speed.** On a Lumia 435, one of the slowest phones, a TLS 1.3 handshake took about 220 ms, and downloads ran at 4.6 MB/s.
 
 **Not supported**
 - Revoked certificates are not detected.
