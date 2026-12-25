@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NuGet подключает этот файл к проекту сам. Ядро на C своё для каждого процессора, поэтому простой ссылки на него мало. -->
+<Project ToolsVersion="12.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <GolubTlsCore Condition=" '$(Platform)' == 'ARM' ">$(MSBuildThisFileDirectory)ARM\</GolubTlsCore>
+    <GolubTlsCore Condition=" '$(Platform)' == 'x86' Or '$(Platform)' == 'Win32' ">$(MSBuildThisFileDirectory)x86\</GolubTlsCore>
+  </PropertyGroup>
+  <ItemGroup Condition=" '$(GolubTlsCore)' != '' ">
+    <Reference Include="Golub.Tls.Native">
+      <HintPath>$(GolubTlsCore)Golub.Tls.Native.winmd</HintPath>
+      <IsWinMDFile>true</IsWinMDFile>
+    </Reference>
+    <!-- Библиотеки Visual C++ 2013: ими пользуется ядро, а телефон хранит их одним пакетом на все приложения. -->
+    <SDKReference Include="Microsoft.VCLibs, Version=12.0" />
+  </ItemGroup>
+  <Target Name="CheckGolubTlsPlatform" BeforeTargets="PrepareForBuild" Condition=" '$(GolubTlsCore)' == '' And '$(OutputType)' == 'AppContainerExe' ">
+    <Error Text="Golub.Tls needs a specific processor: choose ARM for a phone or x86 for the emulator instead of $(Platform)." />
+  </Target>
+</Project>

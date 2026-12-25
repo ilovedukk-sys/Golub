@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Пробный компонент для Windows Phone 8.1. Папку с исходниками Mbed TLS задаёт свойство MbedTls. Собирает tools/tls/probe.ps1. -->
+<!-- Ядро Golub.Tls как компонент WinRT для Windows Phone 8.1. Исходники Mbed TLS кладёт в out/tls скрипт tools/tls/fetch.py. -->
 <Project DefaultTargets="Build" ToolsVersion="12.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Release|ARM">
@@ -12,10 +12,10 @@
     </ProjectConfiguration>
   </ItemGroup>
   <PropertyGroup Label="Globals">
-    <ProjectGuid>{8D3F0C52-6A7E-4D55-9E0B-3B1C7F2A4E90}</ProjectGuid>
+    <ProjectGuid>{B7A1D9E3-52C4-4F0E-8A6D-0E9C5B3F7D21}</ProjectGuid>
     <Keyword>WindowsRuntimeComponent</Keyword>
-    <RootNamespace>GolubTlsProbe</RootNamespace>
-    <ProjectName>GolubTlsProbe</ProjectName>
+    <RootNamespace>Golub.Tls.Native</RootNamespace>
+    <ProjectName>Golub.Tls.Native</ProjectName>
     <DefaultLanguage>en-US</DefaultLanguage>
     <MinimumVisualStudioVersion>12.0</MinimumVisualStudioVersion>
     <AppContainerApplication>true</AppContainerApplication>
@@ -31,6 +31,10 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <PropertyGroup>
     <GenerateManifest>false</GenerateManifest>
+    <OutDir>$(MSBuildProjectDirectory)\bin\$(Platform)\</OutDir>
+    <IntDir>$(MSBuildProjectDirectory)\obj\$(Platform)\</IntDir>
+    <GenerateProjectSpecificOutputFolder>false</GenerateProjectSpecificOutputFolder>
+    <MbedTls Condition=" '$(MbedTls)' == '' ">$(MSBuildProjectDirectory)\..\..\out\tls\mbedtls-4.1.2</MbedTls>
     <MbedCrypto>$(MbedTls)\tf-psa-crypto</MbedCrypto>
   </PropertyGroup>
   <ItemDefinitionGroup>
@@ -40,7 +44,7 @@
       <Optimization>MaxSpeed</Optimization>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <PreprocessorDefinitions>_WINRT_DLL;NDEBUG;MBEDTLS_CONFIG_FILE=&lt;mbedtls_config.h&gt;;TF_PSA_CRYPTO_CONFIG_FILE=&lt;crypto_config.h&gt;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>$(MSBuildProjectDirectory)\..\..\..\src\Golub.Tls\Native;$(MbedTls)\include;$(MbedTls)\library;$(MbedCrypto)\include;$(MbedCrypto)\core;$(MbedCrypto)\dispatch;$(MbedCrypto)\platform;$(MbedCrypto)\utilities;$(MbedCrypto)\extras;$(MbedCrypto)\drivers\builtin\include;$(MbedCrypto)\drivers\builtin\src;$(MbedCrypto)\drivers\everest\include;$(MbedCrypto)\drivers\p256-m;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(MSBuildProjectDirectory)\..\Golub.Tls\Native;$(MbedTls)\include;$(MbedTls)\library;$(MbedCrypto)\include;$(MbedCrypto)\core;$(MbedCrypto)\dispatch;$(MbedCrypto)\platform;$(MbedCrypto)\utilities;$(MbedCrypto)\extras;$(MbedCrypto)\drivers\builtin\include;$(MbedCrypto)\drivers\builtin\src;$(MbedCrypto)\drivers\everest\include;$(MbedCrypto)\drivers\p256-m;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -48,8 +52,9 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="Probe.cpp" />
-    <MbedSource Include="$(MbedTls)\library\*.c;$(MbedCrypto)\core\*.c;$(MbedCrypto)\platform\*.c;$(MbedCrypto)\utilities\*.c;$(MbedCrypto)\extras\*.c;$(MbedCrypto)\drivers\builtin\src\*.c;..\..\..\src\Golub.Tls\Native\*.c" />
+    <ClInclude Include="TlsCore.h" />
+    <ClCompile Include="TlsCore.cpp" />
+    <MbedSource Include="$(MbedTls)\library\*.c;$(MbedCrypto)\core\*.c;$(MbedCrypto)\platform\*.c;$(MbedCrypto)\utilities\*.c;$(MbedCrypto)\extras\*.c;$(MbedCrypto)\drivers\builtin\src\*.c;..\Golub.Tls\Native\*.c" />
     <ClCompile Include="@(MbedSource)">
       <CompileAs>CompileAsC</CompileAs>
       <CompileAsWinRT>false</CompileAsWinRT>

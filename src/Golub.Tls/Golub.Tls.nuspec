@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Описание написано вручную: части для телефона собирает другой MSBuild. Пакет делает tools/tls/pack.ps1. -->
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>Golub.Tls</id>
+    <version>$version$</version>
+    <authors>ilovedukk-sys</authors>
+    <description>TLS 1.2 and 1.3 for Windows Phone 8.1 (WinRT) apps: an HttpMessageHandler for HttpClient and raw TLS streams, based on Mbed TLS 4.1. Certificates are always verified against the Mozilla root store. TLS 1.2 и 1.3 для приложений Windows Phone 8.1.</description>
+    <license type="expression">MIT AND Apache-2.0 AND MPL-2.0</license>
+    <readme>README.md</readme>
+    <projectUrl>https://github.com/ilovedukk-sys/Golub/tree/main/src/Golub.Tls</projectUrl>
+    <repository type="git" url="https://github.com/ilovedukk-sys/Golub" />
+    <tags>tls tls1.3 ssl https httpclient mbedtls wp8.1 wpa81 windowsphone winrt</tags>
+    <dependencies>
+      <group targetFramework="wpa81" />
+      <group targetFramework="netstandard1.2">
+        <dependency id="NETStandard.Library" version="1.6.1" />
+      </group>
+    </dependencies>
+  </metadata>
+  <files>
+    <file src="bin\Release\netstandard1.2\Golub.Tls.dll" target="lib\netstandard1.2" />
+    <file src="bin\Release\netstandard1.2\Golub.Tls.xml" target="lib\netstandard1.2" />
+    <file src="bin\Release\netstandard1.2\Golub.Tls.dll" target="lib\wpa81" />
+    <file src="bin\Release\netstandard1.2\Golub.Tls.xml" target="lib\wpa81" />
+    <file src="..\Golub.Tls.Phone\bin\Release\Golub.Tls.Phone.dll" target="lib\wpa81" />
+    <file src="..\Golub.Tls.Phone\bin\Release\Golub.Tls.Phone.xml" target="lib\wpa81" />
+    <file src="build\Golub.Tls.targets" target="build\wpa81" />
+    <file src="..\Golub.Tls.Native\bin\ARM\Golub.Tls.Native.dll" target="build\wpa81\ARM" />
+    <file src="..\Golub.Tls.Native\bin\ARM\Golub.Tls.Native.winmd" target="build\wpa81\ARM" />
+    <file src="..\Golub.Tls.Native\bin\Win32\Golub.Tls.Native.dll" target="build\wpa81\x86" />
+    <file src="..\Golub.Tls.Native\bin\Win32\Golub.Tls.Native.winmd" target="build\wpa81\x86" />
+    <file src="README.md" />
+    <file src="LICENSE" />
+    <file src="THIRD-PARTY.txt" />
+  </files>
+</package>

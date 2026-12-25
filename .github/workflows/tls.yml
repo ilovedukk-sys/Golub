@@ -6,6 +6,9 @@ on:
     branches: [main, 'stage-*', 'claude/**']
     paths:
       - src/Golub.Tls/**
+      - src/Golub.Tls.Native/**
+      - src/Golub.Tls.Phone/**
+      - samples/**
       - tests/Golub.Tls.Tests/**
       - tools/tls/**
       - tools/phone/**
@@ -68,3 +71,24 @@ jobs:
         run: tools/tls/probe.ps1 D:\mbedtls\mbedtls-4.1.2 D:\probe
       - name: Тесты с этим ядром
         run: dotnet test --project tests/Golub.Tls.Tests
+      - name: Пакет NuGet и приложение-пример
+        shell: pwsh
+        run: |
+          try { tools/tls/pack.ps1 -BuildNumber ${{ github.run_number }} *>&1 | Tee-Object pack.log }
+          catch {
+            $text = (@(Get-Content pack.log -ErrorAction SilentlyContinue | Select-String ': (fatal )?(error|warning) ' | Select-Object -First 30) + "$_" | Out-String).Trim()
+            Write-Output ('::error title=Golub.Tls::' + ($text -replace '%', '%25' -replace "`r", '' -replace "`n", '%0A'))
+            exit 1
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: golub-tls-nuget
+          path: out/tls/*.nupkg
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        with:
+          name: golub-tls-sample
+          path: out/tls/sample
+          if-no-files-found: error
+          retention-days: 90

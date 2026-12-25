@@ -81,34 +81,6 @@ if ($LASTEXITCODE -ne 0) { $failed += 'библиотека x64' }
 $env:PATH = $systemPath
 $env:INCLUDE = $env:LIB = ''
 
-# Настоящая DLL для телефона. Каких системных функций в Windows Phone 8.1 нет, видно только при компоновке.
-$msbuild = "$pf\MSBuild\14.0\Bin\MSBuild.exe"
-foreach ($platform in 'ARM', 'Win32') {
-    $folder = "$Out\component-$platform"
-    New-Item -ItemType Directory -Force $folder | Out-Null
-    $log = & $msbuild "$PSScriptRoot\component\Probe.vcxproj" /nologo /v:n /p:Configuration=Release "/p:Platform=$platform" /p:VisualStudioVersion=14.0 `
-        "/p:MbedTls=$Source" "/p:OutDir=$folder\" "/p:IntDir=$folder\obj\" 2>&1 | ForEach-Object { "$_" }
-    $code = $LASTEXITCODE
-    $errors = @($log | Where-Object { $_ -match ': (fatal )?error ' } | Sort-Object -Unique)
-    "=== Компонент ${platform}: код $code, ошибок $($errors.Count)"
-    $errors | Select-Object -First 40 | ForEach-Object { '  ' + $_.Replace($Source, '') }
-    if ($code -ne 0) { $log | Where-Object { $_ -match '\\(CL|link)\.exe ' } | ForEach-Object { '  ' + $_.Trim() } | Select-Object -First 3 }
-    @($log | Where-Object { $_ -match ': warning ' } | Sort-Object -Unique) | Select-Object -First 15 | ForEach-Object { '  ' + $_.Trim().Replace($Source, '') }
-    $results = @(Get-ChildItem $folder -Recurse -Include *.dll, *.winmd)
-    $results | ForEach-Object { "  $($_.FullName) $($_.Length)" }
-    # Что внутри: процессор, признак приложения из магазина и системные функции, которые берёт библиотека.
-    $env:PATH = "$vc\bin;$systemPath"
-    foreach ($dll in $results | Where-Object Extension -eq '.dll') {
-        & "$vc\bin\link.exe" /dump /nologo /headers $dll.FullName | Where-Object { $_ -match 'machine \(|App Container|subsystem' } | ForEach-Object { '  ' + $_.Trim() }
-        & "$vc\bin\link.exe" /dump /nologo /imports $dll.FullName | Where-Object { $_ -match '^\s+\S+\.dll$|^\s+[0-9A-F]+ [A-Za-z_]\w+$' } |
-            ForEach-Object { $_.Trim() -replace '^[0-9A-F]+ ', '' } | Join-String -Separator ' ' -OutputPrefix '  '
-    }
-    $env:PATH = $systemPath
-    if ($code -ne 0 -or -not ($results | Where-Object Extension -eq '.dll')) {
-        $log | Select-Object -Last 25
-        $failed += "компонент $platform"
-    }
-}
 if ($failed) { throw "Не вышло: $($failed -join ', ')" }
 'Собралось всё, проверки прошли'
 $global:LASTEXITCODE = 0

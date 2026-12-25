@@ -9,6 +9,9 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- Описывать стоит не каждый параметр: у внутренних методов поясняются только неочевидные. -->
     <NoWarn>$(NoWarn);1573</NoWarn>
+    <Version>1.0.0-beta1</Version>
+    <NuspecFile>Golub.Tls.nuspec</NuspecFile>
+    <NuspecProperties>version=$(Version)</NuspecProperties>
   </PropertyGroup>
 
   <ItemGroup>
