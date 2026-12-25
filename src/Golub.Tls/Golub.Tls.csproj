@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Windows Phone 8.1 понимает .NET Standard не выше 1.2, а Visual Studio 2015 — язык не новее C# 6. -->
+    <TargetFramework>netstandard1.2</TargetFramework>
+    <LangVersion>6</LangVersion>
+    <CheckNotRecommendedTargetFramework>false</CheckNotRecommendedTargetFramework>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Описывать стоит не каждый параметр: у внутренних методов поясняются только неочевидные. -->
+    <NoWarn>$(NoWarn);1573</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Golub.Tls.Tests" />
+    <!-- Обновляет tools/tls/update_roots.py. -->
+    <EmbeddedResource Include="Roots\mozilla.pem" LogicalName="mozilla.pem" />
+  </ItemGroup>
+
+</Project>
