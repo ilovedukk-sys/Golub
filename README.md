@@ -10,7 +10,8 @@
 | `src/Golub.TL` | Чтение и запись данных Telegram. `Runtime` написан вручную, `Generated` создаётся из схемы |
 | `src/Golub.MTProto` | Протокол MTProto 2.0: шифрование, создание ключа, соединение, доставка запросов |
 | `src/Golub.Client` | Вход, список чатов, история, отправка, файлы, обновления, кэш на диске |
-| `src/Golub.Media` | Картинки WebP и голосовые Ogg Opus: Windows Phone 8.1 таких форматов не знает |
+| `src/Golub.Media` | Отдельная [библиотека](src/Golub.Media/README.md) под лицензией MIT: картинки WebP и звук Ogg Opus, которых Windows Phone 8.1 не знает |
+| `src/Golub.Media.Phone` | Её часть, которой нужен телефон: WebP → `WriteableBitmap` |
 | `src/Golub.Calls` | Звонки: поиск пути между телефонами, шифрование и звук, понятные официальным приложениям |
 | `src/Golub.Screens` | Содержимое экранов приложения без привязки к телефону |
 | `src/Golub.App` | Приложение для Windows Phone 8.1: разметка и всё, что зависит от телефона |
@@ -19,6 +20,7 @@
 | `src/Golub.Console` | Консольный клиент: проверка ядра на настоящих серверах |
 | `schema` | Схема API из TDLib, служебная схема MTProto, список нужных методов и типов |
 | `tests/Golub.Tests` | Тесты, имитация сервера Telegram и аккаунта на нём |
+| `tests/Golub.Media.Tests` | Тесты библиотеки Golub.Media |
 
 ## Сборка и тесты
 
@@ -199,6 +201,8 @@ tools/update-schema.sh && tools/generate.sh
 ## Лицензии
 
 Тексты лицензий сторонних частей — в [THIRD-PARTY.txt](THIRD-PARTY.txt), этот файл входит и в пакет приложения.
+
+Библиотека `src/Golub.Media` вместе с `src/Golub.Media.Phone` — под лицензией [MIT](src/Golub.Media/LICENSE).
 
 Голосовые раскодирует и создаёт [Concentus](https://github.com/lostromb/concentus) 1.1.7, перевод кодека Opus на C#.
 Декодер WebP написан здесь по спецификациям RFC 6386 и RFC 9649.
