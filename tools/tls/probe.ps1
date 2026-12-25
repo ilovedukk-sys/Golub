@@ -1,4 +1,4 @@
-﻿# Проба: собирает ли компилятор Windows Phone 8.1 (Visual C++ 2013) библиотеку Mbed TLS.
+﻿# Собирает ядро Golub.Tls вместе с Mbed TLS компилятором Windows Phone 8.1 (Visual C++ 2013) и проверяет, что вышло.
 # Запуск: powershell -File tools/tls/probe.ps1 <папка Mbed TLS> <папка для результата>
 param([string]$Source, [string]$Out)
 
@@ -9,9 +9,9 @@ $vc = "$pf\Microsoft Visual Studio 12.0\VC"
 $kit = "$pf\Windows Phone Kits\8.1"
 $crypto = "$Source\tf-psa-crypto"
 
-$files = @(foreach ($folder in "$Source\library", "$crypto\core", "$crypto\platform", "$crypto\utilities", "$crypto\extras", "$crypto\drivers\builtin\src") {
+$files = @(foreach ($folder in "$Source\library", "$crypto\core", "$crypto\platform", "$crypto\utilities", "$crypto\extras", "$crypto\drivers\builtin\src", "$root\src\Golub.Tls\Native") {
     Get-ChildItem "$folder\*.c" | ForEach-Object FullName
-}) + "$root\src\Golub.Tls\Native\msvc2013.c"
+})
 $includes = @("$root\src\Golub.Tls\Native", "$Source\include", "$Source\library") + @('include', 'core', 'dispatch', 'platform', 'utilities', 'extras',
     'drivers\builtin\include', 'drivers\builtin\src', 'drivers\everest\include', 'drivers\p256-m' | ForEach-Object { "$crypto\$_" })
 $phone = '/DWINAPI_FAMILY=WINAPI_FAMILY_PHONE_APP', '/D_WINDLL', '/D_UNICODE', '/DUNICODE'

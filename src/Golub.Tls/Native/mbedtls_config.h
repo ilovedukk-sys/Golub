@@ -27,8 +27,3 @@
 
 #define MBEDTLS_ERROR_C
 #define MBEDTLS_VERSION_C
-
-/* Только для проверок на компьютере: сокеты и журнал. В телефоне обмен идёт через StreamSocket. */
-#ifdef GOLUB_TLS_PC
-#define MBEDTLS_NET_C
-#endif

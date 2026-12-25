@@ -1,4 +1,4 @@
-# Проба: собирает ли компилятор Windows Phone 8.1 библиотеку Mbed TLS. Её заменит сборка самой Golub.Tls.
+# Собирает ядро Golub.Tls вместе с Mbed TLS компилятором Windows Phone 8.1 и проверяет, что вышло.
 name: Проба Mbed TLS
 
 on:

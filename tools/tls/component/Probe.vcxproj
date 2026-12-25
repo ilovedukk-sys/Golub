@@ -49,7 +49,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Probe.cpp" />
-    <MbedSource Include="$(MbedTls)\library\*.c;$(MbedCrypto)\core\*.c;$(MbedCrypto)\platform\*.c;$(MbedCrypto)\utilities\*.c;$(MbedCrypto)\extras\*.c;$(MbedCrypto)\drivers\builtin\src\*.c;..\..\..\src\Golub.Tls\Native\msvc2013.c" />
+    <MbedSource Include="$(MbedTls)\library\*.c;$(MbedCrypto)\core\*.c;$(MbedCrypto)\platform\*.c;$(MbedCrypto)\utilities\*.c;$(MbedCrypto)\extras\*.c;$(MbedCrypto)\drivers\builtin\src\*.c;..\..\..\src\Golub.Tls\Native\*.c" />
     <ClCompile Include="@(MbedSource)">
       <CompileAs>CompileAsC</CompileAs>
       <CompileAsWinRT>false</CompileAsWinRT>

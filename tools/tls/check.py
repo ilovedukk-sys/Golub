@@ -20,11 +20,11 @@ CASES = [
     ("ec", ["-tls1_2", "-cipher", "ECDHE-ECDSA-AES256-GCM-SHA384"], True, "TLSv1.2 TLS-ECDHE-ECDSA-WITH-AES-256-GCM"),
     ("rsa", ["-tls1_2", "-cipher", "ECDHE-RSA-CHACHA20-POLY1305"], True, "CHACHA20"),
     ("rsa", ["-tls1_2", "-cipher", "ECDHE-RSA-AES128-SHA256"], False, "handshake"),  # CBC мы не поддерживаем
-    ("expired", [], False, "expired"),
-    ("not-yet-valid", [], False, "future"),
-    ("wrong-host", [], False, "expected"),
-    ("untrusted-root", [], False, "not correctly signed"),
-    ("self-signed", [], False, "not correctly signed"),
+    ("expired", [], False, "expired "),
+    ("not-yet-valid", [], False, "not yet valid "),
+    ("wrong-host", [], False, "wrong host "),
+    ("untrusted-root", [], False, "untrusted "),
+    ("self-signed", [], False, "untrusted "),
 ]
 
 
