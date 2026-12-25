@@ -54,4 +54,20 @@ foreach ($arch in 'arm', 'x86') {
     Invoke-Compiler "$arch-inline" $arch ($phone + '/Dinline=__inline')
 }
 $env:PATH = $systemPath
+$env:INCLUDE = ''
+
+# Настоящая DLL для телефона. Каких системных функций в Windows Phone 8.1 нет, видно только при компоновке.
+$msbuild = "$pf\MSBuild\14.0\Bin\MSBuild.exe"
+foreach ($platform in 'ARM', 'Win32') {
+    $folder = "$Out\component-$platform"
+    New-Item -ItemType Directory -Force $folder | Out-Null
+    $log = & $msbuild "$PSScriptRoot\component\Probe.vcxproj" /nologo /v:m /p:Configuration=Release "/p:Platform=$platform" /p:VisualStudioVersion=14.0 `
+        "/p:MbedTls=$Source" "/p:OutDir=$folder\\" "/p:IntDir=$folder\obj\\" 2>&1 | ForEach-Object { "$_" }
+    $code = $LASTEXITCODE
+    $errors = @($log | Where-Object { $_ -match ': (fatal )?error ' } | Sort-Object -Unique)
+    "=== Компонент ${platform}: код $code, ошибок $($errors.Count)"
+    $errors | Select-Object -First 40 | ForEach-Object { '  ' + $_.Replace($Source, '') }
+    if ($code -ne 0 -and -not $errors) { $log | Select-Object -Last 20 }
+    Get-ChildItem "$folder\*" -Include *.dll, *.winmd -ErrorAction SilentlyContinue | ForEach-Object { "  $($_.Name) $($_.Length)" }
+}
 $global:LASTEXITCODE = 0
