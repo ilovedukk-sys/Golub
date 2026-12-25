@@ -1,18 +1,21 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- Те же ограничения, что и у Golub.TL: Windows Phone 8.1 и Visual Studio 2015. -->
+    <!-- Windows Phone 8.1 понимает .NET Standard не выше 1.2, а Visual Studio 2015 — язык не новее C# 6. -->
     <TargetFramework>netstandard1.2</TargetFramework>
     <LangVersion>6</LangVersion>
     <CheckNotRecommendedTargetFramework>false</CheckNotRecommendedTargetFramework>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Описывать стоит не каждый параметр: у внутренних методов поясняются только неочевидные. -->
+    <NoWarn>$(NoWarn);1573</NoWarn>
     <!-- Приложение берёт библиотеки прямо из папки сборки, поэтому Concentus.dll должен лежать там же. -->
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="Golub.Tests" />
-    <!-- Кодек Opus для голосовых. Последняя версия, где есть сборка для Windows Phone 8.1. -->
+    <InternalsVisibleTo Include="Golub.Media.Tests" />
+    <!-- Кодек Opus. Последняя версия, где есть сборка для Windows Phone 8.1. -->
     <PackageReference Include="Concentus" Version="1.1.7" />
   </ItemGroup>
 

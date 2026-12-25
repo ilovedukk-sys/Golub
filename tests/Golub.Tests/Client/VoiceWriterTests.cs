@@ -3,14 +3,12 @@ using Golub.Screens;
 
 namespace Golub.Tests;
 
-/// <summary>Записи созданы libopus: tools/voice-fixtures.sh. В них по секунде звука трёх частот.</summary>
-public class VoiceTests
+/// <summary>Запись голосовых. То, что получилось, раскодирует Golub.Media, а её саму сверяют с libopus отдельные тесты.</summary>
+public class VoiceWriterTests
 {
     static readonly int[] Tones = [300, 800, 1500];
 
-    static MemoryStream Open(string name) => new(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", $"voice-{name}.ogg")));
-
-    static short[] ReadAll(VoiceReader reader)
+    static short[] ReadAll(OggOpusReader reader)
     {
         var all = new List<short>();
         while (reader.Read() is { } part)
@@ -63,50 +61,17 @@ public class VoiceTests
     static short[] ThreeTones(int rate) =>
         [.. Enumerable.Range(0, rate * 3).Select(i => (short)(12000 * Math.Sin(2 * Math.PI * Tones[i / rate] * i / rate)))];
 
-    [Theory, InlineData("usual"), InlineData("long-packets"), InlineData("short-packets"), InlineData("stereo")]
-    public void Recording_is_decoded(string name)
-    {
-        var samples = ReadAll(new VoiceReader(Open(name)));
-        Assert.InRange(samples.Length / (double)VoiceReader.Rate, 2.99, 3.07);
-        for (var i = 0; i < 3; i++)
-        {
-            var (tone, share) = Loudest(samples, VoiceReader.Rate, i + 0.1, 0.8);
-            Assert.Equal(Tones[i], tone);
-            Assert.InRange(share, 0.9, 1.01);
-        }
-    }
-
-    [Fact]
-    public void Playback_can_start_from_any_place()
-    {
-        var reader = new VoiceReader(Open("usual"));
-        var whole = ReadAll(reader);
-        foreach (var second in new[] { 2.2, 0.0, 1.35, 0.05 })
-        {
-            reader.Seek(TimeSpan.FromSeconds(second));
-            Assert.Equal(second, reader.Position.TotalSeconds, 0.001);
-            var rest = ReadAll(reader);
-            Assert.Equal(whole.Length - (int)(second * VoiceReader.Rate), rest.Length);
-            Assert.Equal(Tones[(int)second], Loudest(rest, VoiceReader.Rate, 0.05, 0.5).Tone);
-            // После короткого разгона звук тот же, что и при прослушивании подряд.
-            var same = whole.Skip(whole.Length - rest.Length + 9600).Zip(rest.Skip(9600), (a, b) => Math.Abs(a - b)).Take(9600).Average();
-            Assert.InRange(same, 0, 300);
-        }
-        reader.Seek(TimeSpan.FromSeconds(100));
-        Assert.Null(reader.Read());
-    }
-
     [Theory, InlineData(16000, 1), InlineData(48000, 1), InlineData(44100, 2), InlineData(8000, 1)]
     public void Own_recording_can_be_played(int rate, int channels)
     {
         var recording = VoiceWriter.Encode(Wave(ThreeTones(rate), rate, channels), TestContext.Current.CancellationToken);
         Assert.Equal(3, recording.Seconds);
         Assert.InRange(recording.Content.Length, 3000, 20000);
-        var samples = ReadAll(new VoiceReader(new MemoryStream(recording.Content)));
-        Assert.InRange(samples.Length / (double)VoiceReader.Rate, 3, 3.05);
+        var samples = ReadAll(new OggOpusReader(new MemoryStream(recording.Content)));
+        Assert.InRange(samples.Length / (double)OggOpusReader.Rate, 3, 3.05);
         for (var i = 0; i < 3; i++)
         {
-            var (tone, share) = Loudest(samples, VoiceReader.Rate, i + 0.1, 0.8);
+            var (tone, share) = Loudest(samples, OggOpusReader.Rate, i + 0.1, 0.8);
             Assert.Equal(Tones[i], tone);
             Assert.InRange(share, 0.9, 1.01);
         }
@@ -149,27 +114,8 @@ public class VoiceTests
     }
 
     [Fact]
-    public void Broken_recording_is_harmless()
+    public void Wrong_recording_is_an_error()
     {
-        var random = new Random(3);
-        for (var i = 0; i < 60; i++)
-        {
-            var data = Open(i % 2 == 0 ? "usual" : "long-packets").ToArray();
-            if (i % 3 == 0)
-                data = data[..random.Next(data.Length)];
-            else
-                for (var n = random.Next(1, 20); n > 0; n--)
-                    data[random.Next(data.Length)] = (byte)random.Next(256);
-            try
-            {
-                ReadAll(new VoiceReader(new MemoryStream(data)));
-            }
-            catch (FormatException)
-            {
-                // Так и должно быть.
-            }
-        }
-        Assert.Throws<FormatException>(() => new VoiceReader(new MemoryStream([1, 2, 3])));
         Assert.Throws<FormatException>(() => VoiceWriter.Encode([1, 2, 3], TestContext.Current.CancellationToken));
         Assert.Throws<FormatException>(() => VoiceWriter.Encode(Wave([], 16000), TestContext.Current.CancellationToken));
     }

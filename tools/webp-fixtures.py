@@ -1,4 +1,4 @@
-"""Создаёт tests/Golub.Tests/Fixtures/webp.jsonl: картинки WebP со всеми возможностями формата и хеш точек,
+"""Создаёт tests/Golub.Media.Tests/Fixtures/webp.jsonl: картинки WebP со всеми возможностями формата и хеш точек,
 которые получает из них libwebp. Нужны: pip install webp pillow, а также ffmpeg с libvpx.
 Запуск: python tools/webp-fixtures.py
 """
@@ -14,7 +14,7 @@ import subprocess
 import webp
 from PIL import Image, ImageDraw
 
-TARGET = pathlib.Path(__file__).parent.parent / "tests/Golub.Tests/Fixtures/webp.jsonl"
+TARGET = pathlib.Path(__file__).parent.parent / "tests/Golub.Media.Tests/Fixtures/webp.jsonl"
 random.seed(7)
 
 

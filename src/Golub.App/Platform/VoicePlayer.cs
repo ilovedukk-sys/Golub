@@ -18,13 +18,13 @@ namespace Golub.App
     internal sealed class VoicePlayer
     {
         // Кусок в пятую часть секунды: реже спрашивают — меньше накладных расходов.
-        private const int SamplesInPiece = VoiceReader.Rate / 5;
+        private const int SamplesInPiece = OggOpusReader.Rate / 5;
 
         private readonly object _lock = new object();
         private readonly MediaElement _element;
         private readonly DispatcherTimer _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         private MessageRow _row;
-        private VoiceReader _reader;
+        private OggOpusReader _reader;
         private TimeSpan _length;
 
         public VoicePlayer(MediaElement element)
@@ -74,12 +74,12 @@ namespace Golub.App
             using (file)
                 await file.CopyToAsync(content);
             content.Position = 0;
-            VoiceReader reader;
+            OggOpusReader reader;
             try
             {
-                reader = new VoiceReader(content);
+                reader = new OggOpusReader(content, new OggOpusOptions { Mono = true, AcceptDamaged = true });
             }
-            catch (FormatException)
+            catch (MediaFormatException)
             {
                 Stop();
                 return;
@@ -126,9 +126,9 @@ namespace Golub.App
                 _row.Played = Math.Min(1, _element.Position.TotalSeconds / _length.TotalSeconds);
         }
 
-        private MediaStreamSource CreateSource(VoiceReader reader)
+        private MediaStreamSource CreateSource(OggOpusReader reader)
         {
-            var source = new MediaStreamSource(new AudioStreamDescriptor(AudioEncodingProperties.CreatePcm(VoiceReader.Rate, 1, 16)))
+            var source = new MediaStreamSource(new AudioStreamDescriptor(AudioEncodingProperties.CreatePcm(OggOpusReader.Rate, 1, 16)))
             {
                 CanSeek = true,
                 Duration = _length,

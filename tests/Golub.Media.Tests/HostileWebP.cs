@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 
-namespace Golub.Tests;
+namespace Golub.Media.Tests;
 
 /// <summary>Собирает файлы WebP, какие не сделает ни один честный кодировщик: маленькие, но рассчитанные на перерасход памяти и стека.</summary>
 static class HostileWebP
@@ -33,6 +33,19 @@ static class HostileWebP
         }
         for (var i = 0; i < 65536 * 5; i++)
             bits.PairCode(1, 2);
+        return File(("VP8L", bits.ToArray()));
+    }
+
+    /// <summary>Исправный файл в несколько байт с одноцветной картинкой любого размера.</summary>
+    public static byte[] Blank(int width, int height)
+    {
+        var bits = new BitWriter();
+        bits.Write(0x2F, 8);
+        bits.Write(width - 1, 14);
+        bits.Write(height - 1, 14);
+        bits.Write(0, 1 + 3 + 1 + 1 + 1); // прозрачность, версия; ни преобразований, ни кэша, ни карты
+        for (var i = 0; i < 5; i++)
+            bits.SingleCode(i == 0 ? 100 : 0);
         return File(("VP8L", bits.ToArray()));
     }
 

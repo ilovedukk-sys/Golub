@@ -2,7 +2,7 @@ using System;
 
 namespace Golub.Media
 {
-    /// <summary>Раскодированная картинка. Точка — четыре байта BGRA, цвет уже умножен на прозрачность: так их ждёт Windows.</summary>
+    /// <summary>Раскодированная картинка.</summary>
     public sealed class Picture
     {
         internal Picture(int width, int height, byte[] pixels)
@@ -12,26 +12,32 @@ namespace Golub.Media
             Pixels = pixels;
         }
 
+        /// <summary>Ширина в точках.</summary>
         public int Width { get; }
+
+        /// <summary>Высота в точках.</summary>
         public int Height { get; }
+
+        /// <summary>
+        /// Точки по строкам, сверху вниз. Точка — четыре байта BGRA, цвет уже умножен на прозрачность: так их ждёт
+        /// WriteableBitmap.
+        /// </summary>
         public byte[] Pixels { get; }
 
-        /// <summary>Уменьшает картинку так, чтобы она поместилась в квадрат. Меньшую не увеличивает.</summary>
-        public Picture Shrink(int side)
+        /// <summary>Уменьшает картинку до такой ширины. Меньшую не увеличивает.</summary>
+        internal Picture Shrink(int width)
         {
-            var longest = Math.Max(Width, Height);
-            if (longest <= side)
+            if (Width <= width)
                 return this;
-            var width = Math.Max(1, Width * side / longest);
-            var height = Math.Max(1, Height * side / longest);
+            var height = Math.Max(1, (int)((long)Height * width / Width));
             var result = new byte[width * height * 4];
             for (var y = 0; y < height; y++)
             {
-                int top = y * Height / height, bottom = Math.Max(top + 1, (y + 1) * Height / height);
+                int top = (int)((long)y * Height / height), bottom = Math.Max(top + 1, (int)((long)(y + 1) * Height / height));
                 for (var x = 0; x < width; x++)
                 {
-                    int left = x * Width / width, right = Math.Max(left + 1, (x + 1) * Width / width);
-                    int b = 0, g = 0, r = 0, a = 0;
+                    int left = (int)((long)x * Width / width), right = Math.Max(left + 1, (int)((long)(x + 1) * Width / width));
+                    long b = 0, g = 0, r = 0, a = 0;
                     for (var i = top; i < bottom; i++)
                         for (var j = left; j < right; j++)
                         {
@@ -41,7 +47,7 @@ namespace Golub.Media
                             r += Pixels[from + 2];
                             a += Pixels[from + 3];
                         }
-                    var count = (bottom - top) * (right - left);
+                    var count = (long)(bottom - top) * (right - left);
                     var to = (y * width + x) * 4;
                     result[to] = (byte)(b / count);
                     result[to + 1] = (byte)(g / count);

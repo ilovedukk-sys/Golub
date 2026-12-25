@@ -23,12 +23,19 @@ namespace Golub.Media
             _end = Math.Min(data.Length, start + length);
         }
 
+        /// <summary>Данных не хватило: дальше читались нули. У целого файла так не бывает.</summary>
+        public bool IsExhausted { get; private set; }
+
         /// <param name="probability">Вероятность нуля, из 256.</param>
         public bool Read(int probability)
         {
             while (_spare < 0)
             {
-                _value = _value << 8 | (_position < _end ? _data[_position++] : 0);
+                _value <<= 8;
+                if (_position < _end)
+                    _value |= _data[_position++];
+                else
+                    IsExhausted = true;
                 _spare += 8;
             }
             var split = 1 + ((_range - 1) * probability >> 8);

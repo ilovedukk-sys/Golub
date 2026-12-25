@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 
 namespace Golub.Media
 {
@@ -47,6 +48,7 @@ namespace Golub.Media
 
         private readonly byte[] _data;
         private readonly int _end;
+        private readonly CancellationToken _cancellation;
         private int _position;
         private ulong _bits;
         private int _count;
@@ -56,8 +58,9 @@ namespace Golub.Media
         private readonly byte[] _lengths = new byte[256 + LengthCodes + (1 << MaxCacheBits)];
         private int _codesSize;
 
-        public Vp8LDecoder(byte[] data, int start, int length)
+        public Vp8LDecoder(byte[] data, int start, int length, CancellationToken cancellation)
         {
+            _cancellation = cancellation;
             _data = data;
             _position = start;
             _end = Math.Min(data.Length, start + length);
@@ -69,12 +72,12 @@ namespace Golub.Media
         public int[] Decode()
         {
             if (ReadBits(8) != 0x2F)
-                throw new FormatException("Это не VP8L");
+                throw new MediaFormatException(MediaError.Corrupt, "The VP8L header is corrupt.");
             var width = ReadBits(14) + 1;
             var height = ReadBits(14) + 1;
             ReadBits(1); // есть ли прозрачность: видно и по самим точкам
             if (ReadBits(3) != 0)
-                throw new FormatException("Неизвестная версия VP8L");
+                throw new MediaFormatException(MediaError.Unsupported, "Unknown version of VP8L.");
             return Decode(width, height);
         }
 
@@ -83,7 +86,11 @@ namespace Golub.Media
         {
             Width = width;
             Height = height;
-            return ReadTransformed(width, height, 0);
+            var pixels = ReadTransformed(width, height, 0);
+            // Биты читаются с запасом. Оборваны данные, только если понадобились те, которых нет.
+            if (_excess > _count)
+                throw new MediaFormatException(MediaError.Corrupt, "The VP8L data is truncated.");
+            return pixels;
         }
 
         #region Преобразования
@@ -95,7 +102,7 @@ namespace Golub.Media
                 return ReadImage(width, height, true);
             var kind = ReadBits(2);
             if ((used & 1 << kind) != 0)
-                throw new FormatException("Преобразование VP8L повторяется");
+                throw new MediaFormatException(MediaError.Corrupt, "A VP8L transform is repeated.");
             used |= 1 << kind;
             switch (kind)
             {
@@ -148,7 +155,7 @@ namespace Golub.Media
             return (int)(((a & 0xFF00FF00u) + (b & 0xFF00FF00u) & 0xFF00FF00u) | ((a & 0x00FF00FFu) + (b & 0x00FF00FFu) & 0x00FF00FFu));
         }
 
-        private static void UndoPrediction(int[] p, int width, int height, int[] modes, int bits)
+        private void UndoPrediction(int[] p, int width, int height, int[] modes, int bits)
         {
             p[0] = Add(p[0], Black);
             for (var x = 1; x < width; x++)
@@ -156,6 +163,7 @@ namespace Golub.Media
             var columns = Blocks(width, bits);
             for (var y = 1; y < height; y++)
             {
+                _cancellation.ThrowIfCancellationRequested();
                 var at = y * width;
                 p[at] = Add(p[at], p[at - width]);
                 for (var x = 1; x < width; x++)
@@ -234,10 +242,12 @@ namespace Golub.Media
             return result;
         }
 
-        private static void UndoColor(int[] p, int width, int height, int[] factors, int bits)
+        private void UndoColor(int[] p, int width, int height, int[] factors, int bits)
         {
             var columns = Blocks(width, bits);
             for (var y = 0; y < height; y++)
+            {
+                _cancellation.ThrowIfCancellationRequested();
                 for (var x = 0; x < width; x++)
                 {
                     var factor = factors[(y >> bits) * columns + (x >> bits)];
@@ -247,6 +257,7 @@ namespace Golub.Media
                     var blue = pixel + Shift(factor >> 8, green) + Shift(factor >> 16, red) & 0xFF;
                     p[y * width + x] = pixel & unchecked((int)0xFF00FF00) | red << 16 | blue;
                 }
+            }
         }
 
         private static int Shift(int factor, int color)
@@ -279,7 +290,7 @@ namespace Golub.Media
         {
             var cacheBits = ReadBits(1) == 0 ? 0 : ReadBits(4);
             if (cacheBits > MaxCacheBits)
-                throw new FormatException("Слишком большой кэш цветов");
+                throw new MediaFormatException(MediaError.Corrupt, "The VP8L color cache is too large.");
             int[] map = null;
             var mapBits = 0;
             var groups = 1;
@@ -302,6 +313,7 @@ namespace Golub.Media
             for (var i = 0; i < groups; i++)
             {
                 CheckEnd();
+                _cancellation.ThrowIfCancellationRequested();
                 var group = new[]
                 {
                     ReadCode(256 + LengthCodes + (cache?.Length ?? 0)), ReadCode(256), ReadCode(256), ReadCode(256), ReadCode(DistanceCodes),
@@ -312,7 +324,7 @@ namespace Golub.Media
                 foreach (var code in group)
                     _codesSize += code.Size;
                 if (_codesSize > MaxCodesSize)
-                    throw new FormatException("Слишком много кодов VP8L");
+                    throw new MediaFormatException(MediaError.TooLarge, "The VP8L prefix codes take too much memory.");
             }
             return ReadPixels(width, height, codes, map, mapBits, cache, cacheBits);
         }
@@ -322,11 +334,15 @@ namespace Golub.Media
             var pixels = new int[width * height];
             var columns = Blocks(width, mapBits);
             var at = 0;
+            var checkedRow = -1;
             while (at < pixels.Length)
             {
                 CheckEnd();
-                var x = at % width;
-                var group = codes[map == null ? 0 : map[(at / width >> mapBits) * columns + (x >> mapBits)]];
+                int x = at % width, y = at / width;
+                if (y != checkedRow)
+                    _cancellation.ThrowIfCancellationRequested();
+                checkedRow = y;
+                var group = codes[map == null ? 0 : map[(y >> mapBits) * columns + (x >> mapBits)]];
                 var code = ReadSymbol(group[Green]);
                 if (code < 256)
                 {
@@ -341,7 +357,7 @@ namespace Golub.Media
                     var length = ReadLength(code - 256);
                     var from = at - DistanceOf(ReadLength(ReadSymbol(group[Distance])), width);
                     if (from < 0)
-                        throw new FormatException("Ссылка VP8L за начало картинки");
+                        throw new MediaFormatException(MediaError.Corrupt, "A VP8L reference points before the picture.");
                     for (length = Math.Min(length, pixels.Length - at); length > 0; length--)
                     {
                         pixels[at] = pixels[from++];
@@ -353,7 +369,7 @@ namespace Golub.Media
                 else
                 {
                     if (cache == null || code - 256 - LengthCodes >= cache.Length)
-                        throw new FormatException("Нет такого цвета в кэше");
+                        throw new MediaFormatException(MediaError.Corrupt, "There is no such color in the VP8L cache.");
                     pixels[at] = cache[code - 256 - LengthCodes];
                     cache[CacheIndex(pixels[at], cacheBits)] = pixels[at];
                     at++;
@@ -370,7 +386,7 @@ namespace Golub.Media
         private void CheckEnd()
         {
             if (_excess > 64)
-                throw new FormatException("Данные VP8L оборваны");
+                throw new MediaFormatException(MediaError.Corrupt, "The VP8L data is truncated.");
         }
 
         private int ReadLength(int code)
@@ -402,7 +418,7 @@ namespace Golub.Media
                 var first = ReadBits(ReadBits(1) == 0 ? 1 : 8);
                 var second = count == 2 ? ReadBits(8) : first;
                 if (first >= alphabet || second >= alphabet)
-                    throw new FormatException("Неверный код VP8L");
+                    throw new MediaFormatException(MediaError.Corrupt, "A VP8L prefix code is corrupt.");
                 lengths[first] = lengths[second] = 1;
                 return new PrefixCode(lengths, alphabet);
             }
@@ -426,7 +442,7 @@ namespace Golub.Media
                 }
                 var repeat = symbol == 16 ? 3 + ReadBits(2) : symbol == 17 ? 3 + ReadBits(3) : 11 + ReadBits(7);
                 if (i + repeat > alphabet)
-                    throw new FormatException("Неверный код VP8L");
+                    throw new MediaFormatException(MediaError.Corrupt, "A VP8L prefix code is corrupt.");
                 for (; repeat > 0; repeat--)
                     lengths[i++] = symbol == 16 ? previous : (byte)0;
             }
@@ -516,12 +532,12 @@ namespace Golub.Media
                 {
                     left = left * 2 - _counts[length];
                     if (left < 0)
-                        throw new FormatException("Неверный код VP8L");
+                        throw new MediaFormatException(MediaError.Corrupt, "A VP8L prefix code is corrupt.");
                     _first[length + 1] = _first[length] + _counts[length] << 1;
                     _offset[length + 1] = _offset[length] + _counts[length];
                 }
                 if (left != 0)
-                    throw new FormatException("Неполный код VP8L");
+                    throw new MediaFormatException(MediaError.Corrupt, "A VP8L prefix code is incomplete.");
 
                 _sorted = new ushort[total];
                 var next = (int[])_offset.Clone();
@@ -565,7 +581,7 @@ namespace Golub.Media
                     if (index < _counts[length])
                         return _sorted[_offset[length] + index];
                 }
-                throw new FormatException("Неверный код VP8L");
+                throw new MediaFormatException(MediaError.Corrupt, "A VP8L prefix code is corrupt.");
             }
 
             private static int Reverse(int value, int length)

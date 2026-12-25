@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 
 namespace Golub.Media
 {
@@ -29,6 +30,8 @@ namespace Golub.Media
         };
 
         private readonly byte[] _data;
+        private readonly bool _acceptsDamaged;
+        private readonly CancellationToken _cancellation;
         private readonly int _columns;
         private readonly int _rows;
         private readonly BoolReader _header;
@@ -71,16 +74,19 @@ namespace Golub.Media
         private readonly byte[] _levels;
         private readonly bool[] _hasInner;
 
-        public Vp8Decoder(byte[] data, int start, int length)
+        /// <param name="acceptsDamaged">Если данных не хватило, показать то, что есть.</param>
+        public Vp8Decoder(byte[] data, int start, int length, bool acceptsDamaged, CancellationToken cancellation)
         {
             _data = data;
+            _acceptsDamaged = acceptsDamaged;
+            _cancellation = cancellation;
             if (length < 10 || (data[start] & 1) != 0 || data[start + 3] != 0x9D || data[start + 4] != 0x01 || data[start + 5] != 0x2A)
-                throw new FormatException("Это не ключевой кадр VP8");
+                throw new MediaFormatException(MediaError.Corrupt, "The VP8 data has no key frame.");
             var firstSize = (data[start] | data[start + 1] << 8 | data[start + 2] << 16) >> 5;
             Width = (data[start + 6] | data[start + 7] << 8) & 0x3FFF;
             Height = (data[start + 8] | data[start + 9] << 8) & 0x3FFF;
             if (Width == 0 || Height == 0 || firstSize > length - 10)
-                throw new FormatException("Повреждённый заголовок VP8");
+                throw new MediaFormatException(MediaError.Corrupt, "The VP8 header is corrupt.");
             _columns = (Width + 15) / 16;
             _rows = (Height + 15) / 16;
             _y = new Plane(_columns * 16, _rows * 16);
@@ -102,16 +108,23 @@ namespace Golub.Media
         {
             for (var row = 0; row < _rows; row++)
             {
+                _cancellation.ThrowIfCancellationRequested();
                 Array.Clear(_modesLeft, 0, _modesLeft.Length);
                 Array.Clear(_filledLeft, 0, _filledLeft.Length);
+                var part = _parts[row % _parts.Length];
                 for (var column = 0; column < _columns; column++)
-                    DecodeBlock(column, row, _parts[row % _parts.Length]);
+                    DecodeBlock(column, row, part);
+                if ((_header.IsExhausted || part.IsExhausted) && !_acceptsDamaged)
+                    throw new MediaFormatException(MediaError.Corrupt, "The VP8 data is truncated.");
             }
             if (_level == 0)
                 return;
             for (var row = 0; row < _rows; row++)
+            {
+                _cancellation.ThrowIfCancellationRequested();
                 for (var column = 0; column < _columns; column++)
                     Smooth(column, row);
+            }
         }
 
         #region Заголовок
@@ -730,6 +743,7 @@ namespace Golub.Media
             // Цвет хранится вдвое реже яркости; между его точками он меняется плавно.
             for (var y = 0; y < Height; y++)
             {
+                _cancellation.ThrowIfCancellationRequested();
                 var near = y / 2;
                 var far = Math.Max(0, Math.Min((Height + 1) / 2 - 1, y % 2 == 0 ? near - 1 : near + 1));
                 var luma = _y.At(0, y);
