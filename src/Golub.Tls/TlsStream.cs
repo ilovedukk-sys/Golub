@@ -102,13 +102,24 @@ namespace Golub.Tls
         /// <summary>Читает сколько есть, но хотя бы один байт.</summary>
         /// <returns>0 — сервер закончил передачу, как положено. Обрыв связи — это исключение.</returns>
         /// <exception cref="TlsException">Связь оборвалась, или сервер слишком долго молчит.</exception>
-        public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            return ReadAsync(buffer, offset, count, _idleTimeout, cancellationToken);
+        }
+
+        /// <summary>То же, но сервер может молчать сколько угодно: так свободное соединение узнаёт, что сервер ушёл.</summary>
+        internal Task<int> ReadWithoutLimitAsync(byte[] buffer, int offset, int count)
+        {
+            return ReadAsync(buffer, offset, count, TimeSpan.Zero, CancellationToken.None);
+        }
+
+        private async Task<int> ReadAsync(byte[] buffer, int offset, int count, TimeSpan time, CancellationToken cancellationToken)
         {
             CheckRange(buffer, offset, count);
             if (count == 0)
                 return 0;
             var size = Math.Min(count, BufferSize);
-            var read = await LimitAsync(() => _engine.Read(_readBuffer, size), cancellationToken).ConfigureAwait(false);
+            var read = await LimitAsync(() => _engine.Read(_readBuffer, size), time, cancellationToken).ConfigureAwait(false);
             if (read == TlsCode.Closed)
                 return 0;
             if (read < 0)
@@ -126,7 +137,7 @@ namespace Golub.Tls
             {
                 var size = Math.Min(count, BufferSize);
                 Buffer.BlockCopy(buffer, offset, _writeBuffer, 0, size);
-                var written = await LimitAsync(() => _engine.Write(_writeBuffer, size), cancellationToken).ConfigureAwait(false);
+                var written = await LimitAsync(() => _engine.Write(_writeBuffer, size), _idleTimeout, cancellationToken).ConfigureAwait(false);
                 if (written < 0)
                     throw Explain(written);
                 offset += written;
@@ -134,16 +145,21 @@ namespace Golub.Tls
             }
         }
 
-        private async Task<int> LimitAsync(Func<int> action, CancellationToken cancellation)
+        private static Exception Silence(TimeLimit limit, TimeSpan time, OperationCanceledException e)
         {
-            using (var limit = new TimeLimit(_idleTimeout, cancellation))
+            return limit.Explain(e, "The server was silent for " + time + ".");
+        }
+
+        private async Task<int> LimitAsync(Func<int> action, TimeSpan time, CancellationToken cancellation)
+        {
+            using (var limit = new TimeLimit(time, cancellation))
                 try
                 {
                     return await RunAsync(action, limit.Token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException e)
                 {
-                    throw limit.Explain(e, "The server was silent for " + _idleTimeout + ".");
+                    throw Silence(limit, time, e);
                 }
         }
 

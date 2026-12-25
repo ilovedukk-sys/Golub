@@ -64,4 +64,25 @@ public class LiveTests
         await stream.ReadExactlyAsync(answer, Token);
         Assert.StartsWith("HTTP/1.1 ", Encoding.ASCII.GetString(answer));
     }
+
+    /// <summary>Переход, сжатие и куски неизвестной длины — всё, чем пользуются настоящие сайты.</summary>
+    [Theory]
+    [InlineData("https://wikipedia.org/", "www.wikipedia.org", "Wikipedia")]
+    [InlineData("https://google.com/", "www.google.com", "<html")]
+    [InlineData("https://github.com/Mbed-TLS/mbedtls", "github.com", "mbedtls")]
+    public async Task Real_pages_are_loaded(string address, string host, string text)
+    {
+        var handler = new TlsHttpHandler(new PcPlatform());
+        using var http = new HttpClient(handler);
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("Golub.Tls-tests/1.0");
+        for (var i = 0; i < 2; i++)
+        {
+            using var response = await http.GetAsync(address, Token);
+            var body = await response.Content.ReadAsStringAsync(Token);
+            Log($"{(int)response.StatusCode} {response.RequestMessage!.RequestUri}, {body.Length} знаков, {TlsHttpHandler.ConnectionOf(response).Version}");
+            Assert.True(response.IsSuccessStatusCode);
+            Assert.Equal(host, response.RequestMessage.RequestUri!.Host);
+            Assert.Contains(text, body);
+        }
+    }
 }
