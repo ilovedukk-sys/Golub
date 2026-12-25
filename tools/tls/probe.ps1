@@ -23,7 +23,7 @@ function Invoke-Compiler($name, $arch, $headers, $options, $extra = @()) {
     $folder = "$Out\$name"
     New-Item -ItemType Directory -Force $folder | Out-Null
     $bin = if ($arch -eq 'arm') { "$vc\bin\x86_arm" } else { "$vc\bin" }
-    $env:PATH = "$bin;$vc\bin;$systemPath"
+    $env:PATH = "$bin;$vc\bin;$pf\Microsoft Visual Studio 12.0\Common7\IDE;$systemPath"
     $env:INCLUDE = (@("$vc\include") + $headers) -join ';'
     $arguments = @('/nologo', '/c', '/TC', '/O2', '/GS', '/W3', '/MD', '/FImsvc2013.h', "/Fo$folder\",
         '"/DMBEDTLS_CONFIG_FILE=<mbedtls_config.h>"', '"/DTF_PSA_CRYPTO_CONFIG_FILE=<crypto_config.h>"') +
@@ -44,14 +44,8 @@ function Invoke-Compiler($name, $arch, $headers, $options, $extra = @()) {
     if ($code -ne 0 -and -not $errors) { $log | Select-Object -Last 20 }
 }
 
-# Временно: почему компилятор для ARM не может загрузить свою вторую половину.
-$env:PATH = "$vc\bin;$systemPath"
-Get-ChildItem "$vc\bin\x86_arm", "$vc\bin\amd64_arm" -File | ForEach-Object { "$($_.Directory.Name)\$($_.Name) $($_.Length)" }
-& "$vc\bin\link.exe" /dump /nologo /dependents "$vc\bin\x86_arm\c2.dll"
-& "$vc\bin\link.exe" /dump /nologo /dependents "$vc\bin\c2.dll"
-Get-ChildItem "$vc\bin\*.dll" | ForEach-Object Name
-Get-ChildItem "$pf\MSBuild" -Recurse -Filter Microsoft.Build.Utilities.v12.0.dll | ForEach-Object FullName
-Get-ChildItem "$pf\MSBuild\Microsoft\WindowsXaml" -Directory | ForEach-Object FullName
+# Временно: компилятору для ARM нужна msvcdis120.dll, а рядом с ним её нет.
+Get-ChildItem "$pf\Microsoft Visual Studio *", "$pf\MSBuild", "$env:SystemRoot\System32", "$env:SystemRoot\SysWOW64" -Recurse -Filter msvcdis1*.dll -ErrorAction SilentlyContinue | ForEach-Object FullName
 
 foreach ($arch in 'arm', 'x86') {
     Invoke-Compiler $arch $arch $phoneHeaders $phone

@@ -47,6 +47,8 @@ else {
     $errors = & "$env:SystemRoot\System32\tar.exe" -xkf $File -C $root 2>&1 | Select-Object -Last 5 | Out-String
     Test-Tools $errors
     Get-ChildItem $package -Recurse -Filter System.Threading.Tasks.Dataflow.dll | Select-Object -First 1 | Copy-Item -Destination "$root\MSBuild\14.0\Bin\"
+    # А эту сборка проектов C++ ищет в общем хранилище .NET, которое в архив тоже не попадает.
+    if ($Cpp) { Copy-Item "$root\MSBuild\12.0\Bin\Microsoft.Build.Utilities.v12.0.dll" "$root\MSBuild\14.0\Bin\" }
     Get-ChildItem "$root\MSBuild\Microsoft\GolubRegistry\*.reg" | ForEach-Object { reg.exe import $_.FullName 2>&1 | Out-Null }
 }
 $global:LASTEXITCODE = 0
