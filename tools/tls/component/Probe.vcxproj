@@ -50,12 +50,11 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Probe.cpp" />
-    <MbedSource Include="$(MbedTls)\library\*.c;$(MbedCrypto)\core\*.c;$(MbedCrypto)\platform\*.c;$(MbedCrypto)\utilities\*.c;$(MbedCrypto)\extras\*.c;$(MbedCrypto)\drivers\builtin\src\*.c" />
+    <MbedSource Include="$(MbedTls)\library\*.c;$(MbedCrypto)\core\*.c;$(MbedCrypto)\platform\*.c;$(MbedCrypto)\utilities\*.c;$(MbedCrypto)\extras\*.c;$(MbedCrypto)\drivers\builtin\src\*.c;..\..\..\src\Golub.Tls\Native\msvc2013.c" />
     <ClCompile Include="@(MbedSource)">
       <CompileAs>CompileAsC</CompileAs>
       <CompileAsWinRT>false</CompileAsWinRT>
-      <!-- В языке C этого компилятора нет слова inline, есть только __inline. -->
-      <PreprocessorDefinitions>inline=__inline;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ForcedIncludeFiles>msvc2013.h</ForcedIncludeFiles>
     </ClCompile>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

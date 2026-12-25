@@ -11,7 +11,7 @@ $crypto = "$Source\tf-psa-crypto"
 
 $files = @(foreach ($folder in "$Source\library", "$crypto\core", "$crypto\platform", "$crypto\utilities", "$crypto\extras", "$crypto\drivers\builtin\src") {
     Get-ChildItem "$folder\*.c" | ForEach-Object FullName
-})
+}) + "$root\src\Golub.Tls\Native\msvc2013.c"
 $includes = @("$root\src\Golub.Tls\Native", "$Source\include", "$Source\library") + @('include', 'core', 'dispatch', 'platform', 'utilities', 'extras',
     'drivers\builtin\include', 'drivers\builtin\src', 'drivers\everest\include', 'drivers\p256-m' | ForEach-Object { "$crypto\$_" })
 $phone = '/DWINAPI_FAMILY=WINAPI_FAMILY_PHONE_APP', '/D_WINDLL', '/D_UNICODE', '/DUNICODE'
@@ -25,7 +25,7 @@ function Invoke-Compiler($name, $arch, $headers, $options, $extra = @()) {
     $bin = if ($arch -eq 'arm') { "$vc\bin\x86_arm" } else { "$vc\bin" }
     $env:PATH = "$bin;$vc\bin;$systemPath"
     $env:INCLUDE = (@("$vc\include") + $headers) -join ';'
-    $arguments = @('/nologo', '/c', '/TC', '/O2', '/GS', '/W3', '/MD', "/Fo$folder\",
+    $arguments = @('/nologo', '/c', '/TC', '/O2', '/GS', '/W3', '/MD', '/FImsvc2013.h', "/Fo$folder\",
         '"/DMBEDTLS_CONFIG_FILE=<mbedtls_config.h>"', '"/DTF_PSA_CRYPTO_CONFIG_FILE=<crypto_config.h>"') +
         $options + @($includes | ForEach-Object { "`"/I$_`"" }) + @($files + $extra | ForEach-Object { "`"$_`"" })
     Set-Content "$folder\options.rsp" $arguments -Encoding ASCII
@@ -44,14 +44,22 @@ function Invoke-Compiler($name, $arch, $headers, $options, $extra = @()) {
     if ($code -ne 0 -and -not $errors) { $log | Select-Object -Last 20 }
 }
 
+# Временно: почему компилятор для ARM не может загрузить свою вторую половину.
+$env:PATH = "$vc\bin;$systemPath"
+Get-ChildItem "$vc\bin\x86_arm", "$vc\bin\amd64_arm" -File | ForEach-Object { "$($_.Directory.Name)\$($_.Name) $($_.Length)" }
+& "$vc\bin\link.exe" /dump /nologo /dependents "$vc\bin\x86_arm\c2.dll"
+& "$vc\bin\link.exe" /dump /nologo /dependents "$vc\bin\c2.dll"
+Get-ChildItem "$vc\bin\*.dll" | ForEach-Object Name
+Get-ChildItem "$pf\MSBuild" -Recurse -Filter Microsoft.Build.Utilities.v12.0.dll | ForEach-Object FullName
+Get-ChildItem "$pf\MSBuild\Microsoft\WindowsXaml" -Directory | ForEach-Object FullName
+
 foreach ($arch in 'arm', 'x86') {
-    Invoke-Compiler "$arch-as-is" $arch $phoneHeaders $phone
-    Invoke-Compiler "$arch-inline" $arch $phoneHeaders ($phone + '/Dinline=__inline')
+    Invoke-Compiler $arch $arch $phoneHeaders $phone
 }
 
 # Тот же компилятор и те же исходники, но для обычной Windows: так собранный код можно запустить и проверить.
 '=== Запуск на компьютере (x86, тот же компилятор)'
-Invoke-Compiler 'desktop' 'x86' $desktopHeaders @('/DGOLUB_TLS_PC', '/DGOLUB_TLS_SELF_TEST', '/Dinline=__inline') @("$PSScriptRoot\probe.c")
+Invoke-Compiler 'desktop' 'x86' $desktopHeaders @('/DGOLUB_TLS_PC', '/DGOLUB_TLS_SELF_TEST') @("$PSScriptRoot\probe.c")
 $env:LIB = "$vc\lib;$pf\Windows Kits\8.1\Lib\winv6.3\um\x86"
 $objects = @(Get-ChildItem "$Out\desktop\*.obj" | ForEach-Object { "`"$($_.FullName)`"" })
 Set-Content "$Out\desktop\link.rsp" (@('/nologo', "/OUT:$Out\probe.exe", 'ws2_32.lib', 'bcrypt.lib', 'kernel32.lib') + $objects) -Encoding ASCII
@@ -73,7 +81,7 @@ $msbuild = "$pf\MSBuild\14.0\Bin\MSBuild.exe"
 foreach ($platform in 'ARM', 'Win32') {
     $folder = "$Out\component-$platform"
     New-Item -ItemType Directory -Force $folder | Out-Null
-    $log = & $msbuild "$PSScriptRoot\component\Probe.vcxproj" /nologo /v:m /p:Configuration=Release "/p:Platform=$platform" /p:VisualStudioVersion=12.0 `
+    $log = & $msbuild "$PSScriptRoot\component\Probe.vcxproj" /nologo /v:m /p:Configuration=Release "/p:Platform=$platform" /p:VisualStudioVersion=14.0 `
         "/p:MbedTls=$Source" "/p:OutDir=$folder\\" "/p:IntDir=$folder\obj\\" 2>&1 | ForEach-Object { "$_" }
     $code = $LASTEXITCODE
     $errors = @($log | Where-Object { $_ -match ': (fatal )?error ' } | Sort-Object -Unique)
