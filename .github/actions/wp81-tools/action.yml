@@ -3,6 +3,11 @@
 name: Инструменты Windows Phone 8.1
 description: Ставит MSBuild 14 и SDK Windows Phone 8.1 или достаёт их из кэша
 
+inputs:
+  cpp:
+    description: Нужен ли компилятор C++ для телефона, true или false. Без него кэш намного меньше.
+    default: 'false'
+
 runs:
   using: composite
   steps:
@@ -11,13 +16,13 @@ runs:
       uses: actions/cache/restore@v4
       with:
         path: D:/wp81.tar
-        key: wp81-tools-${{ hashFiles('tools/phone/install.ps1') }}
-        restore-keys: wp81-tools-
+        key: wp81-${{ inputs.cpp == 'true' && 'cpp' || 'tools' }}-${{ hashFiles('tools/phone/install.ps1') }}
+        restore-keys: wp81-${{ inputs.cpp == 'true' && 'cpp' || 'tools' }}-
     - name: Распаковка инструментов
       if: steps.tools.outputs.cache-matched-key != ''
       shell: pwsh
       run: |
-        try { tools/phone/cache.ps1 restore D:/wp81.tar }
+        try { tools/phone/cache.ps1 restore D:/wp81.tar -Cpp:$${{ inputs.cpp }} }
         catch { Write-Output "::error title=Распаковка::$($_ -replace "`r?`n", '%0A')"; exit 1 }
     - name: Установка инструментов
       if: steps.tools.outputs.cache-matched-key == ''
@@ -25,7 +30,7 @@ runs:
       run: |
         try {
           tools/phone/install.ps1 D:/
-          tools/phone/cache.ps1 save D:/wp81.tar
+          tools/phone/cache.ps1 save D:/wp81.tar -Cpp:$${{ inputs.cpp }}
         }
         catch { Write-Output "::error title=Установка::$($_ -replace "`r?`n", '%0A')"; exit 1 }
     - name: Сохранение инструментов

@@ -1,11 +1,16 @@
 ﻿# Для сборки на GitHub: складывает поставленные инструменты в один файл и достаёт их из него на другой машине.
-param([ValidateSet('save', 'restore')][string]$Action, [string]$File)
+# С ключом -Cpp — вместе с компилятором C++ для телефона: он нужен только библиотеке Golub.Tls и занимает намного больше места.
+param([ValidateSet('save', 'restore')][string]$Action, [string]$File, [switch]$Cpp)
 
 $ErrorActionPreference = 'Stop'
 $root = ${env:ProgramFiles(x86)}
 $folders = 'MSBuild\14.0', 'MSBuild\12.0', 'MSBuild\Microsoft', 'Reference Assemblies\Microsoft\Framework\WindowsPhoneApp',
     'Microsoft Visual Studio 14.0\VC\bin', 'Windows Phone Kits\8.1', 'Windows Kits\8.1\bin', 'Microsoft SDKs\WindowsPhoneApp', 'Microsoft SDKs\Windows\v8.1', 'Microsoft SDKs\Windows\v8.1A'
 $keys = 'VisualStudio\14.0\Setup', 'MSBuild\14.0', 'MSBuild\ToolsVersions', 'Microsoft SDKs', 'Windows Kits', 'Windows Phone Kits'
+if ($Cpp) {
+    $folders += 'Microsoft Visual Studio 12.0', 'Microsoft Visual Studio 14.0\VC', 'MSBuild\Microsoft.Cpp', 'Windows Kits\8.1\Include', 'Windows Kits\8.1\Lib'
+    $keys += 'VisualStudio\12.0', 'VisualStudio\14.0\VC', 'VisualStudio\SxS'
+}
 
 # Без любого из этих файлов приложение не соберётся: vcmeta.dll нужен компилятору разметки, msvcr100.dll — MakePri.
 function Test-Tools($hint) {

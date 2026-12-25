@@ -1,0 +1,34 @@
+# Проба: собирает ли компилятор Windows Phone 8.1 библиотеку Mbed TLS. Её заменит сборка самой Golub.Tls.
+name: Проба Mbed TLS
+
+on:
+  push:
+    branches: ['claude/**']
+    paths:
+      - src/Golub.Tls/**
+      - tools/tls/**
+      - .github/workflows/tls-probe.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tls-probe-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    name: Visual C++ 2013
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/wp81-tools
+        with:
+          cpp: 'true'
+      - name: Исходники Mbed TLS
+        run: python tools/tls/fetch.py D:/mbedtls
+      - name: Проба
+        shell: pwsh
+        run: tools/tls/probe.ps1 D:\mbedtls\mbedtls-4.1.2 D:\probe
