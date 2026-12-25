@@ -16,6 +16,7 @@ $includes = @("$root\src\Golub.Tls\Native", "$Source\include", "$Source\library"
     'drivers\builtin\include', 'drivers\builtin\src', 'drivers\everest\include', 'drivers\p256-m' | ForEach-Object { "$crypto\$_" })
 $phone = '/DWINAPI_FAMILY=WINAPI_FAMILY_PHONE_APP', '/D_WINDLL', '/D_UNICODE', '/DUNICODE'
 $systemPath = $env:PATH
+$failed = @()
 $phoneHeaders = @("$kit\Include") + @(Get-ChildItem "$kit\Include" -Directory | ForEach-Object FullName)
 $desktopHeaders = 'um', 'shared', 'winrt' | ForEach-Object { "$pf\Windows Kits\8.1\Include\$_" }
 
@@ -42,6 +43,7 @@ function Invoke-Compiler($name, $arch, $headers, $options, $extra = @()) {
     $warnings | ForEach-Object { [regex]::Match($_, 'warning C\d+').Value } | Group-Object | Sort-Object Count -Descending | ForEach-Object { "  $($_.Count) x $($_.Name)" }
     $warnings | Select-Object -First 25 | ForEach-Object { '  ' + $_.Replace($Source, '') }
     if ($code -ne 0 -and -not $errors) { $log | Select-Object -Last 20 }
+    if ($code -ne 0) { $script:failed += $name }
 }
 
 foreach ($arch in 'arm', 'x86') {
@@ -59,13 +61,14 @@ $env:PATH = $systemPath
 $env:INCLUDE = $env:LIB = ''
 if (Test-Path "$Out\probe.exe") {
     & "$Out\probe.exe" selftest
-    "самопроверка: код $LASTEXITCODE"
+    if ($LASTEXITCODE -ne 0) { $failed += 'самопроверка' }
     python -m pip install --quiet --disable-pip-version-check cryptography
     python "$PSScriptRoot\certificates.py" "$Out\certificates"
     $env:PYTHONIOENCODING = 'utf-8'
     python "$PSScriptRoot\check.py" "$Out\probe.exe" "$Out\certificates"
-    "соединения: код $LASTEXITCODE"
+    if ($LASTEXITCODE -ne 0) { $failed += 'соединения' }
 }
+else { $failed += 'программа для проверки' }
 
 # Настоящая DLL для телефона. Каких системных функций в Windows Phone 8.1 нет, видно только при компоновке.
 $msbuild = "$pf\MSBuild\14.0\Bin\MSBuild.exe"
@@ -90,6 +93,11 @@ foreach ($platform in 'ARM', 'Win32') {
             ForEach-Object { $_.Trim() -replace '^[0-9A-F]+ ', '' } | Join-String -Separator ' ' -OutputPrefix '  '
     }
     $env:PATH = $systemPath
-    if (-not ($results | Where-Object Extension -eq '.dll')) { $log | Select-Object -Last 25 }
+    if ($code -ne 0 -or -not ($results | Where-Object Extension -eq '.dll')) {
+        $log | Select-Object -Last 25
+        $failed += "компонент $platform"
+    }
 }
+if ($failed) { throw "Не вышло: $($failed -join ', ')" }
+'Собралось всё, проверки прошли'
 $global:LASTEXITCODE = 0
