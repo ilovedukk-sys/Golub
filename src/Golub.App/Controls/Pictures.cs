@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
 using System.Threading.Tasks;
 using Golub.Client;
@@ -37,7 +36,7 @@ namespace Golub.App
             {
                 using (var stream = await App.Client.OpenFileAsync(file, null, cancellation))
                 {
-                    image = await DecodeAsync(stream, file.Width > 0 && file.Width < pixels ? 0 : pixels);
+                    image = await DecodeAsync(stream, file.Width > 0 && file.Width < pixels ? 0 : pixels, cancellation);
                     if (cancellation.IsCancellationRequested)
                         return null;
                     Remember(name, image);
@@ -51,13 +50,13 @@ namespace Golub.App
         }
 
         /// <param name="width">Ширина в точках экрана; 0 — как есть.</param>
-        public static async Task<BitmapSource> DecodeAsync(Stream stream, int width)
+        public static async Task<BitmapSource> DecodeAsync(Stream stream, int width, CancellationToken cancellation = default(CancellationToken))
         {
             var start = new byte[16];
-            var isWebP = stream.Read(start, 0, start.Length) == start.Length && WebPFile.IsWebP(start);
+            var isWebP = stream.Read(start, 0, start.Length) == start.Length && WebPDecoder.IsWebP(start);
             stream.Position = 0;
             if (isWebP)
-                return await DecodeWebPAsync(stream, width);
+                return await DecodeWebPAsync(stream, width, cancellation);
             var image = new BitmapImage();
             if (width > 0)
                 image.DecodePixelWidth = width;
@@ -65,20 +64,12 @@ namespace Golub.App
             return image;
         }
 
-        // Этого формата система не знает, поэтому раскодирует его само приложение, не занимая главный поток.
-        private static async Task<BitmapSource> DecodeWebPAsync(Stream stream, int width)
+        // Этого формата система не знает, поэтому раскодирует его Golub.Media, не занимая главный поток.
+        private static async Task<BitmapSource> DecodeWebPAsync(Stream stream, int width, CancellationToken cancellation)
         {
             var data = new MemoryStream();
             await stream.CopyToAsync(data);
-            var picture = await Task.Run(() =>
-            {
-                var decoded = WebPFile.Decode(data.ToArray());
-                return width == 0 ? decoded : decoded.Shrink(Math.Max(width, width * decoded.Height / decoded.Width));
-            });
-            var image = new WriteableBitmap(picture.Width, picture.Height);
-            picture.Pixels.CopyTo(image.PixelBuffer);
-            image.Invalidate();
-            return image;
+            return await WebPBitmap.DecodeAsync(data.ToArray(), new WebPOptions { DecodePixelWidth = width, AcceptDamaged = true }, cancellation);
         }
 
         /// <summary>После выхода из аккаунта в памяти ничего не остаётся.</summary>

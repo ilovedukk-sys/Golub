@@ -47,6 +47,10 @@
       <Project>{3D0F2B8A-7C51-4E6E-9A43-1B8E5D7C2F60}</Project>
       <Name>Golub.Background</Name>
     </ProjectReference>
+    <ProjectReference Include="..\Golub.Media.Phone\Golub.Media.Phone.csproj">
+      <Project>{5E0C6C0A-2B0F-4C39-9B0D-6C1F4D7A8E12}</Project>
+      <Name>Golub.Media.Phone</Name>
+    </ProjectReference>
   </ItemGroup>
   <ItemGroup>
     <Compile Include="App.xaml.cs">
