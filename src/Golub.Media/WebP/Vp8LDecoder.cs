@@ -9,6 +9,10 @@ namespace Golub.Media
     {
         private const int LengthCodes = 24;
         private const int DistanceCodes = 40;
+        private const int MaxCacheBits = 11;
+
+        // Групп кодов в файле может быть 65536. Обычный кодировщик делает их не больше трёх тысяч, и это до 15 МБ.
+        private const int MaxCodesSize = 24 * 1024 * 1024;
 
         // Коды в группе: зелёный вместе с длинами и кэшем, красный, синий, прозрачность, расстояния.
         private const int Green = 0;
@@ -47,6 +51,10 @@ namespace Golub.Media
         private ulong _bits;
         private int _count;
         private int _excess;
+
+        // Длины кодов, пока код читается, и сколько памяти заняли уже прочитанные.
+        private readonly byte[] _lengths = new byte[256 + LengthCodes + (1 << MaxCacheBits)];
+        private int _codesSize;
 
         public Vp8LDecoder(byte[] data, int start, int length)
         {
@@ -270,11 +278,12 @@ namespace Golub.Media
         private int[] ReadImage(int width, int height, bool isMain)
         {
             var cacheBits = ReadBits(1) == 0 ? 0 : ReadBits(4);
-            if (cacheBits > 11)
+            if (cacheBits > MaxCacheBits)
                 throw new FormatException("Слишком большой кэш цветов");
             int[] map = null;
             var mapBits = 0;
             var groups = 1;
+            bool[] isUsed = null;
             if (isMain && ReadBits(1) == 1)
             {
                 mapBits = ReadBits(3) + 2;
@@ -284,14 +293,27 @@ namespace Golub.Media
                     map[i] = map[i] >> 8 & 0xFFFF;
                     groups = Math.Max(groups, map[i] + 1);
                 }
+                isUsed = new bool[groups];
+                foreach (var group in map)
+                    isUsed[group] = true;
             }
             var cache = cacheBits == 0 ? null : new int[1 << cacheBits];
             var codes = new PrefixCode[groups][];
             for (var i = 0; i < groups; i++)
-                codes[i] = new[]
+            {
+                CheckEnd();
+                var group = new[]
                 {
                     ReadCode(256 + LengthCodes + (cache?.Length ?? 0)), ReadCode(256), ReadCode(256), ReadCode(256), ReadCode(DistanceCodes),
                 };
+                if (isUsed != null && !isUsed[i])
+                    continue; // прочитать их нужно, а хранить незачем
+                codes[i] = group;
+                foreach (var code in group)
+                    _codesSize += code.Size;
+                if (_codesSize > MaxCodesSize)
+                    throw new FormatException("Слишком много кодов VP8L");
+            }
             return ReadPixels(width, height, codes, map, mapBits, cache, cacheBits);
         }
 
@@ -302,8 +324,7 @@ namespace Golub.Media
             var at = 0;
             while (at < pixels.Length)
             {
-                if (_excess > 64)
-                    throw new FormatException("Данные VP8L оборваны");
+                CheckEnd();
                 var x = at % width;
                 var group = codes[map == null ? 0 : map[(at / width >> mapBits) * columns + (x >> mapBits)]];
                 var code = ReadSymbol(group[Green]);
@@ -346,6 +367,12 @@ namespace Golub.Media
             return (int)(unchecked(0x1E35A7BDu * (uint)pixel) >> 32 - bits);
         }
 
+        private void CheckEnd()
+        {
+            if (_excess > 64)
+                throw new FormatException("Данные VP8L оборваны");
+        }
+
         private int ReadLength(int code)
         {
             if (code < 4)
@@ -367,7 +394,8 @@ namespace Golub.Media
 
         private PrefixCode ReadCode(int alphabet)
         {
-            var lengths = new byte[alphabet];
+            var lengths = _lengths;
+            Array.Clear(lengths, 0, alphabet);
             if (ReadBits(1) == 1)
             {
                 var count = ReadBits(1) + 1;
@@ -376,14 +404,14 @@ namespace Golub.Media
                 if (first >= alphabet || second >= alphabet)
                     throw new FormatException("Неверный код VP8L");
                 lengths[first] = lengths[second] = 1;
-                return new PrefixCode(lengths);
+                return new PrefixCode(lengths, alphabet);
             }
 
             var own = new byte[LengthOrder.Length];
             var used = ReadBits(4) + 4;
             for (var i = 0; i < used; i++)
                 own[LengthOrder[i]] = (byte)ReadBits(3);
-            var code = new PrefixCode(own);
+            var code = new PrefixCode(own, own.Length);
             var left = ReadBits(1) == 0 ? alphabet : 2 + ReadBits(2 + 2 * ReadBits(3));
             byte previous = 8;
             for (var i = 0; i < alphabet && left > 0; left--)
@@ -402,7 +430,7 @@ namespace Golub.Media
                 for (; repeat > 0; repeat--)
                     lengths[i++] = symbol == 16 ? previous : (byte)0;
             }
-            return new PrefixCode(lengths);
+            return new PrefixCode(lengths, alphabet);
         }
 
         private int ReadSymbol(PrefixCode code)
@@ -447,23 +475,26 @@ namespace Golub.Media
         private sealed class PrefixCode
         {
             private const int MaxLength = 15;
-            private const int TableBits = 8;
+            private const int MaxTableBits = 8;
 
             // Символ и длина кода; 0 — код длиннее таблицы.
-            private readonly int[] _table = new int[1 << TableBits];
-            private readonly int[] _first = new int[MaxLength + 2];
-            private readonly int[] _offset = new int[MaxLength + 2];
-            private readonly int[] _counts = new int[MaxLength + 1];
-            private readonly int[] _sorted;
+            private readonly ushort[] _table;
+            private readonly int _tableBits;
+            private readonly int[] _first;
+            private readonly int[] _offset;
+            private readonly int[] _counts;
+            private readonly ushort[] _sorted;
             private readonly int _single = -1;
 
-            public PrefixCode(byte[] lengths)
+            /// <param name="count">Сколько в алфавите символов: массив может быть длиннее.</param>
+            public PrefixCode(byte[] lengths, int count)
             {
                 var total = 0;
-                for (var i = 0; i < lengths.Length; i++)
+                var longest = 0;
+                for (var i = 0; i < count; i++)
                     if (lengths[i] != 0)
                     {
-                        _counts[lengths[i]]++;
+                        longest = Math.Max(longest, lengths[i]);
                         _single = i;
                         total++;
                     }
@@ -474,6 +505,12 @@ namespace Golub.Media
                 }
                 _single = -1;
 
+                _counts = new int[MaxLength + 1];
+                _first = new int[MaxLength + 2];
+                _offset = new int[MaxLength + 2];
+                for (var i = 0; i < count; i++)
+                    if (lengths[i] != 0)
+                        _counts[lengths[i]]++;
                 var left = 1;
                 for (var length = 1; length <= MaxLength; length++)
                 {
@@ -486,18 +523,26 @@ namespace Golub.Media
                 if (left != 0)
                     throw new FormatException("Неполный код VP8L");
 
-                _sorted = new int[total];
+                _sorted = new ushort[total];
                 var next = (int[])_offset.Clone();
-                for (var i = 0; i < lengths.Length; i++)
+                for (var i = 0; i < count; i++)
                     if (lengths[i] != 0)
-                        _sorted[next[lengths[i]]++] = i;
-                for (var length = 1; length <= TableBits; length++)
+                        _sorted[next[lengths[i]]++] = (ushort)i;
+                _tableBits = Math.Min(MaxTableBits, longest);
+                _table = new ushort[1 << _tableBits];
+                for (var length = 1; length <= _tableBits; length++)
                     for (var i = 0; i < _counts[length]; i++)
                     {
                         var reversed = Reverse(_first[length] + i, length);
                         for (var j = reversed; j < _table.Length; j += 1 << length)
-                            _table[j] = _sorted[_offset[length] + i] << 4 | length;
+                            _table[j] = (ushort)(_sorted[_offset[length] + i] << 4 | length);
                     }
+            }
+
+            /// <summary>Сколько байт памяти занимает код: сами таблицы, а с ними заголовки объектов и массивы счётчиков.</summary>
+            public int Size
+            {
+                get { return _table == null ? 64 : 400 + (_table.Length + _sorted.Length) * 2; }
             }
 
             /// <param name="bits">Следующие 15 бит; первый прочитанный — младший.</param>
@@ -506,14 +551,14 @@ namespace Golub.Media
                 length = 0;
                 if (_single >= 0)
                     return _single;
-                var found = _table[bits & (1 << TableBits) - 1];
+                var found = _table[bits & (1 << _tableBits) - 1];
                 if (found != 0)
                 {
                     length = found & 0xF;
                     return found >> 4;
                 }
-                var code = Reverse(bits & (1 << TableBits) - 1, TableBits);
-                for (length = TableBits + 1; length <= MaxLength; length++)
+                var code = Reverse(bits & (1 << _tableBits) - 1, _tableBits);
+                for (length = _tableBits + 1; length <= MaxLength; length++)
                 {
                     code = code << 1 | bits >> length - 1 & 1;
                     var index = code - _first[length];

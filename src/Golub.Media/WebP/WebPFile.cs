@@ -41,7 +41,7 @@ namespace Golub.Media
                 throw new FormatException("Это не WebP");
             try
             {
-                return ReadParts(data, 12, data.Length);
+                return ReadParts(data, 12, data.Length, false);
             }
             catch (IndexOutOfRangeException)
             {
@@ -49,7 +49,8 @@ namespace Golub.Media
             }
         }
 
-        private static Picture ReadParts(byte[] data, int position, int end)
+        /// <param name="isFrame">Внутри кадра анимации других кадров не бывает. Без этой проверки вложенные друг в друга кадры переполнили бы стек.</param>
+        private static Picture ReadParts(byte[] data, int position, int end, bool isFrame)
         {
             var alphaStart = 0;
             var alphaLength = 0;
@@ -63,8 +64,8 @@ namespace Golub.Media
                     return ReadLossy(data, start, length, alphaStart, alphaLength);
                 if (Is(data, position, "VP8L"))
                     return ReadLossless(data, start, length);
-                if (Is(data, position, "ANMF") && length > 16)
-                    return ReadParts(data, start + 16, start + length);
+                if (Is(data, position, "ANMF") && length > 16 && !isFrame)
+                    return ReadParts(data, start + 16, start + length, true);
                 if (Is(data, position, "ALPH"))
                 {
                     alphaStart = start;

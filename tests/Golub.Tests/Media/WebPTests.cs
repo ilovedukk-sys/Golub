@@ -70,4 +70,21 @@ public class WebPTests
         Assert.False(WebPFile.IsWebP([1, 2, 3]));
         Assert.Throws<FormatException>(() => WebPFile.Decode(new byte[100]));
     }
+
+    /// <summary>Файл в несколько байт не должен занимать сотни мегабайт: на телефоне приложению положено 185.</summary>
+    [Fact]
+    public void Small_file_cannot_take_all_memory()
+    {
+        foreach (var data in new[] { HostileWebP.ManyMissingGroups(), HostileWebP.ManyRealGroups() })
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.Throws<FormatException>(() => WebPFile.Decode(data));
+            Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 64 << 20);
+        }
+    }
+
+    /// <summary>Переполнение стека нельзя поймать: приложение просто закрылось бы.</summary>
+    [Fact]
+    public void Nested_frames_do_not_overflow_the_stack() =>
+        Assert.Throws<FormatException>(() => WebPFile.Decode(HostileWebP.NestedFrames(100_000)));
 }
