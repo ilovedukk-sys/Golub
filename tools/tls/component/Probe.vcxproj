@@ -40,7 +40,6 @@
       <Optimization>MaxSpeed</Optimization>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <PreprocessorDefinitions>_WINRT_DLL;NDEBUG;MBEDTLS_CONFIG_FILE=&lt;mbedtls_config.h&gt;;TF_PSA_CRYPTO_CONFIG_FILE=&lt;crypto_config.h&gt;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalUsingDirectories>$(WindowsSDK_WindowsMetadata);$(AdditionalUsingDirectories)</AdditionalUsingDirectories>
       <AdditionalIncludeDirectories>$(MSBuildProjectDirectory)\..\..\..\src\Golub.Tls\Native;$(MbedTls)\include;$(MbedTls)\library;$(MbedCrypto)\include;$(MbedCrypto)\core;$(MbedCrypto)\dispatch;$(MbedCrypto)\platform;$(MbedCrypto)\utilities;$(MbedCrypto)\extras;$(MbedCrypto)\drivers\builtin\include;$(MbedCrypto)\drivers\builtin\src;$(MbedCrypto)\drivers\everest\include;$(MbedCrypto)\drivers\p256-m;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>

@@ -44,9 +44,6 @@ function Invoke-Compiler($name, $arch, $headers, $options, $extra = @()) {
     if ($code -ne 0 -and -not $errors) { $log | Select-Object -Last 20 }
 }
 
-# Временно: компилятору для ARM нужна msvcdis120.dll, а рядом с ним её нет.
-Get-ChildItem "$pf\Microsoft Visual Studio *", "$pf\MSBuild", "$env:SystemRoot\System32", "$env:SystemRoot\SysWOW64" -Recurse -Filter msvcdis1*.dll -ErrorAction SilentlyContinue | ForEach-Object FullName
-
 foreach ($arch in 'arm', 'x86') {
     Invoke-Compiler $arch $arch $phoneHeaders $phone
 }
@@ -75,13 +72,14 @@ $msbuild = "$pf\MSBuild\14.0\Bin\MSBuild.exe"
 foreach ($platform in 'ARM', 'Win32') {
     $folder = "$Out\component-$platform"
     New-Item -ItemType Directory -Force $folder | Out-Null
-    $log = & $msbuild "$PSScriptRoot\component\Probe.vcxproj" /nologo /v:m /p:Configuration=Release "/p:Platform=$platform" /p:VisualStudioVersion=14.0 `
+    $log = & $msbuild "$PSScriptRoot\component\Probe.vcxproj" /nologo /v:n /p:Configuration=Release "/p:Platform=$platform" /p:VisualStudioVersion=14.0 `
         "/p:MbedTls=$Source" "/p:OutDir=$folder\\" "/p:IntDir=$folder\obj\\" 2>&1 | ForEach-Object { "$_" }
     $code = $LASTEXITCODE
     $errors = @($log | Where-Object { $_ -match ': (fatal )?error ' } | Sort-Object -Unique)
     "=== Компонент ${platform}: код $code, ошибок $($errors.Count)"
     $errors | Select-Object -First 40 | ForEach-Object { '  ' + $_.Replace($Source, '') }
-    if ($code -ne 0 -and -not $errors) { $log | Select-Object -Last 20 }
+    if ($code -ne 0) { $log | Where-Object { $_ -match '\\(CL|link)\.exe ' } | ForEach-Object { '  ' + $_.Trim() } | Select-Object -First 3 }
+    @($log | Where-Object { $_ -match ': warning ' } | Sort-Object -Unique) | Select-Object -First 15 | ForEach-Object { '  ' + $_.Trim().Replace($Source, '') }
     Get-ChildItem "$folder\*" -Include *.dll, *.winmd -ErrorAction SilentlyContinue | ForEach-Object { "  $($_.Name) $($_.Length)" }
 }
 $global:LASTEXITCODE = 0
