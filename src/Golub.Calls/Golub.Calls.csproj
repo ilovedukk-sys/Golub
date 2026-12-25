@@ -12,7 +12,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Golub.Tests" />
-    <ProjectReference Include="..\Golub.Media\Golub.Media.csproj" />
+    <!-- Кодек Opus. Последняя версия, где есть сборка для Windows Phone 8.1. -->
+    <PackageReference Include="Concentus" Version="1.1.7" />
     <!-- DTLS для звонков. Последняя версия, которая работает на Windows Phone 8.1. -->
     <PackageReference Include="Portable.BouncyCastle" Version="1.8.1.4" />
   </ItemGroup>

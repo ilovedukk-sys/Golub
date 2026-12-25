@@ -36,9 +36,10 @@
     <DefineConstants>DEBUG;$(DefineConstants)</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Ядро собирает обычный .NET SDK: dotnet build src/Golub.Screens -c Release -->
+    <!-- Ядро собирает обычный .NET SDK: dotnet build src/Golub.Screens -c Release, и так же src/Golub.Media. -->
     <Reference Include="..\Golub.Screens\bin\Release\netstandard1.2\Golub.*.dll" />
-    <!-- Кодек Opus для голосовых. -->
+    <!-- Картинки WebP и голосовые Ogg Opus: отдельная библиотека, о «Голубе» она не знает. -->
+    <Reference Include="..\Golub.Media\bin\Release\netstandard1.2\Golub.Media.dll" />
     <Reference Include="..\Golub.Media\bin\Release\netstandard1.2\Concentus.dll" />
     <!-- DTLS для звонков. -->
     <Reference Include="..\Golub.Calls\bin\Release\netstandard1.2\BouncyCastle.Crypto.dll" />

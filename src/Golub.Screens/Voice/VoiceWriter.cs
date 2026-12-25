@@ -5,7 +5,7 @@ using System.Threading;
 using Concentus.Enums;
 using Concentus.Structs;
 
-namespace Golub.Media
+namespace Golub.Screens
 {
     /// <summary>Готовое голосовое сообщение.</summary>
     public sealed class VoiceRecording

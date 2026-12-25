@@ -11,8 +11,9 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Golub.Tests" />
     <ProjectReference Include="..\Golub.Client\Golub.Client.csproj" />
-    <ProjectReference Include="..\Golub.Media\Golub.Media.csproj" />
     <ProjectReference Include="..\Golub.Calls\Golub.Calls.csproj" />
+    <!-- Кодек Opus: им записываются голосовые. Последняя версия, где есть сборка для Windows Phone 8.1. -->
+    <PackageReference Include="Concentus" Version="1.1.7" />
   </ItemGroup>
 
 </Project>

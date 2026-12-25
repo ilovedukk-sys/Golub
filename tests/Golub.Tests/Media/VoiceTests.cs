@@ -1,4 +1,5 @@
 using Golub.Media;
+using Golub.Screens;
 
 namespace Golub.Tests;
 

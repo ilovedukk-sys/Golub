@@ -6,7 +6,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Golub.Client;
-using Golub.Media;
 using Golub.Screens;
 using Windows.Storage;
 using Windows.UI.Core;

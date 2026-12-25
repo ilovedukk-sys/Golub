@@ -10,8 +10,10 @@ $msbuild = "${env:ProgramFiles(x86)}\MSBuild\14.0\Bin\MSBuild.exe"
 if (-not (Test-Path $msbuild)) { throw 'Нет MSBuild 14: поставьте Visual Studio 2015 с инструментами Windows Phone 8.1' }
 
 # Приложение всегда берёт ядро, собранное в Release: отладочное на телефоне слишком медленное.
-dotnet build "$root\src\Golub.Screens" -c Release -nologo -v q
-if ($LASTEXITCODE -ne 0) { throw 'Ядро не собралось' }
+foreach ($project in 'Golub.Screens', 'Golub.Media') {
+    dotnet build "$root\src\$project" -c Release -nologo -v q
+    if ($LASTEXITCODE -ne 0) { throw "Ядро не собралось: $project" }
+}
 
 # Журнал нужен и в файле: на GitHub из него берётся текст ошибок.
 New-Item -ItemType Directory -Force "$root\out\phone" | Out-Null

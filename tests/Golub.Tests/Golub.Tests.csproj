@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\src\Golub.Client\Golub.Client.csproj" />
     <ProjectReference Include="..\..\src\Golub.Calls\Golub.Calls.csproj" />
     <ProjectReference Include="..\..\src\Golub.Screens\Golub.Screens.csproj" />
+    <ProjectReference Include="..\..\src\Golub.Media\Golub.Media.csproj" />
     <ProjectReference Include="..\..\src\Golub.Console\Golub.Console.csproj" />
   </ItemGroup>
 

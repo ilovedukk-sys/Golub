@@ -1,6 +1,6 @@
 using System;
 
-namespace Golub.Media
+namespace Golub.Screens
 {
     /// <summary>Рисунок громкости голосового: до ста чисел от 0 до 31, по пять бит на число.</summary>
     public static class Waveform
