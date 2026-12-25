@@ -25,6 +25,11 @@ CASES = [
     ("wrong-host", [], False, "wrong host "),
     ("untrusted-root", [], False, "untrusted "),
     ("self-signed", [], False, "untrusted "),
+    # Такие сертификаты сервер соглашается показать, только если снизить его собственные требования.
+    ("sha1", ["-cipher", "DEFAULT:@SECLEVEL=0"], False, "bad certificate "),
+    ("weak-key", ["-cipher", "DEFAULT:@SECLEVEL=0"], False, "bad certificate "),
+    ("sha1", ["-tls1_2", "-cipher", "DEFAULT:@SECLEVEL=0"], False, "bad certificate "),
+    ("weak-key", ["-tls1_2", "-cipher", "DEFAULT:@SECLEVEL=0"], False, "bad certificate "),
 ]
 
 

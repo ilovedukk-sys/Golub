@@ -8,7 +8,7 @@
 #define PSA_WANT_KEY_TYPE_AES 1
 #define PSA_WANT_KEY_TYPE_CHACHA20 1
 
-/* Хеши и вывод ключей. SHA-1 и MD5 нет намеренно: подписанный ими сертификат не пройдёт проверку. */
+/* Хеши и вывод ключей. */
 #define PSA_WANT_ALG_SHA_256 1
 #define PSA_WANT_ALG_SHA_384 1
 #define PSA_WANT_ALG_SHA_512 1
@@ -18,6 +18,10 @@
 #define PSA_WANT_ALG_TLS12_PRF 1
 #define PSA_WANT_KEY_TYPE_HMAC 1
 #define PSA_WANT_KEY_TYPE_DERIVE 1
+
+/* SHA-1 нужен, только чтобы прочитать несколько старых корневых сертификатов Mozilla: сами себя они подписали им, а подпись
+ * корня не проверяется. Серверу он не предлагается, и сертификат сервера с такой подписью не пройдёт проверку. */
+#define PSA_WANT_ALG_SHA_1 1
 
 /* Обмен ключами. */
 #define PSA_WANT_ALG_ECDH 1

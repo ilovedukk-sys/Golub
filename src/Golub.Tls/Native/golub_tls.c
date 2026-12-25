@@ -133,14 +133,16 @@ static int read_roots(golub_tls_client *client, const uint8_t *roots, size_t len
 static int read_protocols(golub_tls_client *client, const char *protocols)
 {
     int count = 0;
+    size_t length;
     char *at = client->protocol_list;
     if (protocols == NULL || *protocols == 0) {
         return 0;
     }
-    if (strlen(protocols) >= MAX_PROTOCOL_LIST) {
+    length = strlen(protocols);
+    if (length >= MAX_PROTOCOL_LIST) {
         return MBEDTLS_ERR_SSL_BAD_INPUT_DATA;
     }
-    strcpy(at, protocols);
+    memcpy(at, protocols, length + 1);
     while (at != NULL) {
         char *comma = strchr(at, ',');
         if (count == MAX_PROTOCOLS) {
@@ -417,6 +419,7 @@ void golub_tls_describe(int code, char *text, size_t size)
         : code == GOLUB_TLS_WANT_WRITE ? "waiting for data to be sent"
         : code == GOLUB_TLS_CLOSED ? "the server closed the connection"
         : code == GOLUB_TLS_TRUNCATED ? "the connection was cut off" : NULL;
+    size_t length;
     if (size == 0) {
         return;
     }
@@ -424,6 +427,10 @@ void golub_tls_describe(int code, char *text, size_t size)
         mbedtls_strerror(code, text, size);
         return;
     }
-    strncpy(text, own, size - 1);
-    text[size - 1] = 0;
+    length = strlen(own);
+    if (length >= size) {
+        length = size - 1;
+    }
+    memcpy(text, own, length);
+    text[length] = 0;
 }

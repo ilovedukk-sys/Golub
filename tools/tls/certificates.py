@@ -1,8 +1,9 @@
-"""Создаёт тестовые сертификаты: годные и негодные. Нужен пакет cryptography.
+"""Создаёт тестовые сертификаты: годные и негодные. Нужны пакет cryptography и программа openssl.
 Запуск: python tools/tls/certificates.py <папка>
 """
 import datetime
 import pathlib
+import subprocess
 import sys
 
 from cryptography import x509
@@ -16,12 +17,8 @@ now = datetime.datetime.now(datetime.timezone.utc)
 day = datetime.timedelta(days=1)
 
 
-def new_key(is_ec):
-    return ec.generate_private_key(ec.SECP256R1()) if is_ec else rsa.generate_private_key(65537, 2048)
-
-
-def create(name, host, issuer=None, is_ec=False, start=-1, end=100, is_ca=False):
-    key = new_key(is_ec)
+def create(name, host, issuer=None, is_ec=False, start=-1, end=100, is_ca=False, rsa_size=2048):
+    key = ec.generate_private_key(ec.SECP256R1()) if is_ec else rsa.generate_private_key(65537, rsa_size)
     subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, host)])
     issuer_name, issuer_key = (issuer[0].subject, issuer[1]) if issuer else (subject, key)
     builder = (x509.CertificateBuilder().subject_name(subject).issuer_name(issuer_name).public_key(key.public_key())
@@ -44,3 +41,13 @@ create("expired", "test.local", root, start=-30, end=-1)
 create("not-yet-valid", "test.local", root, start=10, end=100)
 create("untrusted-root", "test.local", stranger)
 create("self-signed", "test.local")
+create("weak-key", "test.local", root, rsa_size=1024)
+
+# Подписывать SHA-1 библиотека cryptography отказывается, а программа openssl ещё соглашается.
+key = rsa.generate_private_key(65537, 2048)
+request = x509.CertificateSigningRequestBuilder().subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "test.local")])).sign(key, hashes.SHA256())
+(target / "sha1.csr").write_bytes(request.public_bytes(serialization.Encoding.PEM))
+(target / "sha1.key").write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+(target / "sha1.ext").write_text("subjectAltName=DNS:test.local\n")
+subprocess.run(["openssl", "x509", "-req", "-sha1", "-days", "100", "-in", "sha1.csr", "-CA", "root.pem", "-CAkey", "root.key", "-set_serial", "1", "-extfile", "sha1.ext",
+                "-out", "sha1.pem"], cwd=target, check=True, stderr=subprocess.DEVNULL)
