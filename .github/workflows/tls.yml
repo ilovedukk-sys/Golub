@@ -1,34 +1,70 @@
-# Собирает ядро Golub.Tls вместе с Mbed TLS компилятором Windows Phone 8.1 и проверяет, что вышло.
-name: Проба Mbed TLS
+# Проверяет Golub.Tls: ядро на C, слой на C# и сборку компилятором Windows Phone 8.1.
+name: Golub.Tls
 
 on:
   push:
-    branches: ['claude/**']
+    branches: [main, 'stage-*', 'claude/**']
     paths:
       - src/Golub.Tls/**
+      - tests/Golub.Tls.Tests/**
       - tools/tls/**
-      - .github/workflows/tls-probe.yml
+      - tools/phone/**
+      - .github/actions/**
+      - .github/workflows/tls.yml
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: tls-probe-${{ github.ref }}
-  cancel-in-progress: false
+  group: tls-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOLUB_TLS_REQUIRED: 1 # здесь ядро обязано быть: без него тесты падают, а не пропускаются
 
 jobs:
-  probe:
-    name: Visual C++ 2013
+  tests:
+    name: Тесты
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Ядро с проверками памяти и серверы OpenSSL
+        run: |
+          python3 -m venv .venv && .venv/bin/pip install --quiet cryptography
+          python3 tools/tls/build_core.py --probe
+          out/tls/probe selftest
+          PATH=$PWD/.venv/bin:$PATH python tools/tls/certificates.py out/tls/certificates
+          python3 tools/tls/check.py out/tls/probe out/tls/certificates
+      - run: python3 tools/tls/build_core.py
+      - run: dotnet test --project tests/Golub.Tls.Tests
+      - name: Настоящие серверы, в том числе badssl.com
+        env:
+          GOLUB_TLS_LIVE: 1
+        run: |
+          dotnet build tests/Golub.Tls.Tests -v q
+          tests/Golub.Tls.Tests/bin/Debug/net10.0/Golub.Tls.Tests -class Golub.Tls.Tests.LiveTests -showLiveOutput
+
+  phone:
+    name: Компилятор Windows Phone 8.1
     runs-on: windows-2022
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
       - uses: ./.github/actions/wp81-tools
         with:
           cpp: 'true'
       - name: Исходники Mbed TLS
         run: python tools/tls/fetch.py D:/mbedtls
-      - name: Проба
+      - name: Сборка и проверка ядра
         shell: pwsh
         run: tools/tls/probe.ps1 D:\mbedtls\mbedtls-4.1.2 D:\probe
+      - name: Тесты с этим ядром
+        run: dotnet test --project tests/Golub.Tls.Tests

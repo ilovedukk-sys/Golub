@@ -23,7 +23,7 @@ $desktopHeaders = 'um', 'shared', 'winrt' | ForEach-Object { "$pf\Windows Kits\8
 function Invoke-Compiler($name, $arch, $headers, $options, $extra = @()) {
     $folder = "$Out\$name"
     New-Item -ItemType Directory -Force $folder | Out-Null
-    $bin = if ($arch -eq 'arm') { "$vc\bin\x86_arm" } else { "$vc\bin" }
+    $bin = @{ arm = "$vc\bin\x86_arm"; x86 = "$vc\bin"; x64 = "$vc\bin\x86_amd64" }[$arch]
     $env:PATH = "$bin;$vc\bin;$pf\Microsoft Visual Studio 12.0\Common7\IDE;$systemPath"
     $env:INCLUDE = (@("$vc\include") + $headers) -join ';'
     $arguments = @('/nologo', '/c', '/TC', '/O2', '/GS', '/W3', '/MD', '/FImsvc2013.h', "/Fo$folder\",
@@ -69,6 +69,17 @@ if (Test-Path "$Out\probe.exe") {
     if ($LASTEXITCODE -ne 0) { $failed += 'соединения' }
 }
 else { $failed += 'программа для проверки' }
+
+# И библиотека x64 для тестов .NET: out/tls/golub_tls.dll. Компилятор тот же, меняется только процессор.
+Invoke-Compiler 'library' 'x64' $desktopHeaders @('/DGOLUB_TLS_PC')
+New-Item -ItemType Directory -Force "$root\out\tls" | Out-Null
+$env:LIB = "$vc\lib\amd64;$pf\Windows Kits\8.1\Lib\winv6.3\um\x64"
+$objects = @(Get-ChildItem "$Out\library\*.obj" | ForEach-Object { "`"$($_.FullName)`"" })
+Set-Content "$Out\library\link.rsp" (@('/nologo', '/DLL', '/MACHINE:X64', "/OUT:$root\out\tls\golub_tls.dll", 'bcrypt.lib', 'kernel32.lib') + $objects) -Encoding ASCII
+& "$vc\bin\x86_amd64\link.exe" "@$Out\library\link.rsp" 2>&1 | ForEach-Object { "  $_" }
+if ($LASTEXITCODE -ne 0) { $failed += 'библиотека x64' }
+$env:PATH = $systemPath
+$env:INCLUDE = $env:LIB = ''
 
 # Настоящая DLL для телефона. Каких системных функций в Windows Phone 8.1 нет, видно только при компоновке.
 $msbuild = "$pf\MSBuild\14.0\Bin\MSBuild.exe"
