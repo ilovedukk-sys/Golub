@@ -12,6 +12,9 @@
 | `src/Golub.Client` | Вход, список чатов, история, отправка, файлы, обновления, кэш на диске |
 | `src/Golub.Media` | Отдельная [библиотека](src/Golub.Media/README.md) под лицензией MIT: картинки WebP и звук Ogg Opus, которых Windows Phone 8.1 не знает |
 | `src/Golub.Media.Phone` | Её часть, которой нужен телефон: WebP → `WriteableBitmap` |
+| `src/Golub.Tls` | Ещё одна отдельная [библиотека](src/Golub.Tls/README.md) под лицензией MIT: TLS 1.2 и 1.3 для любых приложений. «Голубь» ею не пользуется |
+| `src/Golub.Tls.Native`, `src/Golub.Tls.Phone` | Её части для телефона: компонент на C++/CX и `StreamSocket` |
+| `samples/Golub.Tls.Sample` | Приложение-пример к ней |
 | `src/Golub.Calls` | Звонки: поиск пути между телефонами, шифрование и звук, понятные официальным приложениям |
 | `src/Golub.Screens` | Содержимое экранов приложения без привязки к телефону |
 | `src/Golub.App` | Приложение для Windows Phone 8.1: разметка и всё, что зависит от телефона |
@@ -20,7 +23,7 @@
 | `src/Golub.Console` | Консольный клиент: проверка ядра на настоящих серверах |
 | `schema` | Схема API из TDLib, служебная схема MTProto, список нужных методов и типов |
 | `tests/Golub.Tests` | Тесты, имитация сервера Telegram и аккаунта на нём |
-| `tests/Golub.Media.Tests` | Тесты библиотеки Golub.Media |
+| `tests/Golub.Media.Tests`, `tests/Golub.Tls.Tests` | Тесты отдельных библиотек |
 
 ## Сборка и тесты
 
@@ -202,7 +205,7 @@ tools/update-schema.sh && tools/generate.sh
 
 Тексты лицензий сторонних частей — в [THIRD-PARTY.txt](THIRD-PARTY.txt), этот файл входит и в пакет приложения.
 
-Библиотека `src/Golub.Media` вместе с `src/Golub.Media.Phone` — под лицензией [MIT](src/Golub.Media/LICENSE).
+Библиотеки Golub.Media и Golub.Tls вместе с их частями для телефона — под лицензией [MIT](src/Golub.Media/LICENSE).
 
 Голосовые раскодирует и создаёт [Concentus](https://github.com/lostromb/concentus) 1.1.7, перевод кодека Opus на C#.
 Декодер WebP написан здесь по спецификациям RFC 6386 и RFC 9649.
