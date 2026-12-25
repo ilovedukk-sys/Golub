@@ -20,6 +20,8 @@
     <NoWarn>;2008</NoWarn>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <PlatformTarget>AnyCPU</PlatformTarget>
+    <!-- От ядра здесь нужно только описание типов, а оно от процессора не зависит. Нужную DLL приложению даст пакет. -->
+    <ResolveAssemblyWarnOrErrorOnTargetArchitectureMismatch>None</ResolveAssemblyWarnOrErrorOnTargetArchitectureMismatch>
     <OutputPath>bin\$(Configuration)\</OutputPath>
     <DocumentationFile>bin\$(Configuration)\Golub.Tls.Phone.xml</DocumentationFile>
     <DebugType>pdbonly</DebugType>
