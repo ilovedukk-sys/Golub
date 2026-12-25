@@ -89,28 +89,29 @@ sealed partial class FakeTelegram
 
     #region Содержимое аккаунта
 
-    public PeerId AddUser(long id, string name, bool isMin = false)
+    // Чаты добавляют и посреди теста, когда сервер уже отвечает на запросы из других потоков: отсюда блокировка.
+    public PeerId AddUser(long id, string name, bool isMin = false) => _server.Locked(() =>
     {
         Users[id] = new User { Id = id, FirstName = name, AccessHash = isMin ? null : id * 7, Min = isMin };
         _chats[PeerId.User(id)] = new FakeChat(PeerId.User(id), _common);
         return PeerId.User(id);
-    }
+    });
 
-    public PeerId AddGroup(long id, string title)
+    public PeerId AddGroup(long id, string title) => _server.Locked(() =>
     {
         var peer = PeerId.Group(id);
         Groups[peer] = new Chat { Id = id, Title = title, Photo = new ChatPhotoEmpty(), Date = Now, ParticipantsCount = 3, Version = 1 };
         _chats[peer] = new FakeChat(peer, _common);
         return peer;
-    }
+    });
 
-    public PeerId AddChannel(long id, string title, int pts = 1)
+    public PeerId AddChannel(long id, string title, int pts = 1) => _server.Locked(() =>
     {
         var peer = PeerId.Channel(id);
         Groups[peer] = new Channel { Id = id, Title = title, AccessHash = id * 11, Megagroup = true, Photo = new ChatPhotoEmpty(), Date = Now };
         _chats[peer] = new FakeChat(peer, new Box { Pts = pts });
         return peer;
-    }
+    });
 
     int NextId(FakeChat chat) => chat.Id.IsChannel ? ++chat.LastId : chat.LastId = ++_commonMessageId;
 
