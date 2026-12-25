@@ -19,6 +19,8 @@ function Invoke-MSBuild([string]$project, [string[]]$options) {
 python "$PSScriptRoot\fetch.py" $out
 if ($LASTEXITCODE -ne 0) { throw 'Исходники Mbed TLS не скачались' }
 foreach ($platform in 'ARM', 'Win32') { Invoke-MSBuild 'src\Golub.Tls.Native\Golub.Tls.Native.vcxproj' "/p:Platform=$platform" }
+New-Item -ItemType Directory -Force "$root\src\Golub.Tls.Native\bin\types" | Out-Null
+Copy-Item "$root\src\Golub.Tls.Native\bin\ARM\Golub.Tls.Native.winmd" "$root\src\Golub.Tls.Native\bin\types\"
 dotnet build "$root\src\Golub.Tls" -c Release -nologo -v q
 if ($LASTEXITCODE -ne 0) { throw 'Golub.Tls не собралась' }
 Invoke-MSBuild 'src\Golub.Tls.Phone\Golub.Tls.Phone.csproj' '/p:Platform=AnyCPU'

@@ -20,8 +20,6 @@
     <NoWarn>;2008</NoWarn>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <PlatformTarget>AnyCPU</PlatformTarget>
-    <!-- От ядра здесь нужно только описание типов, а оно от процессора не зависит. Нужную DLL приложению даст пакет. -->
-    <ResolveAssemblyWarnOrErrorOnTargetArchitectureMismatch>None</ResolveAssemblyWarnOrErrorOnTargetArchitectureMismatch>
     <OutputPath>bin\$(Configuration)\</OutputPath>
     <DocumentationFile>bin\$(Configuration)\Golub.Tls.Phone.xml</DocumentationFile>
     <DebugType>pdbonly</DebugType>
@@ -31,9 +29,10 @@
   <ItemGroup>
     <!-- Собирает обычный .NET SDK: dotnet build src/Golub.Tls -c Release -->
     <Reference Include="..\Golub.Tls\bin\Release\netstandard1.2\Golub.Tls.dll" />
-    <!-- Собирает MSBuild 14: src/Golub.Tls.Native. Описание типов одинаковое для ARM и x86. -->
+    <!-- Описание типов ядра: от процессора оно не зависит. Лежит отдельно от DLL, иначе MSBuild решил бы, что эта сборка только
+         для ARM. Кладёт его сюда tools/tls/pack.ps1, а саму DLL приложению даёт пакет. -->
     <Reference Include="Golub.Tls.Native">
-      <HintPath>..\Golub.Tls.Native\bin\ARM\Golub.Tls.Native.winmd</HintPath>
+      <HintPath>..\Golub.Tls.Native\bin\types\Golub.Tls.Native.winmd</HintPath>
       <IsWinMDFile>true</IsWinMDFile>
       <Private>False</Private>
     </Reference>
