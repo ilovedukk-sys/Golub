@@ -11,7 +11,7 @@ $pf = ${env:ProgramFiles(x86)}
 $msbuild = "$pf\MSBuild\14.0\Bin\MSBuild.exe"
 if (-not (Test-Path $msbuild)) { throw 'Нет MSBuild 14: поставьте Visual Studio 2015 с инструментами Windows Phone 8.1' }
 
-function Invoke-MSBuild($project, $options) {
+function Invoke-MSBuild([string]$project, [string[]]$options) {
     & $msbuild "$root\$project" /nologo /v:m /p:Configuration=Release /p:VisualStudioVersion=14.0 @options
     if ($LASTEXITCODE -ne 0) { throw "Не собралось: $project" }
 }
