@@ -73,7 +73,7 @@ foreach ($platform in 'ARM', 'Win32') {
     $folder = "$Out\component-$platform"
     New-Item -ItemType Directory -Force $folder | Out-Null
     $log = & $msbuild "$PSScriptRoot\component\Probe.vcxproj" /nologo /v:n /p:Configuration=Release "/p:Platform=$platform" /p:VisualStudioVersion=14.0 `
-        "/p:MbedTls=$Source" "/p:OutDir=$folder\\" "/p:IntDir=$folder\obj\\" 2>&1 | ForEach-Object { "$_" }
+        "/p:MbedTls=$Source" "/p:OutDir=$folder\" "/p:IntDir=$folder\obj\" 2>&1 | ForEach-Object { "$_" }
     $code = $LASTEXITCODE
     $errors = @($log | Where-Object { $_ -match ': (fatal )?error ' } | Sort-Object -Unique)
     "=== Компонент ${platform}: код $code, ошибок $($errors.Count)"
