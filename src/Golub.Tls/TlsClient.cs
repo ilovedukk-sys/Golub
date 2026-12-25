@@ -41,12 +41,14 @@ namespace Golub.Tls
             {
                 ITlsTransport transport = null;
                 ITlsEngine engine = null;
+                var stage = "The server is not reachable";
                 try
                 {
                     var factory = await GetFactoryAsync().ConfigureAwait(false);
                     var watch = Stopwatch.StartNew();
                     transport = await OpenAsync(host, port, limit).ConfigureAwait(false);
                     var connectTime = watch.Elapsed;
+                    stage = "The server accepted the connection but did not finish the TLS handshake";
                     engine = factory.Create(host);
                     var stream = new TlsStream(transport, engine, _options.IdleTimeout);
                     transport = null; // теперь за них отвечает поток
@@ -67,7 +69,7 @@ namespace Golub.Tls
                 }
                 catch (OperationCanceledException e)
                 {
-                    throw limit.Explain(e, "The server did not answer in " + _options.ConnectTimeout + ".");
+                    throw limit.Explain(e, stage + ": the limit of " + _options.ConnectTimeout + " is over.");
                 }
                 finally
                 {
