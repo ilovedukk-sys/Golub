@@ -106,12 +106,13 @@ namespace Golub.Media
         /// <summary>Раскодирует всю запись. Длина известна заранее, поэтому лишней памяти на это не уходит.</summary>
         internal short[] ReadAll(TimeSpan longest, CancellationToken cancellation)
         {
-            var max = (long)(Math.Max(0, longest.TotalSeconds) * Rate);
+            // В один массив больше шести часов стерео не поместится, что бы ни было написано в настройках.
+            var max = Math.Min(int.MaxValue / 2, (long)(Math.Max(0, longest.TotalSeconds) * Rate));
             while (NextPacket() != null)
             {
                 cancellation.ThrowIfCancellationRequested();
                 if (Math.Min(_loaded, _end) - _start > max)
-                    throw new MediaFormatException(MediaError.TooLarge, "The recording is longer than " + longest + ".");
+                    throw new MediaFormatException(MediaError.TooLarge, "The recording is longer than " + TimeSpan.FromSeconds(max / Rate) + ".");
             }
             var samples = new short[Math.Max(0, Math.Min(_loaded, _end) - _start) * Channels];
 

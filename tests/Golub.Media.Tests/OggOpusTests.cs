@@ -168,6 +168,18 @@ public class OggOpusTests
         Assert.Equal(MediaError.TooLarge, ErrorOf(Data("stereo"), new OggOpusOptions { MaxDuration = TimeSpan.FromSeconds(2.99) }));
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 400_000); // сам звук занял бы 576 КБ
         Assert.Equal(3, OggOpusDecoder.Decode(Data("stereo"), new OggOpusOptions { MaxDuration = TimeSpan.FromSeconds(3) }, Token).Duration.TotalSeconds);
+        // Восемь часов тишины в маленьком файле: столько не поместится ни в какой массив, даже если предела нет.
+        var pages = Pages(Data("usual"));
+        var silence = new byte[27 + 250 + 250 * 2];
+        pages[2].AsSpan(0, 27).CopyTo(silence);
+        silence[5] = 0;
+        silence[26] = 250;
+        silence.AsSpan(27, 250).Fill(2);
+        for (var i = 0; i < 250; i++)
+            (silence[277 + i * 2], silence[278 + i * 2]) = (0x1B, 0x02); // два кадра по 60 мс, оба пустые
+        var endless = Join([pages[0], pages[1], .. Enumerable.Repeat(silence, 8 * 3600 / 30)]);
+        Assert.InRange(endless.Length, 0, 800_000);
+        Assert.Equal(MediaError.TooLarge, ErrorOf(endless, new OggOpusOptions { MaxDuration = TimeSpan.MaxValue }));
         // Читать по частям можно запись любой длины.
         Assert.Equal(288000, ReadAll(new OggOpusReader(new MemoryStream(Data("stereo")), new OggOpusOptions { MaxDuration = TimeSpan.Zero })).Length);
     }
@@ -202,6 +214,12 @@ public class OggOpusTests
         spoiled[data.Length / 2] ^= 0x55;
         Assert.Equal(MediaError.Corrupt, ErrorOf(spoiled)); // страницу выдаёт контрольная сумма
         Assert.Equal(3, OggOpusDecoder.Decode(spoiled, accept, Token).Duration.TotalSeconds);
+
+        // Пропала страница, на которой пакет начинался: его остаток не играем, остальное — да.
+        var pages = Pages(data);
+        pages[3][5] |= 1;
+        Assert.Equal(MediaError.Corrupt, ErrorOf(Join(pages)));
+        Assert.Equal(2.9975, OggOpusDecoder.Decode(Join(pages), accept, Token).Duration.TotalSeconds, 0.0001);
 
         // Остался один заголовок.
         var head = Join(Pages(data).Take(1));

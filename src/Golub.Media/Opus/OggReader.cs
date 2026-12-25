@@ -24,7 +24,7 @@ namespace Golub.Media
         private readonly MemoryStream _unfinished = new MemoryStream();
         private readonly List<byte[]> _packets = new List<byte[]>();
         private bool _isUnfinished;
-        private bool _isTooLong;
+        private bool _isDropped;
         private int? _serial;
 
         /// <param name="acceptsDamaged">Испорченные места пропускать; иначе это ошибка.</param>
@@ -35,7 +35,7 @@ namespace Golub.Media
             _acceptsDamaged = acceptsDamaged;
         }
 
-        /// <summary>Пакеты, которые закончились на этой странице. Вместо слишком длинного стоит пустой.</summary>
+        /// <summary>Пакеты, которые закончились на этой странице. Вместо слишком длинного или неполного стоит пустой.</summary>
         public IList<byte[]> Packets
         {
             get { return _packets; }
@@ -52,7 +52,7 @@ namespace Golub.Media
             _stream.Position = _start;
             _packets.Clear();
             _unfinished.SetLength(0);
-            _isUnfinished = _isTooLong = IsLast = false;
+            _isUnfinished = _isDropped = IsLast = false;
             _serial = null;
         }
 
@@ -85,8 +85,9 @@ namespace Golub.Media
         {
             if (isContinued != _isUnfinished)
                 ReportDamage("A page of the Ogg file is missing.");
-            // Начало пакета потерялось: пропустим и остаток.
-            var isLost = isContinued && !_isUnfinished;
+            // Начало пакета потерялось: пропустим и остаток, сколько бы страниц он ни занял.
+            if (isContinued && !_isUnfinished)
+                _isDropped = true;
             if (!isContinued)
                 StartPacket();
 
@@ -96,16 +97,13 @@ namespace Golub.Media
             {
                 int length = _page[HeaderSize + i];
                 _isUnfinished = true;
-                if (_unfinished.Length + length > MaxPacket)
-                    _isTooLong = true;
-                else if (!isLost)
+                _isDropped |= _unfinished.Length + length > MaxPacket;
+                if (!_isDropped)
                     _unfinished.Write(_page, at, length);
                 at += length;
                 if (length == MaxPart)
                     continue; // пакет продолжается
-                if (!isLost)
-                    _packets.Add(_isTooLong ? new byte[0] : _unfinished.ToArray());
-                isLost = false;
+                _packets.Add(_isDropped ? new byte[0] : _unfinished.ToArray());
                 StartPacket();
             }
         }
@@ -113,7 +111,7 @@ namespace Golub.Media
         private void StartPacket()
         {
             _unfinished.SetLength(0);
-            _isUnfinished = _isTooLong = false;
+            _isUnfinished = _isDropped = false;
         }
 
         private bool ReadAnyPage()
