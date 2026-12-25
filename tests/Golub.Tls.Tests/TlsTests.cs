@@ -146,12 +146,13 @@ public class TlsTests
     [Fact]
     public async Task Chain_must_be_complete()
     {
-        var middle = TestCertificates.Create("CN=Middle", Certificates.Root, isAuthority: true);
-        var certificate = Certificates.Issue(TestCertificates.Host, issuer: middle);
-        await using (var server = new TestServer(certificate, Echo, chain: [middle]))
+        X509Certificate2 Middle(string name) => TestCertificates.Create(name, Certificates.Root, isAuthority: true);
+        var middle = Middle("CN=Middle");
+        await using (var server = new TestServer(Certificates.Issue(TestCertificates.Host, issuer: middle), Echo, chain: [middle]))
         using (var stream = await Client(server).ConnectAsync(TestCertificates.Host, 443, Token))
             Assert.Equal([1, 2], await ExchangeAsync(stream, [1, 2], 2));
-        await Refused(TlsError.UntrustedCertificate, certificate, SslProtocols.None);
+        // Центр здесь другой: в Windows сервер запоминает промежуточные сертификаты и прислал бы прежний и без просьбы.
+        await Refused(TlsError.UntrustedCertificate, Certificates.Issue(TestCertificates.Host, issuer: Middle("CN=Forgotten")), SslProtocols.None);
     }
 
     [Theory, InlineData("a.wild.local", true), InlineData("A.Wild.Local", true), InlineData("wild.local", false), InlineData("a.b.wild.local", false)]
