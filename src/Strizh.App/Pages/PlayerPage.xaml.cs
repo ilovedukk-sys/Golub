@@ -25,9 +25,9 @@ namespace Strizh.App
         // Пока палец ведёт ползунок, место меняется десятки раз в секунду. Перематывать стоит, когда он остановился.
         private static readonly TimeSpan SeekDelay = TimeSpan.FromMilliseconds(400);
 
-        // Качество и вид звука, которые подошли, остаются и для следующих видео.
+        // Качество и вид потока, которые подошли, остаются и для следующих видео.
         private static int _height = 480;
-        private static bool _isAdts;
+        private static PlayerMode _mode;
 
         private readonly DisplayRequest _display = new DisplayRequest();
         private readonly DispatcherTimer _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -44,6 +44,7 @@ namespace Strizh.App
         private TimeSpan _start; // откуда начать, когда видео откроется
         private DateTime _touched;
         private bool _isMovingLine;
+        private static string _refusals = ""; // какие виды потока телефон не принял и почему
         private int _opening;
 
         public PlayerPage()
@@ -106,9 +107,11 @@ namespace Strizh.App
                     return;
                 }
                 _streams = streams;
-                _source = new PlayerSource(streams, _isAdts);
+                _source = new PlayerSource(streams, _mode);
                 _source.Failed += OnSourceFailed;
+                _isMovingLine = true; // новая длина может подвинуть ползунок, но это не перемотка
                 Line.Maximum = Math.Max(1, streams.Length.TotalSeconds);
+                _isMovingLine = false;
                 Player.SetMediaStreamSource(_source.Source);
             }
             catch (Exception e)
@@ -146,14 +149,19 @@ namespace Strizh.App
         {
             if (_streams == null)
                 return;
-            // Если проигрыватель сломался, не показав ни кадра, а загрузка шла нормально, дело может быть в виде звука.
-            if (_error == null && !_measurements.IsOpened && !_isAdts)
-            {
-                _isAdts = true;
-                await OpenAsync(_position);
-                return;
-            }
             await Task.Delay(100); // причина от загрузчика идёт сюда через очередь и может прийти чуть позже
+            // Проигрыватель не открыл видео, хотя загрузка шла нормально: значит, ему не подошёл вид потока.
+            if (_error == null && !_measurements.IsOpened)
+            {
+                _refusals += "\n" + _mode + ": " + e.ErrorMessage;
+                if (_mode != PlayerMode.SoundOnly)
+                {
+                    _mode++;
+                    await OpenAsync(_position);
+                    return;
+                }
+                _mode = PlayerMode.Normal;
+            }
             ShowError(_error ?? new Exception("Проигрыватель телефона: " + e.ErrorMessage));
         }
 
@@ -277,13 +285,14 @@ namespace Strizh.App
         private string Describe(VideoStreams streams)
         {
             var format = streams.Picture.Format;
-            return format.Width + "×" + format.Height + ", " + format.FramesPerSecond + " к/с, " + streams.Client + (_isAdts ? ", ADTS" : "")
+            return format.Width + "×" + format.Height + ", " + format.FramesPerSecond + " к/с, " + streams.Client + ", " + _mode
                 + "\n" + _measurements.Describe()
                 + "\nзапас: видео " + Seconds(streams.Picture.BufferedUntil - _position) + ", звук " + Seconds(streams.Sound.BufferedUntil - _position)
                 + ", загрузка " + (streams.Picture.Speed / 1024).ToString("0") + " КБ/с"
                 + "\nкадров отдано " + _source.Frames + ", сбоев сети " + (streams.Picture.Failures + streams.Sound.Failures)
                 + ", новых ссылок " + (streams.Picture.Renewals + streams.Sound.Renewals) + ", сообщений о просмотре " + _reporter.Sent
-                + "\nпамять " + MemoryManager.AppMemoryUsage / 1048576 + " из " + MemoryManager.AppMemoryUsageLimit / 1048576 + " МБ";
+                + "\nпамять " + MemoryManager.AppMemoryUsage / 1048576 + " из " + MemoryManager.AppMemoryUsageLimit / 1048576 + " МБ"
+                + (_refusals.Length == 0 ? "" : "\nтелефон не принял:" + _refusals);
         }
 
         private static string Seconds(TimeSpan time)

@@ -50,6 +50,26 @@ public class LiveTests
         Assert.NotEqual(first.Items[0].Id, second.Items[0].Id);
     }
 
+    /// <summary>
+    /// Сервера видео, картинок и входа Google. Что они ответят, неважно: проверяется, что с ними можно установить соединение и что
+    /// их сертификатам есть чему доверять.
+    /// </summary>
+    [Theory]
+    [InlineData("https://redirector.googlevideo.com/")]
+    [InlineData("https://i.ytimg.com/vi/aqz-KE-bpKQ/mqdefault.jpg")]
+    [InlineData("https://yt3.ggpht.com/")]
+    [InlineData("https://s.youtube.com/")]
+    [InlineData("https://oauth2.googleapis.com/")]
+    [InlineData("https://www.googleapis.com/")]
+    public async Task Other_servers_are_reachable(string address)
+    {
+        using var response = await _http.GetAsync(address, Token);
+        var tls = Mode == "tls" ? TlsHttpHandler.ConnectionOf(response) : null;
+        Log($"{(int)response.StatusCode} {response.Content.Headers.ContentType}, {tls?.Version} {tls?.CipherSuite}");
+        if (address.EndsWith(".jpg"))
+            Assert.Equal("image/jpeg", response.Content.Headers.ContentType?.MediaType);
+    }
+
     /// <summary>Видео раскодирует не этот тест, а ffmpeg: папку для дорожек задаёт STRIZH_DUMP.</summary>
     [Fact]
     public async Task Video_is_loaded_with_seeking()

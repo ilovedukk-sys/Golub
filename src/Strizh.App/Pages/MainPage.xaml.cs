@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Strizh.Google;
+using Strizh.Media;
 using Strizh.YouTube;
 using Windows.Graphics.Display;
 using Windows.System;
@@ -107,7 +108,7 @@ namespace Strizh.App
         {
             if (e is HttpRequestException || e is OperationCanceledException)
                 return "Нет связи с сервером. " + e.Message;
-            return e is YouTubeException || e is GoogleException ? e.Message : e.GetType().Name + ": " + e.Message;
+            return e is YouTubeException || e is LinkRefusedException || e is GoogleException ? e.Message : e.GetType().Name + ": " + e.Message;
         }
 
         #endregion
