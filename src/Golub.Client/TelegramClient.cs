@@ -407,10 +407,13 @@ namespace Golub.Client
             return Current().JoinAsync(chat, cancellation);
         }
 
-        /// <summary>Отписывается от канала или выходит из супергруппы. Чат исчезнет из списка.</summary>
-        public Task LeaveAsync(PeerId chat, CancellationToken cancellation = default(CancellationToken))
+        /// <summary>Отписывается от канала или выходит из группы. Канал и супергруппа сразу исчезают из списка чатов.</summary>
+        /// <param name="deletesHistory">
+        /// Только для обычной группы: удалить переписку у себя, чтобы и она исчезла. Иначе группа останется в списке, прочитать её можно.
+        /// </param>
+        public Task LeaveAsync(PeerId chat, bool deletesHistory = false, CancellationToken cancellation = default(CancellationToken))
         {
-            return Current().LeaveAsync(chat, cancellation);
+            return Current().LeaveAsync(chat, deletesHistory, cancellation);
         }
 
         /// <summary>Отключает или включает звук чата. Состояние — в <see cref="ChatItem.MuteUntil"/>.</summary>

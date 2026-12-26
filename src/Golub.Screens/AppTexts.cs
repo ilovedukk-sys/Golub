@@ -44,14 +44,14 @@ namespace Golub.Screens
             return channel.JoinRequest ? T("подать заявку", "request to join") : channel.Broadcast ? T("подписаться", "subscribe") : T("вступить", "join");
         }
 
-        internal static string Leave(Channel channel)
+        internal static string Leave(ChatBase group)
         {
-            return channel.Broadcast ? T("отписаться", "unsubscribe") : T("выйти из группы", "leave group");
+            return (group as Channel)?.Broadcast == true ? T("отписаться", "unsubscribe") : T("выйти из группы", "leave group");
         }
 
-        internal static string LeaveTitle(Channel channel)
+        internal static string LeaveTitle(ChatBase group)
         {
-            return channel.Broadcast ? T("Отписаться от канала?", "Unsubscribe from this channel?") : T("Выйти из группы?", "Leave this group?");
+            return (group as Channel)?.Broadcast == true ? T("Отписаться от канала?", "Unsubscribe from this channel?") : T("Выйти из группы?", "Leave this group?");
         }
 
         internal static string LeaveExplanation(Channel channel)
@@ -60,6 +60,9 @@ namespace Golub.Screens
                 ? T("Чат исчезнет из списка. Вернуться можно в любой момент: он открыт для всех.", "The chat will disappear from the list. It is public, so you can come back at any time.")
                 : T("Чат исчезнет из списка. Он закрытый: вернуться можно будет только по приглашению.", "The chat will disappear from the list. It is private, so you will need an invitation to come back.");
         }
+
+        internal static string LeaveAndKeep { get { return T("выйти, а переписку оставить", "leave but keep the messages"); } }
+        internal static string LeaveAndDelete { get { return T("выйти и удалить переписку у себя", "leave and delete the messages for me"); } }
 
         public static string JoinRequested { get { return T("Заявка отправлена. Осталось дождаться, когда её одобрят.", "Request sent. Now wait for an admin to approve it."); } }
 

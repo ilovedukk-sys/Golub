@@ -253,7 +253,27 @@ sealed partial class FakeTelegram
     }
 
     // Открытый канал можно читать и не вступая в него.
-    bool IsClosed(FakeChat chat) => chat.IsLeft && ((Channel)Groups[chat.Id]).Username == null;
+    bool IsClosed(FakeChat chat) => chat.IsLeft && Groups[chat.Id] is not Channel { Username: not null };
+
+    // Из обычной группы вышли, но она остаётся в списке чатов, пока в ней есть сообщения.
+    TLObject LeaveGroup(MessagesDeleteChatUser request)
+    {
+        Assert.IsType<InputUserSelf>(request.UserId);
+        var chat = _chats[PeerId.Group(request.ChatId)];
+        var group = Copy((Chat)Groups[chat.Id]);
+        if (group.Left)
+            return Error(400, "USER_NOT_PARTICIPANT");
+        group.Left = true;
+        Groups[chat.Id] = group;
+        Quietly(() => Receive(chat.Id, "вышел", from: SelfId));
+        return Container([chat.Box.Log[^1].Update]);
+    }
+
+    MessagesAffectedHistory DeleteHistory(FakeChat chat)
+    {
+        var deleted = Delete(chat, [.. chat.Messages.Keys.Reverse().Take(HistoryPageSize)]);
+        return new() { Pts = deleted.Pts, PtsCount = deleted.PtsCount, Offset = chat.Top?.Id() ?? 0 };
+    }
 
     public static T Copy<T>(T value) where T : TLObject
     {
@@ -523,6 +543,10 @@ sealed partial class FakeTelegram
                 return Bool(true);
             case ChannelsJoinChannel.TLId:
                 return Joined(ChatOf(ChannelsJoinChannel.ReadBody(call.Body).Channel));
+            case MessagesDeleteChatUser.TLId:
+                return LeaveGroup(MessagesDeleteChatUser.ReadBody(call.Body));
+            case MessagesDeleteHistory.TLId:
+                return DeleteHistory(ChatOf(MessagesDeleteHistory.ReadBody(call.Body).Peer));
             case ChannelsLeaveChannel.TLId:
                 var leaving = ChatOf(ChannelsLeaveChannel.ReadBody(call.Body).Channel);
                 if (((Channel)Groups[leaving.Id]).Creator)

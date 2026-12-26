@@ -375,20 +375,32 @@ namespace Golub.Screens
         }
 
         /// <summary>Отписывается от канала или выходит из группы, если пользователь подтвердит.</summary>
-        /// <returns>true — вышли, экран можно закрывать.</returns>
+        /// <returns>true — чат исчез из списка, экран можно закрывать.</returns>
         public async Task<bool> LeaveAsync(ISettingsHost host)
         {
-            var channel = Rights.Leavable(_client, Chat);
-            if (_isLeaving || channel == null)
+            var group = Rights.Leavable(_client, Chat);
+            if (_isLeaving || group == null)
                 return false;
             _isLeaving = true;
             try
             {
-                if (!await host.ConfirmAsync(Texts.LeaveTitle(channel), Texts.LeaveExplanation(channel), Texts.Leave(channel)))
+                var channel = group as Channel;
+                var deletesHistory = false;
+                if (channel == null)
+                {
+                    // Обычная группа сама из списка не исчезнет, а удалять переписку без спроса нельзя.
+                    var chosen = await host.ChooseAsync(Texts.LeaveTitle(group), new[] { Texts.LeaveAndKeep, Texts.LeaveAndDelete }, -1);
+                    if (chosen < 0)
+                        return false;
+                    deletesHistory = chosen == 1;
+                }
+                else if (!await host.ConfirmAsync(Texts.LeaveTitle(group), Texts.LeaveExplanation(channel), Texts.Leave(group)))
+                {
                     return false;
+                }
                 Error = null;
-                _hasLeft = await TryAsync(() => _client.LeaveAsync(Chat)); // не отменяется вместе с экраном, как и вступление
-                return _hasLeft;
+                _hasLeft = await TryAsync(() => _client.LeaveAsync(Chat, deletesHistory)); // не отменяется вместе с экраном, как и вступление
+                return _hasLeft && (channel != null || deletesHistory);
             }
             finally
             {

@@ -900,12 +900,37 @@ namespace Golub.Client
             return JoinResult.Joined;
         }
 
-        public async Task LeaveAsync(PeerId chat, CancellationToken cancellation)
+        public async Task LeaveAsync(PeerId chat, bool deletesHistory, CancellationToken cancellation)
         {
-            InputChannelBase channel;
+            TLMethod<UpdatesBase> request;
             lock (_sync)
-                channel = _peers.InputChannel(chat);
-            Accept(await _api.CallAsync(new ChannelsLeaveChannel { Channel = channel }, cancellation).ConfigureAwait(false));
+                request = chat.IsChannel ? (TLMethod<UpdatesBase>)new ChannelsLeaveChannel { Channel = _peers.InputChannel(chat) }
+                    : new MessagesDeleteChatUser { ChatId = chat.Id, UserId = new InputUserSelf() };
+            Accept(await _api.CallAsync(request, cancellation).ConfigureAwait(false));
+            if (deletesHistory && !chat.IsChannel)
+                await DeleteHistoryAsync(chat, cancellation).ConfigureAwait(false);
+        }
+
+        // Обычная группа после выхода остаётся в списке чатов, пока в ней есть сообщения.
+        private async Task DeleteHistoryAsync(PeerId chat, CancellationToken cancellation)
+        {
+            MessagesDeleteHistory request;
+            lock (_sync)
+                request = new MessagesDeleteHistory { Peer = InputPeer(chat) };
+            int left;
+            do
+            {
+                // Длинную переписку сервер удаляет частями.
+                var answer = await _api.CallAsync(request, cancellation).ConfigureAwait(false);
+                Advance(chat, new MessagesAffectedMessages { Pts = answer.Pts, PtsCount = answer.PtsCount });
+                left = answer.Offset;
+            }
+            while (left > 0);
+            lock (_sync)
+            {
+                _api.Closed.ThrowIfCancellationRequested();
+                _handler.Forget(chat);
+            }
         }
 
         /// <param name="isMuted">true — без звука и уведомлений, пока не включат обратно.</param>

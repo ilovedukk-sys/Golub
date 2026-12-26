@@ -525,12 +525,49 @@ public class ChatScreenTests : TelegramFixture
     {
         ((Channel)Telegram.Groups[_channel]).Creator = true;
         Telegram.Receive(_channel, "моё");
-        Telegram.Receive(_group, "обычная группа");
         var client = await LogInAsync();
         var screen = Open(client, _channel);
         Assert.Null(screen.LeaveTitle);
         Assert.False(await _ui.Run(() => screen.LeaveAsync(new FakeHost())));
-        Assert.All(new[] { _group, _anna }, chat => Assert.Null(Open(client, chat).LeaveTitle));
+        Assert.Null(Open(client, _anna).LeaveTitle);
+    }
+
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task Small_group_can_be_left(bool deletes)
+    {
+        for (var i = 0; i < 9; i++)
+            Telegram.Receive(_group, "сообщение " + i);
+        Telegram.Receive(_anna, "привет");
+        var twin = Telegram.AddChannel(_group.Id, "Канал с тем же номером");
+        Telegram.Receive(twin, "он ни при чём");
+        Telegram.HistoryPageSize = 4; // переписку сервер удаляет частями
+        var client = await LogInAsync();
+        await Synced(client);
+        var screen = Open(client, _group);
+        Assert.Equal("выйти из группы", screen.LeaveTitle);
+
+        var host = new FakeHost();
+        host.Choose(null);
+        Assert.False(await _ui.Run(() => screen.LeaveAsync(host)));
+        Assert.DoesNotContain(MessagesDeleteChatUser.TLId, Telegram.Methods);
+
+        host.Choose(deletes ? "выйти и удалить переписку у себя" : "выйти, а переписку оставить");
+        Assert.Equal(deletes, await _ui.Run(() => screen.LeaveAsync(host)));
+        Assert.Null(screen.Error);
+        Assert.Equal(deletes, client.GetChat(_group) == null);
+        Assert.Equal(deletes, Telegram.Methods.Contains(MessagesDeleteHistory.TLId));
+        await Until(() => screen.LeaveTitle == null && !screen.CanWrite);
+        Assert.Equal(Texts.CannotWrite, screen.Note);
+        if (!deletes)
+            await Until(() => Shown(screen)[^1] == "вышел");
+        await Synced(client);
+        Telegram.Receive(twin, "и работает дальше");
+        Telegram.Receive(_anna, "ещё");
+        await Synced(client);
+        client = await ReopenAsync(client);
+        await Synced(client);
+        Assert.Equal(deletes, client.GetChat(_group) == null);
+        Assert.Empty(_ui.Errors);
     }
 
     [Fact]

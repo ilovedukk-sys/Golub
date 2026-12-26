@@ -643,6 +643,15 @@ namespace Golub.Client
             _events.RaiseChat(chat);
         }
 
+        /// <summary>Переписку удалили целиком: чата в списке больше нет.</summary>
+        public void Forget(PeerId chat)
+        {
+            _history.Reset(chat);
+            _dialogs.Remove(chat);
+            _events.RaiseHistoryLost(chat);
+            _events.RaiseChat(chat);
+        }
+
         // Пользователь вступил в канал, вышел из него или изменились его права. Сам канал пришёл вместе с обновлением.
         private void OnChannel(PeerId chat)
         {
