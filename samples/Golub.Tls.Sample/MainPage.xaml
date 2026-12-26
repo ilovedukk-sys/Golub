@@ -12,7 +12,10 @@
             <RowDefinition Height="Auto" />
             <RowDefinition />
         </Grid.RowDefinitions>
-        <TextBlock Text="Golub.Tls" Style="{ThemeResource SubheaderTextBlockStyle}" Margin="0,8,0,0" />
+        <StackPanel Margin="0,8,0,0">
+            <TextBlock Text="Golub.Tls" Style="{ThemeResource SubheaderTextBlockStyle}" />
+            <HyperlinkButton Content="github.com/ilovedukk-sys/Golub" NavigateUri="https://github.com/ilovedukk-sys/Golub" FontSize="17" />
+        </StackPanel>
         <TextBox x:Name="AddressBox" Grid.Row="1" Text="https://www.cloudflare.com/" InputScope="Url" />
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>

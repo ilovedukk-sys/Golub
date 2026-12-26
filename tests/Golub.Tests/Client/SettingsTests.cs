@@ -61,6 +61,9 @@ public sealed class SettingsTests : TelegramFixture
         Assert.Equal(("en", "English"), (_host.Language, Find(main, "язык").Value));
         await Tap(main, "вопросы о Telegram");
         Assert.Equal("https://telegram.org/faq", _host.Log[^1]);
+        Assert.Equal("github.com/ilovedukk-sys/Golub", Find(main, "исходный код и новые версии").Value);
+        await Tap(main, "исходный код и новые версии");
+        Assert.Equal("https://github.com/ilovedukk-sys/Golub", _host.Log[^1]);
         _host.Confirm(false);
         await Tap(main, "выйти из аккаунта");
         Assert.True(client.IsLoggedIn);

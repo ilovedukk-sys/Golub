@@ -9,6 +9,7 @@ namespace Golub.Screens
     {
         private const string Faq = "https://telegram.org/faq";
         private const string Policy = "https://telegram.org/privacy";
+        private const string Source = "github.com/ilovedukk-sys/Golub";
 
         public MainSettings(TelegramClient client, ISettingsHost host) : base(client, host, Texts.Settings)
         {
@@ -30,6 +31,9 @@ namespace Golub.Screens
             Header(Texts.HelpTitle);
             Link(Texts.FaqTitle, null, () => Host.OpenLink(Faq));
             Link(Texts.PolicyTitle, null, () => Host.OpenLink(Policy));
+            Header(Texts.AppName);
+            // Адрес виден и текстом: современный сайт браузер телефона может и не открыть.
+            Link(Texts.SourceTitle, Source, () => Host.OpenLink("https://" + Source));
             Link(Texts.LogOut, null, LogOutAsync);
             Note(Texts.AppName + " " + Host.Phone.Version + "\n" + Texts.Unofficial);
         }
