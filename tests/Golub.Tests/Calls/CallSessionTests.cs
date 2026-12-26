@@ -3,6 +3,14 @@ using Golub.Calls;
 
 namespace Golub.Tests;
 
+/// <summary>
+/// Звук в звонке идёт в темпе настоящего времени. Если процессор занят другими тестами, он рвётся, хотя сам звонок исправен,
+/// поэтому эти тесты идут отдельно от остальных.
+/// </summary>
+[CollectionDefinition(nameof(RealTimeCollection), DisableParallelization = true)]
+public class RealTimeCollection;
+
+[Collection(nameof(RealTimeCollection))]
 public sealed class CallSessionTests : IDisposable
 {
     static CancellationToken Token => TestContext.Current.CancellationToken;
