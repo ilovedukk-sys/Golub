@@ -532,6 +532,107 @@ public class ChatScreenTests : TelegramFixture
         Assert.Null(Open(client, _anna).LeaveTitle);
     }
 
+    /// <summary>Приглашение пришло в переписке с Анной.</summary>
+    async Task<(TelegramClient Client, ChatScreen Screen, FakeHost Host)> Invited()
+    {
+        Telegram.Receive(_anna, "заходи");
+        var client = await LogInAsync();
+        return (client, Open(client, _anna), new FakeHost());
+    }
+
+    [Theory, InlineData("канал", "подписаться"), InlineData("супергруппа", "вступить"), InlineData("группа", "вступить")]
+    public async Task Invite_shows_the_chat_and_lets_in(string kind, string action)
+    {
+        Telegram.AddPublicChannel(899, "Посторонний", null);
+        var place = kind switch
+        {
+            "канал" => Telegram.AddPublicChannel(900, "Закрытый клуб", null), "супергруппа" => Telegram.AddChannel(900, "Закрытый клуб"), _ => Telegram.AddGroup(900, "Закрытый клуб"),
+        };
+        if (place.IsChannel)
+            Telegram.Receive(place, "до нас");
+        Telegram.AddInvite("AbCd", place);
+        var (client, screen, host) = await Invited();
+
+        host.Confirm(false);
+        Assert.True((await _ui.Run(() => screen.AcceptInviteAsync(host, "AbCd"))).IsEmpty);
+        Assert.Equal("Закрытый клуб|" + action, host.Log[^1]);
+        Assert.Equal((kind == "канал" ? "Канал, 21 подписчик" : "Группа, 21 участник") + "\n\nО чём здесь говорят", host.Explanation);
+        Assert.DoesNotContain(MessagesImportChatInvite.TLId, Telegram.Methods); // посмотреть — ещё не значит вступить
+
+        host.Confirm();
+        Assert.Equal(place, await _ui.Run(() => screen.AcceptInviteAsync(host, "AbCd")));
+        Assert.Null(screen.Error);
+        await Until(() => client.GetChat(place) != null);
+        Telegram.Receive(place, "после нас");
+        await Synced(client);
+        var opened = Open(client, place);
+        await Until(() => Shown(opened)[^1] == "после нас");
+        Assert.Null(opened.JoinTitle);
+
+        // Второй раз спрашивать не о чем: чат просто открывается.
+        var questions = host.Log.Count;
+        Assert.Equal(place, await _ui.Run(() => screen.AcceptInviteAsync(host, "AbCd")));
+        Assert.Equal(questions, host.Log.Count);
+        Assert.True(host.IsDone);
+        Assert.Empty(_ui.Errors);
+    }
+
+    [Fact]
+    public async Task Left_group_can_be_entered_again_by_invite()
+    {
+        Telegram.Receive(_group, "старое");
+        var (client, screen, host) = await Invited();
+        var group = Open(client, _group);
+        host.Choose("выйти, а переписку оставить");
+        await _ui.Run(() => group.LeaveAsync(host));
+        Telegram.Invites["back"] = (_group, new ChatInvite { Title = "Группа", Photo = new PhotoEmpty(), ParticipantsCount = 3 });
+        host.Confirm();
+        Assert.Equal(_group, await _ui.Run(() => screen.AcceptInviteAsync(host, "back")));
+        var again = Open(client, _group);
+        Assert.Equal(["старое", "вышел", "теперь с нами"], Shown(again));
+        Assert.True(again.CanWrite);
+        await Synced(client);
+    }
+
+    [Fact]
+    public async Task Invite_may_be_refused()
+    {
+        Telegram.AddInvite("ask", Telegram.AddPublicChannel(900, "По заявкам", null), info => info.RequestNeeded = true);
+        Telegram.AddInvite("scam", Telegram.AddPublicChannel(901, "Обман", null), info => (info.Scam, info.About, info.ParticipantsCount) = (true, null, 0));
+        var (client, screen, host) = await Invited();
+
+        host.Confirm();
+        Assert.True((await _ui.Run(() => screen.AcceptInviteAsync(host, "ask"))).IsEmpty);
+        Assert.Equal(["По заявкам|подать заявку", Texts.JoinRequested], host.Log);
+        Assert.EndsWith("Вступление одобряет администратор.", host.Explanation);
+
+        host.Confirm(false);
+        await _ui.Run(() => screen.AcceptInviteAsync(host, "scam"));
+        Assert.Equal("Канал\n\nОсторожно: Telegram пометил этот чат как мошеннический.", host.Explanation);
+
+        await _ui.Run(() => screen.AcceptInviteAsync(host, "old"));
+        Assert.Equal("Приглашение больше не действует.", screen.Error);
+
+        // Платное приглашение: деньги приложение не тратит и вступить не пробует.
+        var price = new TLOpaque([.. BitConverter.GetBytes(0x05416d58), .. BitConverter.GetBytes(2592000), .. BitConverter.GetBytes(100L)]);
+        Telegram.AddInvite("paid", Telegram.AddPublicChannel(902, "За деньги", null), info => info.SubscriptionPricing = price);
+        var tries = Telegram.Methods.Count(m => m == MessagesImportChatInvite.TLId);
+        Assert.True((await _ui.Run(() => screen.AcceptInviteAsync(host, "paid"))).IsEmpty);
+        Assert.StartsWith("Это платная подписка", host.Log[^1]);
+        Assert.Equal(tries, Telegram.Methods.Count(m => m == MessagesImportChatInvite.TLId));
+        Assert.Null(screen.Error);
+
+        // Канал, который разрешено смотреть не вступая.
+        Telegram.Override = call => call.Method == MessagesCheckChatInvite.TLId
+            ? new ChatInvitePeek { Chat = Telegram.Groups[PeerId.Channel(901)], Expires = 2000000000 } : null;
+        host.Confirm(false);
+        await _ui.Run(() => screen.AcceptInviteAsync(host, "peek"));
+        Assert.Equal(("Обман|подписаться", "Канал"), (host.Log[^1], host.Explanation));
+        Assert.True(host.IsDone);
+        await Synced(client);
+        Assert.Empty(_ui.Errors);
+    }
+
     [Theory, InlineData(true), InlineData(false)]
     public async Task Small_group_can_be_left(bool deletes)
     {

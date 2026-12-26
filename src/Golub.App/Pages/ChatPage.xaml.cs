@@ -637,6 +637,13 @@ namespace Golub.App
                 await ProxySettings.OfferAsync(App.Client, SettingsHost.Current, link.Proxy);
                 return;
             }
+            if (link.Invite != null)
+            {
+                var invited = await _screen.AcceptInviteAsync(SettingsHost.Current, link.Invite);
+                if (!invited.IsEmpty && Frame.Content == this) // пока сервер отвечал, со страницы могли уйти
+                    Frame.Navigate(typeof(ChatPage), new ChatAddress(invited));
+                return;
+            }
             if (link.Link != null)
             {
                 if (!needsQuestion || await ConfirmAsync(link.Link.AbsoluteUri))

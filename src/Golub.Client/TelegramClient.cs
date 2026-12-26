@@ -407,6 +407,19 @@ namespace Golub.Client
             return Current().JoinAsync(chat, cancellation);
         }
 
+        /// <summary>Узнаёт, куда ведёт приглашение, никуда не вступая.</summary>
+        /// <param name="invite">Код из ссылки t.me/+код.</param>
+        public Task<ChatInviteBase> CheckInviteAsync(string invite, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().Lookup.CheckInviteAsync(invite, cancellation);
+        }
+
+        /// <summary>Вступает в канал или группу по приглашению.</summary>
+        public Task<InviteAnswer> JoinAsync(string invite, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().JoinAsync(invite, cancellation);
+        }
+
         /// <summary>Отписывается от канала или выходит из группы. Канал и супергруппа сразу исчезают из списка чатов.</summary>
         /// <param name="deletesHistory">
         /// Только для обычной группы: удалить переписку у себя, чтобы и она исчезла. Иначе группа останется в списке, прочитать её можно.

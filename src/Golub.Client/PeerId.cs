@@ -95,6 +95,12 @@ namespace Golub.Client
             }
         }
 
+        /// <returns>Пустой адрес, если это не группа и не канал.</returns>
+        public static PeerId From(ChatBase group)
+        {
+            return Peers.IdOf(group);
+        }
+
         /// <summary>Чат, в котором находится сообщение.</summary>
         public static PeerId Of(MessageBase message)
         {

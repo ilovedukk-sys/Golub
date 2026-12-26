@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Golub.Client;
 using Golub.MTProto;
 using Golub.TL.Api;
@@ -43,6 +44,26 @@ namespace Golub.Screens
         {
             return channel.JoinRequest ? T("подать заявку", "request to join") : channel.Broadcast ? T("подписаться", "subscribe") : T("вступить", "join");
         }
+
+        internal static string Join(ChatInvite invite)
+        {
+            return invite.RequestNeeded ? T("подать заявку", "request to join") : invite.Broadcast ? T("подписаться", "subscribe") : T("вступить", "join");
+        }
+
+        /// <summary>Куда зовут: число участников, описание и предупреждение.</summary>
+        internal static string InviteText(ChatInvite invite)
+        {
+            var lines = new[]
+            {
+                (invite.Broadcast ? T("Канал", "Channel") : T("Группа", "Group")) + (invite.ParticipantsCount == 0 ? "" : ", " + Members(invite.ParticipantsCount, invite.Broadcast)),
+                invite.Scam || invite.Fake ? T("Осторожно: Telegram пометил этот чат как мошеннический.", "Be careful: Telegram has marked this chat as a scam.") : null,
+                invite.About,
+                invite.RequestNeeded ? T("Вступление одобряет администратор.", "An admin has to approve new members.") : null,
+            };
+            return string.Join("\n\n", lines.Where(line => !string.IsNullOrWhiteSpace(line)));
+        }
+
+        internal static string InviteIsPaid { get { return T("Это платная подписка. Оформить её здесь нельзя, сделайте это с другого устройства.", "This is a paid subscription. You cannot buy it here, use another device."); } }
 
         internal static string Leave(ChatBase group)
         {

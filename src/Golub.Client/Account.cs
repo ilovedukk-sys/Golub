@@ -881,23 +881,36 @@ namespace Golub.Client
 
         public async Task<JoinResult> JoinAsync(PeerId chat, CancellationToken cancellation)
         {
-            InputChannelBase channel;
+            ChannelsJoinChannel request;
             lock (_sync)
-                channel = _peers.InputChannel(chat);
+                request = new ChannelsJoinChannel { Channel = _peers.InputChannel(chat) };
+            return (await JoinAsync(request, cancellation).ConfigureAwait(false)).Result;
+        }
+
+        public Task<InviteAnswer> JoinAsync(string invite, CancellationToken cancellation)
+        {
+            return JoinAsync(new MessagesImportChatInvite { Hash = invite }, cancellation);
+        }
+
+        private async Task<InviteAnswer> JoinAsync(TLMethod<MessagesChatInviteJoinResultBase> request, CancellationToken cancellation)
+        {
             MessagesChatInviteJoinResultBase answer;
             try
             {
-                answer = await _api.CallAsync(new ChannelsJoinChannel { Channel = channel }, cancellation).ConfigureAwait(false);
+                answer = await _api.CallAsync(request, cancellation).ConfigureAwait(false);
             }
             catch (RpcException e) when (e.Type == "INVITE_REQUEST_SENT")
             {
-                return JoinResult.Requested;
+                return new InviteAnswer(JoinResult.Requested, default(PeerId));
             }
-            var joined = answer as MessagesChatInviteJoinResultOk;
-            if (joined == null)
-                return JoinResult.NeedsCheck;
-            Accept(joined.Updates);
-            return JoinResult.Joined;
+            var updates = (answer as MessagesChatInviteJoinResultOk)?.Updates;
+            if (updates == null)
+                return new InviteAnswer(JoinResult.NeedsCheck, default(PeerId));
+            Accept(updates);
+            // Вместе с каналом сервер может прислать и связанную с ним группу, в которую никто не вступал.
+            var chats = (updates as Updates)?.Chats ?? (updates as UpdatesCombined)?.Chats ?? new ChatBase[0];
+            var joined = chats.FirstOrDefault(chat => (chat as Channel)?.Left == false || (chat as Chat)?.Left == false);
+            return new InviteAnswer(JoinResult.Joined, joined == null ? default(PeerId) : PeerId.From(joined));
         }
 
         public async Task LeaveAsync(PeerId chat, bool deletesHistory, CancellationToken cancellation)

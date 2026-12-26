@@ -89,6 +89,15 @@ namespace Golub.Client
             return PeerId.From(answer.Peer);
         }
 
+        public async Task<ChatInviteBase> CheckInviteAsync(string invite, CancellationToken cancellation)
+        {
+            var answer = await _api.CallAsync(new MessagesCheckChatInvite { Hash = invite }, cancellation).ConfigureAwait(false);
+            var chat = (answer as ChatInviteAlready)?.Chat;
+            if (chat != null)
+                Remember(new UserBase[0], new[] { chat });
+            return answer;
+        }
+
         public async Task<FoundPeers> FindPeersAsync(string text, CancellationToken cancellation)
         {
             var answer = await _api.CallAsync(new ContactsSearch { Q = text, Limit = MaxPeers }, cancellation).ConfigureAwait(false);

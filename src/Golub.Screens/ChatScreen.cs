@@ -59,6 +59,7 @@ namespace Golub.Screens
         private bool _isJoining;
         private bool _isJoinRequested;
         private bool _isLeaving;
+        private bool _isInviting;
         private bool _hasLeft;
         private MessageRow _target;
         private bool _isEditing;
@@ -372,6 +373,51 @@ namespace Golub.Screens
             IsJoining = false;
             if (!_closing.IsCancellationRequested)
                 RefreshHeader();
+        }
+
+        /// <summary>Показывает, куда ведёт приглашение из сообщения, и вступает, если пользователь согласен.</summary>
+        /// <returns>Чат, который теперь можно открыть; пустой, если вступить не вышло или пользователь передумал.</returns>
+        public async Task<PeerId> AcceptInviteAsync(ISettingsHost host, string code)
+        {
+            var chat = default(PeerId);
+            if (_isInviting)
+                return chat;
+            _isInviting = true;
+            Error = null;
+            await TryAsync(async () => chat = await AcceptAsync(host, code));
+            _isInviting = false;
+            return chat;
+        }
+
+        private async Task<PeerId> AcceptAsync(ISettingsHost host, string code)
+        {
+            var nowhere = default(PeerId);
+            var answer = await _client.CheckInviteAsync(code, _closing.Token);
+            var already = answer as ChatInviteAlready;
+            if (already != null)
+                return PeerId.From(already.Chat);
+            var invite = answer as ChatInvite ?? InviteTo((answer as ChatInvitePeek)?.Chat as Channel);
+            if (invite.SubscriptionPricing != null && !invite.CanRefulfillSubscription)
+            {
+                await host.TellAsync(Texts.InviteIsPaid);
+                return nowhere;
+            }
+            if (!await host.ConfirmAsync(invite.Title, Texts.InviteText(invite), Texts.Join(invite)))
+                return nowhere;
+            var joined = await _client.JoinAsync(code); // не отменяется вместе с экраном, как и подписка
+            if (joined.Result != JoinResult.Joined)
+                await host.TellAsync(joined.Result == JoinResult.Requested ? Texts.JoinRequested : Texts.JoinNeedsCheck);
+            return joined.Chat;
+        }
+
+        // Некоторые каналы сервер разрешает какое-то время смотреть, не вступая. Здесь приглашение в них такое же, как в остальные.
+        private static ChatInvite InviteTo(Channel channel)
+        {
+            return new ChatInvite
+            {
+                Title = channel?.Title ?? "", Broadcast = channel?.Broadcast == true, RequestNeeded = channel?.JoinRequest == true,
+                ParticipantsCount = channel?.ParticipantsCount ?? 0, Scam = channel?.Scam == true, Fake = channel?.Fake == true,
+            };
         }
 
         /// <summary>Отписывается от канала или выходит из группы, если пользователь подтвердит.</summary>

@@ -75,6 +75,14 @@ namespace Golub.Screens
                     return T("Вы уже не состоите в этом чате.", "You are no longer in this chat.");
                 case "USER_CREATOR":
                     return T("Это ваш канал: выйти из него нельзя, пока вы им владеете.", "You own this channel, so you cannot leave it.");
+                case "INVITE_HASH_EXPIRED":
+                case "INVITE_HASH_INVALID":
+                case "INVITE_HASH_EMPTY":
+                    return T("Приглашение больше не действует.", "This invite link is no longer valid.");
+                case "USER_ALREADY_PARTICIPANT":
+                    return T("Вы уже состоите в этом чате.", "You are already in this chat.");
+                case "STARS_PAYMENT_REQUIRED":
+                    return InviteIsPaid;
                 case "USERS_TOO_MUCH":
                     return T("В этой группе больше нет мест.", "This group is full.");
                 case "CHANNEL_PRIVATE":

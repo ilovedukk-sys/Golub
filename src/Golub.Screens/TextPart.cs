@@ -22,7 +22,7 @@ namespace Golub.Screens
     /// <summary>Кусок текста с одним оформлением.</summary>
     public sealed class TextPart
     {
-        internal TextPart(string text, TextStyle style, Uri link, string username, PeerId person, int messageId = 0, Proxy proxy = null)
+        internal TextPart(string text, TextStyle style, Uri link, string username, PeerId person, int messageId = 0, Proxy proxy = null, string invite = null)
         {
             Text = text;
             Style = style;
@@ -31,6 +31,7 @@ namespace Golub.Screens
             Person = person;
             MessageId = messageId;
             Proxy = proxy;
+            Invite = invite;
         }
 
         public string Text { get; }
@@ -51,9 +52,12 @@ namespace Golub.Screens
         /// <summary>Ссылка предлагает подключиться через прокси; null — не предлагает.</summary>
         public Proxy Proxy { get; }
 
+        /// <summary>Код приглашения в закрытый канал или группу; null — ссылка не о том.</summary>
+        public string Invite { get; }
+
         public bool IsLink
         {
-            get { return Link != null || Proxy != null || Username != null || !Person.IsEmpty; }
+            get { return Link != null || Proxy != null || Invite != null || Username != null || !Person.IsEmpty; }
         }
 
         /// <summary>Текст обещает не тот адрес, который откроется: перед переходом нужно показать настоящий.</summary>
@@ -112,12 +116,15 @@ namespace Golub.Screens
 
             var proxy = address == null ? null : Proxy.Parse(address);
             Uri link;
-            if (proxy != null || address == null || !Uri.TryCreate(address, UriKind.Absolute, out link) || !IsSafe(link))
+            if (proxy != null || address == null || !Uri.TryCreate(address, UriKind.Absolute, out link))
+                link = null;
+            var invite = link == null ? null : InviteIn(link);
+            if (invite != null || link != null && !IsSafe(link))
                 link = null;
             var messageId = 0;
             if (link != null)
                 username = ChatIn(link, out messageId);
-            return new TextPart(piece, style, username == null ? link : null, username, person, messageId, proxy);
+            return new TextPart(piece, style, username == null ? link : null, username, person, messageId, proxy, invite);
         }
 
         // Другие схемы запускают программы телефона, а адрес прислал неизвестно кто.
@@ -126,12 +133,38 @@ namespace Golub.Screens
             return link.Scheme == "http" || link.Scheme == "https" || link.Scheme == "mailto" || link.Scheme == "tel";
         }
 
+        private static bool IsTelegram(Uri link)
+        {
+            return (link.Scheme == "http" || link.Scheme == "https") && (link.Host == "t.me" || link.Host == "telegram.me" || link.Host == "www.t.me");
+        }
+
+        /// <summary>Приглашения: t.me/+код, прежний вид t.me/joinchat/код и tg://join?invite=код.</summary>
+        /// <returns>Код или null.</returns>
+        private static string InviteIn(Uri link)
+        {
+            string code = null;
+            if (IsTelegram(link))
+            {
+                var path = Uri.UnescapeDataString(link.AbsolutePath).Trim('/').Split('/');
+                if (path.Length == 1 && path[0].StartsWith("+", StringComparison.Ordinal))
+                    code = path[0].Substring(1);
+                else if (path.Length == 2 && path[0] == "joinchat")
+                    code = path[1];
+            }
+            else if (link.Scheme == "tg" && link.Host == "join")
+            {
+                code = link.Query.TrimStart('?').Split('&').Where(pair => pair.StartsWith("invite=", StringComparison.Ordinal)).Select(pair => pair.Substring(7)).FirstOrDefault();
+            }
+            // Из одних цифр состоит не приглашение, а номер телефона: t.me/+79990000000.
+            return string.IsNullOrEmpty(code) || code.All(char.IsDigit) || !code.All(c => c == '_' || c == '-' || c < 128 && char.IsLetterOrDigit(c)) ? null : code;
+        }
+
         /// <summary>Ссылки вида t.me/имя и t.me/имя/номер ведут в чат, который открывается прямо здесь.</summary>
         /// <returns>Имя пользователя или null.</returns>
         private static string ChatIn(Uri link, out int messageId)
         {
             messageId = 0;
-            if (link.Host != "t.me" && link.Host != "telegram.me" && link.Host != "www.t.me")
+            if (!IsTelegram(link))
                 return null;
             var path = link.AbsolutePath.Trim('/').Split('/');
             var name = path[0];

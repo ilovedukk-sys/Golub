@@ -255,6 +255,59 @@ sealed partial class FakeTelegram
     // Открытый канал можно читать и не вступая в него.
     bool IsClosed(FakeChat chat) => chat.IsLeft && Groups[chat.Id] is not Channel { Username: not null };
 
+    /// <summary>Приглашения: код и чат, куда он ведёт.</summary>
+    public Dictionary<string, (PeerId Chat, ChatInvite Info)> Invites { get; } = [];
+
+    /// <summary>Закрытый канал или группа, где аккаунта нет, и приглашение туда.</summary>
+    public PeerId AddInvite(string code, PeerId chat, Action<ChatInvite> change = null) => _server.Locked(() =>
+    {
+        _chats[chat].IsLeft = true;
+        var channel = Groups[chat] as Channel;
+        if (channel != null)
+            channel.Left = true;
+        else
+            ((Chat)Groups[chat]).Left = true;
+        var info = new ChatInvite
+        {
+            Channel = channel != null, Broadcast = channel?.Broadcast == true, Megagroup = channel?.Megagroup == true,
+            Title = channel?.Title ?? ((Chat)Groups[chat]).Title, About = "О чём здесь говорят", Photo = new PhotoEmpty(), ParticipantsCount = 21,
+        };
+        change?.Invoke(info);
+        Invites[code] = (chat, info);
+        return chat;
+    });
+
+    bool IsMember(PeerId chat) => Groups[chat] is Channel { Left: false } or Chat { Left: false };
+
+    TLObject CheckInvite(string code) => !Invites.TryGetValue(code, out var invite) ? Error(400, "INVITE_HASH_EXPIRED")
+        : IsMember(invite.Chat) ? new ChatInviteAlready { Chat = Groups[invite.Chat] } : invite.Info;
+
+    TLObject UseInvite(string code)
+    {
+        if (!Invites.TryGetValue(code, out var invite))
+            return Error(400, "INVITE_HASH_EXPIRED");
+        if (IsMember(invite.Chat))
+            return Error(400, "USER_ALREADY_PARTICIPANT");
+        if (invite.Info.RequestNeeded)
+            return Error(400, "INVITE_REQUEST_SENT");
+        MessagesChatInviteJoinResultOk answer;
+        if (invite.Chat.IsChannel)
+        {
+            answer = Joined(_chats[invite.Chat]);
+        }
+        else
+        {
+            var group = Copy((Chat)Groups[invite.Chat]);
+            group.Left = _chats[invite.Chat].IsLeft = false;
+            Groups[invite.Chat] = group;
+            Quietly(() => Receive(invite.Chat, "теперь с нами", from: SelfId));
+            answer = new() { Updates = Container([_chats[invite.Chat].Box.Log[^1].Update]) };
+        }
+        // Настоящий сервер перечисляет только те чаты, о которых речь, и связанный чат может стоять первым.
+        ((Updates)answer.Updates).Chats = [.. Groups.Values.Where(g => !IsMember(PeerId.From(g))).Take(1), Groups[invite.Chat]];
+        return answer;
+    }
+
     // Из обычной группы вышли, но она остаётся в списке чатов, пока в ней есть сообщения.
     TLObject LeaveGroup(MessagesDeleteChatUser request)
     {
@@ -543,6 +596,10 @@ sealed partial class FakeTelegram
                 return Bool(true);
             case ChannelsJoinChannel.TLId:
                 return Joined(ChatOf(ChannelsJoinChannel.ReadBody(call.Body).Channel));
+            case MessagesCheckChatInvite.TLId:
+                return CheckInvite(MessagesCheckChatInvite.ReadBody(call.Body).Hash);
+            case MessagesImportChatInvite.TLId:
+                return UseInvite(MessagesImportChatInvite.ReadBody(call.Body).Hash);
             case MessagesDeleteChatUser.TLId:
                 return LeaveGroup(MessagesDeleteChatUser.ReadBody(call.Body));
             case MessagesDeleteHistory.TLId:
