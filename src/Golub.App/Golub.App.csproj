@@ -253,7 +253,7 @@
   </PropertyGroup>
   <Target Name="NumberManifest" BeforeTargets="_ValidatePresenceOfAppxManifestItems">
     <Copy SourceFiles="Package.appxmanifest" DestinationFiles="$(NumberedManifest)" />
-    <XmlPoke XmlInputPath="$(NumberedManifest)" Query="/*[local-name()='Package']/*[local-name()='Identity']/@Version" Value="1.1.0.$(BuildNumber)" />
+    <XmlPoke XmlInputPath="$(NumberedManifest)" Query="/*[local-name()='Package']/*[local-name()='Identity']/@Version" Value="1.2.0.$(BuildNumber)" />
     <ItemGroup>
       <AppxManifest Remove="@(AppxManifest)" />
       <AppxManifest Include="$(NumberedManifest)" />
