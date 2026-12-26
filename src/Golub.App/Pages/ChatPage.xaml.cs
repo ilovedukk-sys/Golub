@@ -62,7 +62,6 @@ namespace Golub.App
             InitializeComponent();
             NavigationCacheMode = NavigationCacheMode.Required; // после просмотра фото прокрутка останется на месте
             Input.PlaceholderText = Texts.WriteHint;
-            CannotWriteText.Text = Texts.CannotWrite;
             CancelButton.Label = Texts.Cancel;
             CallButton.Label = Texts.CallAction;
             StickerButton.Label = Texts.StickerLabel;
@@ -287,7 +286,11 @@ namespace Golub.App
             ChannelAd.Show(_screen.Chat.IsChannel ? _screen.Ad : null);
             BotAd.Show(_screen.Chat.IsUser ? _screen.Ad : null);
             Input.Visibility = VisibleIf(_screen.CanWrite && !IsRecording);
-            CannotWriteText.Visibility = VisibleIf(!_screen.CanWrite);
+            CannotWriteText.Text = _screen.Note ?? "";
+            CannotWriteText.Visibility = VisibleIf(_screen.Note != null);
+            JoinButton.Content = _screen.JoinTitle;
+            JoinButton.Visibility = VisibleIf(_screen.JoinTitle != null);
+            JoinButton.IsEnabled = !_screen.IsJoining;
             StickerButton.IsEnabled = PhotoButton.IsEnabled = FileButton.IsEnabled = _screen.CanWrite && !_screen.IsEditing;
             StickerButton.Visibility = PhotoButton.Visibility = FileButton.Visibility = VisibleIf(!IsRecording);
             CancelButton.Visibility = RecordingText.Visibility = VisibleIf(IsRecording);
@@ -659,6 +662,11 @@ namespace Golub.App
         private void OnHeaderTapped(object sender, TappedRoutedEventArgs e)
         {
             Frame.Navigate(typeof(ProfilePage), _screen.Chat);
+        }
+
+        private async void OnJoin(object sender, RoutedEventArgs e)
+        {
+            await _screen.JoinAsync();
         }
 
         private void OnCall(object sender, RoutedEventArgs e)

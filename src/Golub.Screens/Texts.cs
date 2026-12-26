@@ -69,6 +69,12 @@ namespace Golub.Screens
                     return T("Удалить это сообщение нельзя.", "You cannot delete this message.");
                 case "CHAT_FORWARDS_RESTRICTED":
                     return T("Пересылать сообщения из этого чата запрещено.", "Forwarding from this chat is not allowed.");
+                case "CHANNELS_TOO_MUCH":
+                    return T("Вы уже состоите в стольких каналах и группах, сколько разрешает сервер.", "You have already joined as many channels and groups as the server allows.");
+                case "USERS_TOO_MUCH":
+                    return T("В этой группе больше нет мест.", "This group is full.");
+                case "CHANNEL_PRIVATE":
+                    return T("Этот чат закрыт для вас.", "This chat is closed to you.");
                 case "PHOTO_INVALID_DIMENSIONS":
                 case "IMAGE_PROCESS_FAILED":
                     return T("Сервер не смог обработать это изображение. Отправьте его файлом.", "The server could not process this image. Send it as a file.");

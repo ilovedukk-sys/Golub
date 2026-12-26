@@ -879,6 +879,27 @@ namespace Golub.Client
             Accept(await _api.CallAsync(request, cancellation).ConfigureAwait(false));
         }
 
+        public async Task<JoinResult> JoinAsync(PeerId chat, CancellationToken cancellation)
+        {
+            InputChannelBase channel;
+            lock (_sync)
+                channel = _peers.InputChannel(chat);
+            MessagesChatInviteJoinResultBase answer;
+            try
+            {
+                answer = await _api.CallAsync(new ChannelsJoinChannel { Channel = channel }, cancellation).ConfigureAwait(false);
+            }
+            catch (RpcException e) when (e.Type == "INVITE_REQUEST_SENT")
+            {
+                return JoinResult.Requested;
+            }
+            var joined = answer as MessagesChatInviteJoinResultOk;
+            if (joined == null)
+                return JoinResult.NeedsCheck;
+            Accept(joined.Updates);
+            return JoinResult.Joined;
+        }
+
         /// <param name="isMuted">true — без звука и уведомлений, пока не включат обратно.</param>
         public async Task SetMutedAsync(PeerId chat, bool isMuted, CancellationToken cancellation)
         {

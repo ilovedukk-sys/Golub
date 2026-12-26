@@ -554,14 +554,7 @@ public class UpdateTests : TelegramFixture
         Assert.Null(client.GetChat(_channel));
 
         // Вернули.
-        Server.Locked(() =>
-        {
-            var channel = FakeTelegram.Copy((Channel)Telegram.Groups[_channel]);
-            channel.Left = false;
-            Telegram.Groups[_channel] = channel;
-            Telegram[_channel].IsLeft = false;
-        });
-        Telegram.Send(new UpdateChannel { ChannelId = _channel.Id });
+        Telegram.Join(_channel);
         await Synced(client);
         Telegram.Receive(_channel, "с возвращением");
         await Synced(client);

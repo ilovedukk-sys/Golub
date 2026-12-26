@@ -68,12 +68,16 @@ namespace Golub.Client
 
         public void MergePeers(UserBase[] users, ChatBase[] groups)
         {
+            var left = groups.Select(Peers.IdOf).Where(_peers.IsLeftChannel).ToList();
             foreach (var peer in _peers.Merge(users, groups))
             {
                 _events.RaisePeer(peer);
                 if (peer.IsChannel && _peers.IsLeftChannel(peer) && _dialogs.Find(peer) != null)
                     LoseChannel(peer, true);
             }
+            // Аккаунт вступил в канал. О том, что вышло в нём раньше, обновлений не будет, а канал может быть открыт на экране.
+            foreach (var peer in left.Where(peer => !_peers.IsLeftChannel(peer)))
+                _events.RaiseHistoryLost(peer);
         }
 
         /// <param name="isOutdated">

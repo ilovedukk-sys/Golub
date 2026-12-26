@@ -34,6 +34,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <StackPanel Margin="19,4,19,8" Background="Transparent" Tapped="OnHeaderTapped">
@@ -91,7 +92,9 @@
             </Button>
         </Grid>
 
-        <Grid Grid.Row="5" Margin="19,0,19,0">
+        <Button x:Name="JoinButton" Grid.Row="5" HorizontalAlignment="Stretch" Margin="19,0,19,0" Click="OnJoin" />
+
+        <Grid Grid.Row="6" Margin="19,0,19,0">
             <TextBox x:Name="Input" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="130" TextChanged="OnTextChanged" />
             <TextBlock x:Name="RecordingText" FontSize="22" Foreground="{ThemeResource PhoneAccentBrush}" Margin="0,10,0,14" />
             <MediaElement x:Name="VoiceElement" AutoPlay="True" Width="0" Height="0" />

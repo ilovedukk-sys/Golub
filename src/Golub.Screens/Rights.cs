@@ -23,6 +23,14 @@ namespace Golub.Screens
                    (!channel.Left || !channel.JoinToSend) && !IsMuted(channel.BannedRights) && !IsMuted(channel.DefaultBannedRights);
         }
 
+        /// <returns>Канал или супергруппа, где аккаунт не состоит, но может вступить; иначе null.</returns>
+        public static Channel Joinable(TelegramClient client, PeerId chat)
+        {
+            var channel = client.GetGroup(chat) as Channel;
+            // В неполных сведениях (min) не сказано, состоит ли аккаунт в канале. Полные придут вместе с историей.
+            return channel != null && channel.Left && !channel.Min && !channel.Monoforum && client.CanReach(chat) ? channel : null;
+        }
+
         private static bool IsMuted(ChatBannedRights rights)
         {
             return rights != null && (rights.SendMessages || rights.SendPlain);

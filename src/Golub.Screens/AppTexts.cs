@@ -1,6 +1,7 @@
 using System;
 using Golub.Client;
 using Golub.MTProto;
+using Golub.TL.Api;
 
 namespace Golub.Screens
 {
@@ -37,6 +38,23 @@ namespace Golub.Screens
 
         public static string WriteHint { get { return T("сообщение", "message"); } }
         public static string CannotWrite { get { return T("Писать в этот чат нельзя.", "You cannot write in this chat."); } }
+
+        internal static string Join(Channel channel)
+        {
+            return channel.JoinRequest ? T("подать заявку", "request to join") : channel.Broadcast ? T("подписаться", "subscribe") : T("вступить", "join");
+        }
+
+        public static string JoinRequested { get { return T("Заявка отправлена. Осталось дождаться, когда её одобрят.", "Request sent. Now wait for an admin to approve it."); } }
+
+        public static string JoinNeedsCheck
+        {
+            get
+            {
+                return T("Чтобы вступить, нужно пройти проверку бота. Показать её здесь нельзя: вступите с другого устройства.",
+                    "You have to pass a bot check to join. It cannot be shown here, so join from another device.");
+            }
+        }
+
         public static string Send { get { return T("отправить", "send"); } }
         public static string Save { get { return T("сохранить", "save"); } }
         public static string Photo { get { return T("фото", "photo"); } }

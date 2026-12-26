@@ -53,6 +53,10 @@ namespace Golub.Screens
         private string _error;
         private bool _isLoading;
         private bool _canWrite;
+        private string _joinTitle;
+        private string _note;
+        private bool _isJoining;
+        private bool _isJoinRequested;
         private MessageRow _target;
         private bool _isEditing;
         private AdRow _ad;
@@ -140,6 +144,26 @@ namespace Golub.Screens
         {
             get { return _canWrite; }
             private set { Set(ref _canWrite, value); }
+        }
+
+        /// <summary>Надпись на кнопке «подписаться»; null — аккаунт уже состоит в чате или вступить нельзя.</summary>
+        public string JoinTitle
+        {
+            get { return _joinTitle; }
+            private set { Set(ref _joinTitle, value); }
+        }
+
+        public bool IsJoining
+        {
+            get { return _isJoining; }
+            private set { Set(ref _isJoining, value); }
+        }
+
+        /// <summary>Пояснение вместо поля ввода или null.</summary>
+        public string Note
+        {
+            get { return _note; }
+            private set { Set(ref _note, value); }
         }
 
         /// <summary>Сообщение, на которое пользователь отвечает или которое правит; null — пишет новое.</summary>
@@ -318,6 +342,24 @@ namespace Golub.Screens
                 return;
             _seen = row.Id;
             _client.MarkRead(Chat, row.Id);
+        }
+
+        /// <summary>Подписывается на канал или вступает в группу.</summary>
+        public async Task JoinAsync()
+        {
+            if (IsJoining)
+                return;
+            IsJoining = true;
+            Error = null;
+            await TryAsync(async () =>
+            {
+                var result = await _client.JoinAsync(Chat, _closing.Token);
+                _isJoinRequested = result == JoinResult.Requested;
+                if (result == JoinResult.NeedsCheck)
+                    Error = Texts.JoinNeedsCheck;
+            });
+            IsJoining = false;
+            RefreshHeader();
         }
 
         /// <summary>Пользователь изменил текст в поле ввода.</summary>
@@ -917,6 +959,9 @@ namespace Golub.Screens
         {
             Title = Chat.Id == _client.Self?.Id && Chat.IsUser ? Texts.SavedMessages : Texts.Title(_client.GetTitle(Chat));
             CanWrite = Rights.CanWrite(_client, Chat);
+            var joinable = Rights.Joinable(_client, Chat);
+            JoinTitle = joinable == null || _isJoinRequested ? null : Texts.Join(joinable);
+            Note = joinable != null && _isJoinRequested ? Texts.JoinRequested : CanWrite || joinable != null ? null : Texts.CannotWrite;
             Status = _typing ?? Texts.Status(_client, Chat, DateTime.UtcNow) ?? _membersText;
 
             var read = _client.GetChat(Chat)?.ReadOutboxMaxId ?? 0;

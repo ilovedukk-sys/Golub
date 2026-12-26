@@ -113,6 +113,16 @@ sealed partial class FakeTelegram
         return peer;
     });
 
+    /// <summary>Открытый канал, в котором аккаунт не состоит.</summary>
+    public PeerId AddPublicChannel(long id, string title, string username, bool isBroadcast = true) => _server.Locked(() =>
+    {
+        var peer = AddChannel(id, title);
+        var channel = (Channel)Groups[peer];
+        (channel.Username, channel.Broadcast, channel.Megagroup, channel.Left) = (username, isBroadcast, !isBroadcast, true);
+        _chats[peer].IsLeft = true;
+        return peer;
+    });
+
     int NextId(FakeChat chat) => chat.Id.IsChannel ? ++chat.LastId : chat.LastId = ++_commonMessageId;
 
     /// <summary>Сообщение, которое пришло аккаунту или было отправлено с другого устройства.</summary>
@@ -221,6 +231,30 @@ sealed partial class FakeTelegram
         Send(new UpdateChannel { ChannelId = id.Id });
     });
 
+    public void Join(PeerId id) => _server.Locked(() =>
+    {
+        var channel = Copy((Channel)Groups[id]);
+        channel.Left = false;
+        Groups[id] = channel;
+        _chats[id].IsLeft = false;
+        Send(new UpdateChannel { ChannelId = id.Id });
+    });
+
+    MessagesChatInviteJoinResultOk Joined(FakeChat chat)
+    {
+        UpdateBase[] updates = [new UpdateChannel { ChannelId = chat.Id.Id }];
+        Quietly(() => Join(chat.Id));
+        if (((Channel)Groups[chat.Id]).Megagroup) // в группе об этом появляется и сообщение
+        {
+            Quietly(() => Receive(chat.Id, "теперь с нами", from: SelfId));
+            updates = [.. updates, chat.Box.Log[^1].Update];
+        }
+        return new() { Updates = Container(updates) };
+    }
+
+    // Открытый канал можно читать и не вступая в него.
+    bool IsClosed(FakeChat chat) => chat.IsLeft && ((Channel)Groups[chat.Id]).Username == null;
+
     public static T Copy<T>(T value) where T : TLObject
     {
         var r = new TLReader(value.ToBytes());
@@ -243,7 +277,7 @@ sealed partial class FakeTelegram
         chat.Box.Pts += count;
         update = Numbered(chat, update, count);
         chat.Box.Log.Add(new(chat.Box.Pts, update));
-        if (!IsAuthorized || LoseUpdate())
+        if (!IsAuthorized || chat.IsLeft || LoseUpdate())
             return;
         if (ShortForm && update is UpdateNewMessage { Message: Message { Media: null, Mentioned: false } m } added && !chat.Id.IsChannel)
         {
@@ -388,7 +422,7 @@ sealed partial class FakeTelegram
     TLObject ChannelDifference(UpdatesGetChannelDifference request)
     {
         var chat = ChatOf(request.Channel);
-        if (chat.IsLeft)
+        if (IsClosed(chat))
             return Error(400, "CHANNEL_PRIVATE");
         Assert.InRange(request.Pts, 1, chat.Box.Pts);
         Assert.InRange(request.Limit, 10, 100);
@@ -451,7 +485,7 @@ sealed partial class FakeTelegram
                 return new MessagesDialogFilters { Filters = Folders };
             case MessagesGetPeerDialogs.TLId:
                 var asked = MessagesGetPeerDialogs.ReadBody(call.Body).Peers.Select(p => ChatOf(((InputDialogPeer)p).Peer)).ToList();
-                return asked.Any(c => c.IsLeft) ? Error(400, "CHANNEL_PRIVATE") : PeerDialogs(asked);
+                return asked.Any(IsClosed) ? Error(400, "CHANNEL_PRIVATE") : PeerDialogs(asked);
             case MessagesGetDialogs.TLId:
                 return Dialogs(MessagesGetDialogs.ReadBody(call.Body));
             case MessagesGetHistory.TLId:
@@ -487,6 +521,8 @@ sealed partial class FakeTelegram
                 var contents = ChannelsReadMessageContents.ReadBody(call.Body);
                 Quietly(() => ReadContents(ChatOf(contents.Channel).Id, contents.Id));
                 return Bool(true);
+            case ChannelsJoinChannel.TLId:
+                return Joined(ChatOf(ChannelsJoinChannel.ReadBody(call.Body).Channel));
             case ContactsResolveUsername.TLId:
                 var username = ContactsResolveUsername.ReadBody(call.Body).Username;
                 var channel = Groups.Values.OfType<Channel>().FirstOrDefault(c => c.Username == username);

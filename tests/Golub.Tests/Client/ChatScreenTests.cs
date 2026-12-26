@@ -1,5 +1,6 @@
 using Golub.Client;
 using Golub.Screens;
+using Golub.TL;
 using Golub.TL.Api;
 using Golub.TL.Api.Methods;
 
@@ -446,6 +447,81 @@ public class ChatScreenTests : TelegramFixture
         await _ui.Run(() => screen.SubmitAsync("недописанное"));
         _ui.Run(screen.Dispose);
         Assert.Equal("", Open(client, _anna).Draft); // отправленное черновиком не остаётся
+    }
+
+    [Theory, InlineData(true, "подписаться"), InlineData(false, "вступить")]
+    public async Task Open_channel_can_be_joined(bool isBroadcast, string title)
+    {
+        var news = Telegram.AddPublicChannel(900, "Новости", "news", isBroadcast);
+        Telegram.Receive(news, "первая");
+        Telegram.Receive(news, "вторая");
+        Telegram.Receive(_anna, "привет");
+        var client = await LogInAsync();
+        await client.ResolveUsernameAsync("news", Token);
+        var screen = Open(client, news);
+        Assert.Equal(["первая", "вторая"], Shown(screen));
+        Assert.Equal((title, null, !isBroadcast), (screen.JoinTitle, screen.Note, screen.CanWrite));
+        await Synced(client);
+        Assert.Null(client.GetChat(news));
+
+        Telegram.Receive(news, "вышла, пока канал был на экране"); // без подписки сервер об этом не сообщает
+        await Task.Delay(100, Token);
+        Assert.Equal(2, _ui.Run(() => screen.Rows.Count));
+        await _ui.Run(screen.JoinAsync);
+        Assert.Equal((null, null, false), (screen.JoinTitle, screen.Error, screen.IsJoining)); // сразу, а не с новым постом
+        Telegram.Receive(news, "после подписки");
+        string[] expected = ["первая", "вторая", "вышла, пока канал был на экране", .. isBroadcast ? Array.Empty<string>() : ["теперь с нами"], "после подписки"];
+        await Until(() => Shown(screen).SequenceEqual(expected));
+        Assert.Equal(isBroadcast ? Texts.CannotWrite : null, screen.Note);
+        await Synced(client);
+        Assert.NotNull(client.GetChat(news));
+        Assert.Empty(_ui.Errors);
+    }
+
+    [Fact]
+    public async Task Channel_joined_from_another_device_fills_the_open_screen()
+    {
+        var news = Telegram.AddPublicChannel(900, "Новости", "news");
+        Telegram.Receive(news, "первая");
+        var client = await LogInAsync();
+        await client.ResolveUsernameAsync("news", Token);
+        var screen = Open(client, news);
+        Telegram.Receive(news, "вторая");
+        Telegram.Join(news);
+        await Until(() => Shown(screen).SequenceEqual(["первая", "вторая"]));
+        await Until(() => screen.JoinTitle == null);
+        await Synced(client);
+    }
+
+    [Fact]
+    public async Task Joining_may_need_an_approval_or_fail()
+    {
+        var news = Telegram.AddPublicChannel(900, "Новости", "news");
+        ((Channel)Telegram.Groups[news]).JoinRequest = true;
+        Telegram.Receive(news, "первая");
+        var client = await LogInAsync();
+        await client.ResolveUsernameAsync("news", Token);
+        var screen = Open(client, news);
+        Assert.Equal("подать заявку", screen.JoinTitle);
+
+        TLObject answer = new RpcErrorObject(400, "CHANNELS_TOO_MUCH");
+        Telegram.Override = call => call.Method == ChannelsJoinChannel.TLId ? answer : null;
+        await _ui.Run(screen.JoinAsync);
+        Assert.StartsWith("Вы уже состоите в стольких", screen.Error);
+        Assert.Equal(("подать заявку", null), (screen.JoinTitle, screen.Note));
+
+        answer = new MessagesChatInviteJoinResultWebView { BotId = 1, QueryId = 2, Users = [] };
+        await _ui.Run(screen.JoinAsync);
+        Assert.Equal((Texts.JoinNeedsCheck, "подать заявку"), (screen.Error, screen.JoinTitle));
+
+        answer = new RpcErrorObject(400, "INVITE_REQUEST_SENT");
+        await _ui.Run(screen.JoinAsync);
+        Assert.Equal((null, null, Texts.JoinRequested), (screen.Error, screen.JoinTitle, screen.Note));
+
+        Telegram.Join(news); // одобрили
+        await Until(() => screen.Note == Texts.CannotWrite);
+        Assert.Null(screen.JoinTitle);
+        await Synced(client);
     }
 
     [Fact]
