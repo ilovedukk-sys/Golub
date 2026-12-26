@@ -353,13 +353,15 @@ namespace Golub.Screens
             Error = null;
             await TryAsync(async () =>
             {
-                var result = await _client.JoinAsync(Chat, _closing.Token);
+                // Экран могут закрыть сразу после нажатия. Отменять из-за этого нельзя: сервер подписку уже оформил бы, а мы бы о ней не узнали.
+                var result = await _client.JoinAsync(Chat);
                 _isJoinRequested = result == JoinResult.Requested;
                 if (result == JoinResult.NeedsCheck)
                     Error = Texts.JoinNeedsCheck;
             });
             IsJoining = false;
-            RefreshHeader();
+            if (!_closing.IsCancellationRequested)
+                RefreshHeader();
         }
 
         /// <summary>Пользователь изменил текст в поле ввода.</summary>

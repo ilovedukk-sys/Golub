@@ -479,6 +479,26 @@ public class ChatScreenTests : TelegramFixture
     }
 
     [Fact]
+    public async Task Joining_survives_closing_the_screen()
+    {
+        var news = Telegram.AddPublicChannel(900, "Новости", "news");
+        Telegram.Receive(news, "первая");
+        var client = await LogInAsync();
+        await client.ResolveUsernameAsync("news", Token);
+        var screen = Open(client, news);
+        var joining = _ui.Run(() =>
+        {
+            var task = screen.JoinAsync();
+            screen.Dispose(); // нажали и сразу ушли назад
+            return task;
+        });
+        await joining;
+        await Until(() => client.GetChat(news) != null);
+        await Synced(client);
+        Assert.Empty(_ui.Errors);
+    }
+
+    [Fact]
     public async Task Channel_joined_from_another_device_fills_the_open_screen()
     {
         var news = Telegram.AddPublicChannel(900, "Новости", "news");
