@@ -1,0 +1,54 @@
+<Page
+    x:Class="Strizh.App.PlayerPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+    SizeChanged="OnSizeChanged">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition x:Name="PictureRow" Height="Auto" />
+            <RowDefinition x:Name="PanelRow" Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid x:Name="Picture" Background="Black" Tapped="OnPictureTapped">
+            <MediaElement x:Name="Player" AutoPlay="True" AreTransportControlsEnabled="False" MediaOpened="OnOpened" MediaFailed="OnFailed"
+                          MediaEnded="OnEnded" CurrentStateChanged="OnStateChanged" />
+            <ProgressRing x:Name="Ring" Width="60" Height="60" Foreground="White" IsHitTestVisible="False" />
+            <Grid x:Name="Controls" VerticalAlignment="Bottom" Background="#A0000000" RequestedTheme="Dark" Tapped="OnControlsTapped">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="PlayButton" Click="OnPlayClicked" MinWidth="60" BorderThickness="0" Margin="4,0,8,0">
+                    <SymbolIcon x:Name="PlayIcon" Symbol="Pause" />
+                </Button>
+                <Slider x:Name="Line" Grid.Column="1" VerticalAlignment="Center" Minimum="0" Maximum="1" StepFrequency="1" IsThumbToolTipEnabled="False"
+                        ValueChanged="OnLineMoved" />
+                <TextBlock x:Name="TimeText" Grid.Column="2" VerticalAlignment="Center" FontSize="16" Margin="12,0,16,0" />
+            </Grid>
+        </Grid>
+
+        <ScrollViewer x:Name="Panel" Grid.Row="1">
+            <StackPanel Margin="19,12,19,24">
+                <TextBlock x:Name="TitleText" FontSize="22" TextWrapping="Wrap" />
+                <TextBlock x:Name="AuthorText" FontSize="17" Foreground="{ThemeResource PhoneMidBrush}" Margin="0,2,0,8" />
+                <TextBlock x:Name="ErrorText" FontSize="18" TextWrapping="Wrap" Foreground="{ThemeResource PhoneAccentBrush}" Visibility="Collapsed" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+                    <Button Tag="360" Content="360p" Click="OnQualityClicked" HorizontalAlignment="Stretch" MinWidth="0" />
+                    <Button Grid.Column="2" Tag="480" Content="480p" Click="OnQualityClicked" HorizontalAlignment="Stretch" MinWidth="0" />
+                    <Button Grid.Column="4" Tag="720" Content="720p" Click="OnQualityClicked" HorizontalAlignment="Stretch" MinWidth="0" />
+                </Grid>
+                <TextBlock x:Name="StatsText" FontSize="16" TextWrapping="Wrap" LineHeight="22" Margin="0,8,0,0" />
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

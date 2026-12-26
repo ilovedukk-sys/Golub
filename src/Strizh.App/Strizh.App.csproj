@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="14.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- «Стриж», неофициальный клиент YouTube. Собирается только MSBuild 14 с инструментами Windows Phone 8.1, поэтому в Golub.sln
+       не входит. Golub.Tls берёт из распакованного пакета NuGet в out/tls/package, его готовит tools/tls/pack.ps1. -->
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Release</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">ARM</Platform>
+    <ProjectGuid>{5D8C1B72-9E3F-4A06-B7D4-2C61F0E8A935}</ProjectGuid>
+    <OutputType>AppContainerExe</OutputType>
+    <AppDesignerFolder>Properties</AppDesignerFolder>
+    <RootNamespace>Strizh.App</RootNamespace>
+    <AssemblyName>Strizh.App</AssemblyName>
+    <DefaultLanguage>ru-RU</DefaultLanguage>
+    <TargetPlatformVersion>8.1</TargetPlatformVersion>
+    <MinimumVisualStudioVersion>12</MinimumVisualStudioVersion>
+    <FileAlignment>512</FileAlignment>
+    <ProjectTypeGuids>{76F1466A-8B6D-4E39-A767-685A06062A39};{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}</ProjectTypeGuids>
+    <DefineConstants>TRACE;NETFX_CORE;WINDOWS_PHONE_APP</DefineConstants>
+    <NoWarn>;2008</NoWarn>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PlatformTarget>$(Platform)</PlatformTarget>
+    <OutputPath>bin\$(Platform)\$(Configuration)\</OutputPath>
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <ErrorReport>prompt</ErrorReport>
+    <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
+    <AppxBundle>Never</AppxBundle>
+    <AppxSymbolPackageEnabled>false</AppxSymbolPackageEnabled>
+    <GolubTls>..\..\out\tls\package</GolubTls>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(GolubTls)\lib\wpa81\*.dll" />
+    <!-- Ядро собирает обычный .NET SDK: dotnet build src/Strizh.Core -c Release -->
+    <Reference Include="..\Strizh.Core\bin\Release\netstandard1.2\Strizh.Core.dll" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="App.xaml.cs">
+      <DependentUpon>App.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Pages\MainPage.xaml.cs">
+      <DependentUpon>MainPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Pages\PlayerPage.xaml.cs">
+      <DependentUpon>PlayerPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\RemoteImage.cs" />
+    <Compile Include="Pages\Measurements.cs" />
+    <Compile Include="Platform\PlayerSource.cs" />
+    <Compile Include="Platform\SecretFile.cs" />
+    <Compile Include="Platform\Services.cs" />
+    <Compile Include="Platform\VideoList.cs" />
+    <Compile Include="Properties\AssemblyInfo.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ApplicationDefinition Include="App.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </ApplicationDefinition>
+    <Page Include="Pages\MainPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Pages\PlayerPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+  </ItemGroup>
+  <ItemGroup>
+    <AppxManifest Include="Package.appxmanifest">
+      <SubType>Designer</SubType>
+    </AppxManifest>
+    <Content Include="..\Golub.Tls\THIRD-PARTY.txt">
+      <Link>THIRD-PARTY.txt</Link>
+    </Content>
+    <Content Include="Assets\Logo.scale-240.png" />
+    <Content Include="Assets\SmallLogo.scale-240.png" />
+    <Content Include="Assets\SplashScreen.scale-240.png" />
+    <Content Include="Assets\Square71x71Logo.scale-240.png" />
+    <Content Include="Assets\StoreLogo.scale-240.png" />
+  </ItemGroup>
+  <PropertyGroup Condition=" '$(VisualStudioVersion)' == '' or '$(VisualStudioVersion)' &lt; '12.0' ">
+    <VisualStudioVersion>12.0</VisualStudioVersion>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(TargetPlatformIdentifier)' == '' ">
+    <TargetPlatformIdentifier>WindowsPhoneApp</TargetPlatformIdentifier>
+  </PropertyGroup>
+  <Import Project="$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.CSharp.targets" />
+  <Import Project="$(GolubTls)\build\wpa81\Golub.Tls.targets" />
+  <Import Project="GoogleKey.targets" />
+  <!-- Телефон не поставит пакет с прежним номером версии, поэтому последнее число — номер сборки. -->
+  <PropertyGroup>
+    <BuildNumber Condition=" '$(BuildNumber)' == '' ">0</BuildNumber>
+    <NumberedManifest>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)Numbered\Package.appxmanifest</NumberedManifest>
+  </PropertyGroup>
+  <Target Name="NumberManifest" BeforeTargets="_ValidatePresenceOfAppxManifestItems">
+    <Copy SourceFiles="Package.appxmanifest" DestinationFiles="$(NumberedManifest)" />
+    <XmlPoke XmlInputPath="$(NumberedManifest)" Query="/*[local-name()='Package']/*[local-name()='Identity']/@Version" Value="0.1.0.$(BuildNumber)" />
+    <ItemGroup>
+      <AppxManifest Remove="@(AppxManifest)" />
+      <AppxManifest Include="$(NumberedManifest)" />
+    </ItemGroup>
+  </Target>
+</Project>
