@@ -291,6 +291,8 @@ namespace Golub.App
             JoinButton.Content = _screen.JoinTitle;
             JoinButton.Visibility = VisibleIf(_screen.JoinTitle != null);
             JoinButton.IsEnabled = !_screen.IsJoining;
+            LeaveButton.Label = _screen.LeaveTitle ?? "";
+            LeaveButton.Visibility = VisibleIf(_screen.LeaveTitle != null);
             StickerButton.IsEnabled = PhotoButton.IsEnabled = FileButton.IsEnabled = _screen.CanWrite && !_screen.IsEditing;
             StickerButton.Visibility = PhotoButton.Visibility = FileButton.Visibility = VisibleIf(!IsRecording);
             CancelButton.Visibility = RecordingText.Visibility = VisibleIf(IsRecording);
@@ -667,6 +669,14 @@ namespace Golub.App
         private async void OnJoin(object sender, RoutedEventArgs e)
         {
             await _screen.JoinAsync();
+        }
+
+        private async void OnLeave(object sender, RoutedEventArgs e)
+        {
+            var screen = _screen;
+            // Пока сервер отвечал, со страницы могли уйти.
+            if (await screen.LeaveAsync(SettingsHost.Current) && screen == _screen && Frame.Content == this)
+                SettingsHost.Current.Close();
         }
 
         private void OnCall(object sender, RoutedEventArgs e)

@@ -54,9 +54,12 @@ namespace Golub.Screens
         private bool _isLoading;
         private bool _canWrite;
         private string _joinTitle;
+        private string _leaveTitle;
         private string _note;
         private bool _isJoining;
         private bool _isJoinRequested;
+        private bool _isLeaving;
+        private bool _hasLeft;
         private MessageRow _target;
         private bool _isEditing;
         private AdRow _ad;
@@ -151,6 +154,13 @@ namespace Golub.Screens
         {
             get { return _joinTitle; }
             private set { Set(ref _joinTitle, value); }
+        }
+
+        /// <summary>Надпись в меню чата «отписаться»; null — выйти нельзя.</summary>
+        public string LeaveTitle
+        {
+            get { return _leaveTitle; }
+            private set { Set(ref _leaveTitle, value); }
         }
 
         public bool IsJoining
@@ -364,6 +374,28 @@ namespace Golub.Screens
                 RefreshHeader();
         }
 
+        /// <summary>Отписывается от канала или выходит из группы, если пользователь подтвердит.</summary>
+        /// <returns>true — вышли, экран можно закрывать.</returns>
+        public async Task<bool> LeaveAsync(ISettingsHost host)
+        {
+            var channel = Rights.Leavable(_client, Chat);
+            if (_isLeaving || channel == null)
+                return false;
+            _isLeaving = true;
+            try
+            {
+                if (!await host.ConfirmAsync(Texts.LeaveTitle(channel), Texts.LeaveExplanation(channel), Texts.Leave(channel)))
+                    return false;
+                Error = null;
+                _hasLeft = await TryAsync(() => _client.LeaveAsync(Chat)); // не отменяется вместе с экраном, как и вступление
+                return _hasLeft;
+            }
+            finally
+            {
+                _isLeaving = false;
+            }
+        }
+
         /// <summary>Пользователь изменил текст в поле ввода.</summary>
         public void Typed(string text)
         {
@@ -434,7 +466,7 @@ namespace Golub.Screens
         /// <summary>Экран закрывается: недописанное не пропадёт.</summary>
         public void SaveDraft(string text)
         {
-            if (!IsEditing)
+            if (!IsEditing && !_hasLeft)
                 _client.SaveDraft(Chat, text.Trim());
         }
 
@@ -963,6 +995,8 @@ namespace Golub.Screens
             CanWrite = Rights.CanWrite(_client, Chat);
             var joinable = Rights.Joinable(_client, Chat);
             JoinTitle = joinable == null || _isJoinRequested ? null : Texts.Join(joinable);
+            var leavable = Rights.Leavable(_client, Chat);
+            LeaveTitle = leavable == null ? null : Texts.Leave(leavable);
             Note = joinable != null && _isJoinRequested ? Texts.JoinRequested : CanWrite || joinable != null ? null : Texts.CannotWrite;
             Status = _typing ?? Texts.Status(_client, Chat, DateTime.UtcNow) ?? _membersText;
 

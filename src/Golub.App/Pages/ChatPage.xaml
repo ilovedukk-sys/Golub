@@ -22,6 +22,7 @@
                 <AppBarButton x:Name="CallButton" Click="OnCall" />
                 <AppBarButton x:Name="SearchButton" Click="OnSearch" />
                 <AppBarButton x:Name="InfoButton" Click="OnInfo" />
+                <AppBarButton x:Name="LeaveButton" Click="OnLeave" />
             </CommandBar.SecondaryCommands>
         </CommandBar>
     </Page.BottomAppBar>

@@ -407,6 +407,12 @@ namespace Golub.Client
             return Current().JoinAsync(chat, cancellation);
         }
 
+        /// <summary>Отписывается от канала или выходит из супергруппы. Чат исчезнет из списка.</summary>
+        public Task LeaveAsync(PeerId chat, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().LeaveAsync(chat, cancellation);
+        }
+
         /// <summary>Отключает или включает звук чата. Состояние — в <see cref="ChatItem.MuteUntil"/>.</summary>
         public Task SetMutedAsync(PeerId chat, bool isMuted, CancellationToken cancellation = default(CancellationToken))
         {

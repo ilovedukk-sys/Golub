@@ -523,6 +523,12 @@ sealed partial class FakeTelegram
                 return Bool(true);
             case ChannelsJoinChannel.TLId:
                 return Joined(ChatOf(ChannelsJoinChannel.ReadBody(call.Body).Channel));
+            case ChannelsLeaveChannel.TLId:
+                var leaving = ChatOf(ChannelsLeaveChannel.ReadBody(call.Body).Channel);
+                if (((Channel)Groups[leaving.Id]).Creator)
+                    return Error(400, "USER_CREATOR");
+                Quietly(() => Leave(leaving.Id));
+                return Container([new UpdateChannel { ChannelId = leaving.Id.Id }]);
             case ContactsResolveUsername.TLId:
                 var username = ContactsResolveUsername.ReadBody(call.Body).Username;
                 var channel = Groups.Values.OfType<Channel>().FirstOrDefault(c => c.Username == username);

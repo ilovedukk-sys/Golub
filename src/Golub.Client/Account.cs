@@ -900,6 +900,14 @@ namespace Golub.Client
             return JoinResult.Joined;
         }
 
+        public async Task LeaveAsync(PeerId chat, CancellationToken cancellation)
+        {
+            InputChannelBase channel;
+            lock (_sync)
+                channel = _peers.InputChannel(chat);
+            Accept(await _api.CallAsync(new ChannelsLeaveChannel { Channel = channel }, cancellation).ConfigureAwait(false));
+        }
+
         /// <param name="isMuted">true — без звука и уведомлений, пока не включат обратно.</param>
         public async Task SetMutedAsync(PeerId chat, bool isMuted, CancellationToken cancellation)
         {

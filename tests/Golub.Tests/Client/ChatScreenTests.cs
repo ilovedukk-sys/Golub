@@ -478,6 +478,76 @@ public class ChatScreenTests : TelegramFixture
         Assert.Empty(_ui.Errors);
     }
 
+    [Theory, InlineData(true, true), InlineData(true, false), InlineData(false, true), InlineData(false, false)]
+    public async Task Channel_can_be_left(bool isBroadcast, bool isPublic)
+    {
+        var news = Telegram.AddPublicChannel(900, "Новости", isPublic ? "news" : null, isBroadcast);
+        Telegram.Receive(news, "первая");
+        Telegram.Receive(_anna, "привет");
+        Telegram.Join(news);
+        var client = await LogInAsync();
+        await Synced(client);
+        var screen = Open(client, news);
+        var title = isBroadcast ? "отписаться" : "выйти из группы";
+        Assert.Equal((title, null), (screen.LeaveTitle, screen.JoinTitle));
+
+        var host = new FakeHost();
+        host.Confirm(false);
+        Assert.False(await _ui.Run(() => screen.LeaveAsync(host))); // передумал
+        Assert.NotNull(client.GetChat(news));
+        Assert.DoesNotContain(ChannelsLeaveChannel.TLId, Telegram.Methods);
+
+        host.Confirm();
+        Assert.True(await _ui.Run(() => screen.LeaveAsync(host)));
+        Assert.Equal((isBroadcast ? "Отписаться от канала?|" : "Выйти из группы?|") + title, host.Log[^1]);
+        Assert.Contains(isPublic ? "он открыт для всех" : "только по приглашению", host.Explanation);
+        Assert.Null(client.GetChat(news));
+        _ui.Run(() => screen.SaveDraft("недописанное"));
+        _ui.Run(screen.Dispose);
+        await Synced(client);
+        Assert.DoesNotContain(MessagesSaveDraft.TLId, Telegram.Methods);
+        client = await ReopenAsync(client);
+        await Synced(client);
+        Assert.Null(client.GetChat(news));
+        Assert.Empty(_ui.Errors);
+        if (!isPublic)
+            return;
+
+        screen = Open(client, news); // передумал и вернулся
+        Assert.Null(screen.LeaveTitle);
+        await _ui.Run(screen.JoinAsync);
+        Assert.Equal((title, null), (screen.LeaveTitle, screen.JoinTitle));
+        await Synced(client);
+    }
+
+    [Fact]
+    public async Task Own_channel_cannot_be_left()
+    {
+        ((Channel)Telegram.Groups[_channel]).Creator = true;
+        Telegram.Receive(_channel, "моё");
+        Telegram.Receive(_group, "обычная группа");
+        var client = await LogInAsync();
+        var screen = Open(client, _channel);
+        Assert.Null(screen.LeaveTitle);
+        Assert.False(await _ui.Run(() => screen.LeaveAsync(new FakeHost())));
+        Assert.All(new[] { _group, _anna }, chat => Assert.Null(Open(client, chat).LeaveTitle));
+    }
+
+    [Fact]
+    public async Task Failed_leaving_keeps_the_channel()
+    {
+        Telegram.Receive(_channel, "новость");
+        var client = await LogInAsync();
+        var screen = Open(client, _channel);
+        Telegram.Override = call => call.Method == ChannelsLeaveChannel.TLId ? new RpcErrorObject(400, "USER_CREATOR") : null;
+        var host = new FakeHost();
+        host.Confirm();
+        Assert.False(await _ui.Run(() => screen.LeaveAsync(host)));
+        Assert.StartsWith("Это ваш канал", screen.Error);
+        Assert.NotNull(client.GetChat(_channel));
+        await Synced(client);
+    }
+
     [Fact]
     public async Task Joining_survives_closing_the_screen()
     {

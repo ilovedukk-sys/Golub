@@ -11,6 +11,9 @@ sealed class FakeHost : ISettingsHost, IPhoneSettings
     /// <summary>О чём спрашивали и что показывали.</summary>
     public List<string> Log { get; } = [];
 
+    /// <summary>Что сказано в последнем вопросе «да или нет».</summary>
+    public string Explanation { get; private set; }
+
     public SettingsSection Opened { get; private set; }
     public int Closings { get; private set; }
 
@@ -61,6 +64,7 @@ sealed class FakeHost : ISettingsHost, IPhoneSettings
     public Task<bool> ConfirmAsync(string title, string text, string action)
     {
         Log.Add($"{title}|{action}");
+        Explanation = text;
         return Task.FromResult((bool)Next(null));
     }
 

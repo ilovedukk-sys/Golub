@@ -31,6 +31,14 @@ namespace Golub.Screens
             return channel != null && channel.Left && !channel.Min && !channel.Monoforum && client.CanReach(chat) ? channel : null;
         }
 
+        /// <returns>Канал или супергруппа, откуда аккаунт может выйти; иначе null.</returns>
+        public static Channel Leavable(TelegramClient client, PeerId chat)
+        {
+            var channel = client.GetGroup(chat) as Channel;
+            // Владельца сервер не отпускает: сначала канал нужно кому-нибудь передать.
+            return channel != null && !channel.Left && !channel.Min && !channel.Monoforum && !channel.Creator ? channel : null;
+        }
+
         private static bool IsMuted(ChatBannedRights rights)
         {
             return rights != null && (rights.SendMessages || rights.SendPlain);

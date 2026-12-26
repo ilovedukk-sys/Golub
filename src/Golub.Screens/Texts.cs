@@ -71,6 +71,8 @@ namespace Golub.Screens
                     return T("Пересылать сообщения из этого чата запрещено.", "Forwarding from this chat is not allowed.");
                 case "CHANNELS_TOO_MUCH":
                     return T("Вы уже состоите в стольких каналах и группах, сколько разрешает сервер.", "You have already joined as many channels and groups as the server allows.");
+                case "USER_CREATOR":
+                    return T("Это ваш канал: выйти из него нельзя, пока вы им владеете.", "You own this channel, so you cannot leave it.");
                 case "USERS_TOO_MUCH":
                     return T("В этой группе больше нет мест.", "This group is full.");
                 case "CHANNEL_PRIVATE":
