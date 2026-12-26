@@ -488,7 +488,11 @@ sealed partial class FakeTelegram
                 Quietly(() => ReadContents(ChatOf(contents.Channel).Id, contents.Id));
                 return Bool(true);
             case ContactsResolveUsername.TLId:
-                var user = Users.Values.FirstOrDefault(u => u.Username == ContactsResolveUsername.ReadBody(call.Body).Username);
+                var username = ContactsResolveUsername.ReadBody(call.Body).Username;
+                var channel = Groups.Values.OfType<Channel>().FirstOrDefault(c => c.Username == username);
+                if (channel != null)
+                    return new ContactsResolvedPeer { Peer = new PeerChannel { ChannelId = channel.Id }, Users = [], Chats = [channel] };
+                var user = Users.Values.FirstOrDefault(u => u.Username == username);
                 return user == null
                     ? Error(400, "USERNAME_NOT_OCCUPIED")
                     : new ContactsResolvedPeer { Peer = new PeerUser { UserId = user.Id }, Users = [user], Chats = [] };

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Golub.Client;
 
 namespace Golub.Screens
 {
@@ -50,6 +51,9 @@ namespace Golub.Screens
         void Close();
 
         void OpenLink(string address);
+
+        /// <summary>Открывает переписку.</summary>
+        void OpenChat(PeerId chat);
 
         /// <summary>Предлагает выбрать новое фото профиля. Приложение поставит его само: на время выбора система его сворачивает.</summary>
         void PickPhoto();

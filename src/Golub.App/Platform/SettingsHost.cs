@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Golub.Client;
 using Golub.Screens;
 using Windows.Storage;
 using Windows.UI.Popups;
@@ -172,6 +173,11 @@ namespace Golub.App
         public async void OpenLink(string address)
         {
             await Windows.System.Launcher.LaunchUriAsync(new Uri(address));
+        }
+
+        public void OpenChat(PeerId chat)
+        {
+            App.Frame.Navigate(typeof(ChatPage), new ChatAddress(chat));
         }
 
         public void PickPhoto()

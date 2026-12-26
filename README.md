@@ -3,6 +3,8 @@
 Неофициальный клиент Telegram для Windows Phone 8.1. План и текущее состояние — в [PLAN.md](PLAN.md).
 «Голубь» не связан с Telegram и использует открытый [Telegram API](https://core.telegram.org/api).
 
+Новости — в канале [@ilvwp81](https://t.me/ilvwp81).
+
 ## Что уже есть
 
 | Каталог | Содержимое |

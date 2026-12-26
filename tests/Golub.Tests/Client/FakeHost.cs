@@ -1,3 +1,4 @@
+using Golub.Client;
 using Golub.Screens;
 
 namespace Golub.Tests;
@@ -72,6 +73,7 @@ sealed class FakeHost : ISettingsHost, IPhoneSettings
     public void Open(SettingsSection section) => Opened = section;
     public void Close() => Closings++;
     public void OpenLink(string address) => Log.Add(address);
+    public void OpenChat(PeerId chat) => Log.Add("чат " + chat);
     public void PickPhoto() => Log.Add("фото");
 
     public IPhoneSettings Phone => this;

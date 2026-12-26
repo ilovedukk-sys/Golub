@@ -64,6 +64,13 @@ public sealed class SettingsTests : TelegramFixture
         Assert.Equal("github.com/ilovedukk-sys/Golub", Find(main, "исходный код и новые версии").Value);
         await Tap(main, "исходный код и новые версии");
         Assert.Equal("https://github.com/ilovedukk-sys/Golub", _host.Log[^1]);
+        await Tap(main, "канал разработчика");
+        Assert.NotNull(main.Error); // канала с таким именем пока нет
+        var channel = Telegram.AddChannel(900, "Новости");
+        ((Channel)Telegram.Groups[channel]).Username = "ilvwp81";
+        await Tap(main, "канал разработчика");
+        Assert.Null(main.Error);
+        Assert.Equal("чат " + channel, _host.Log[^1]);
         _host.Confirm(false);
         await Tap(main, "выйти из аккаунта");
         Assert.True(client.IsLoggedIn);
