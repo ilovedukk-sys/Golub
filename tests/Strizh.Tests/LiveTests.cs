@@ -109,6 +109,30 @@ public class LiveTests
         Assert.Equal((0, 0), (streams.Picture.Failures, streams.Sound.Failures));
     }
 
+    /// <summary>Десять минут подряд, как в пробе на телефоне: ни один кадр и ни один кусочек звука не теряется и не повторяется.</summary>
+    [Fact]
+    public async Task Whole_video_is_read_without_gaps()
+    {
+        var video = await _client.OpenAsync(Known, null, Token);
+        using var streams = new VideoStreams(_http, _client, video, 360);
+        await streams.OpenAsync(Token);
+        streams.Seek(TimeSpan.Zero);
+        async Task<int> CheckAsync(TrackReader reader)
+        {
+            var packets = new List<(TimeSpan Time, TimeSpan Duration)>();
+            while (await reader.ReadAsync(Token) is { } packet)
+                packets.Add((packet.Time, packet.Duration));
+            packets.Sort();
+            for (var i = 1; i < packets.Count; i++)
+                Assert.Equal((packets[i - 1].Time + packets[i - 1].Duration).TotalMilliseconds, packets[i].Time.TotalMilliseconds, 0.01);
+            Assert.InRange((reader.Length - packets[^1].Time).TotalSeconds, 0, 0.2);
+            return packets.Count;
+        }
+        var counts = await Task.WhenAll(CheckAsync(streams.Picture), CheckAsync(streams.Sound));
+        Log($"{streams.Length}: кадров {counts[0]}, кусочков звука {counts[1]}, сбоев {streams.Picture.Failures + streams.Sound.Failures}, "
+            + $"новых ссылок {streams.Picture.Renewals + streams.Sound.Renewals}");
+    }
+
     /// <summary>Другой клиент даёт те же файлы, иначе после отказа видео пришлось бы начинать заново.</summary>
     [Fact]
     public async Task Clients_give_the_same_files()
