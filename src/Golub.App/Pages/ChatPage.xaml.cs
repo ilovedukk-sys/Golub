@@ -22,16 +22,20 @@ namespace Golub.App
     /// <summary>Куда открыть переписку.</summary>
     public sealed class ChatAddress
     {
-        public ChatAddress(PeerId chat, int messageId = 0)
+        public ChatAddress(PeerId chat, int messageId = 0, string start = null)
         {
             Chat = chat;
             MessageId = messageId;
+            Start = start;
         }
 
         public PeerId Chat { get; }
 
         /// <summary>Сообщение, которое нужно показать; 0 — последние.</summary>
         public int MessageId { get; }
+
+        /// <summary>С чем запустить бота; null — просто открыть переписку.</summary>
+        public string Start { get; }
     }
 
     /// <summary>Переписка. Что происходит с сообщениями, решает <see cref="ChatScreen"/>, здесь — показ и прокрутка.</summary>
@@ -56,6 +60,7 @@ namespace Golub.App
         private VoiceRecorder _recorder;
         private DateTime _recordingSince;
         private bool _isPreparing;
+        private bool _isTyping;
 
         public ChatPage()
         {
@@ -100,7 +105,7 @@ namespace Golub.App
 
             CloseScreen();
             _isPositioned = false;
-            _screen = new ChatScreen(App.Client, address.Chat);
+            _screen = new ChatScreen(App.Client, address.Chat, address.Start);
             _screen.PropertyChanged += OnScreenChanged;
             _screen.Rows.CollectionChanged += OnRowsChanged;
             List.ItemsSource = _screen.Rows;
@@ -297,6 +302,8 @@ namespace Golub.App
             StickerButton.Visibility = PhotoButton.Visibility = FileButton.Visibility = VisibleIf(!IsRecording);
             CancelButton.Visibility = RecordingText.Visibility = VisibleIf(IsRecording);
             RefreshSend();
+            KeyboardButtons.Show(_screen.Keyboard);
+            KeyboardBlock.Visibility = VisibleIf(_screen.Keyboard != null && _screen.CanWrite && !_isTyping && !IsRecording);
             TargetBlock.Visibility = VisibleIf(_screen.Target != null);
             if (_screen.Target == null)
                 return;
@@ -505,7 +512,7 @@ namespace Golub.App
             if (_screen.CanReply(row))
                 Add(menu, Texts.ReplyAction, () => _screen.Reply(row));
             if (row.PlainText != "")
-                Add(menu, Texts.CopyAction, () => ShowTextAsync(row));
+                Add(menu, Texts.CopyAction, () => SettingsHost.Current.ShowTextAsync(row.PlainText));
             if (_screen.CanForward(row))
                 Add(menu, Texts.ForwardAction, () => Frame.Navigate(typeof(ChatsPage), new ForwardRequest(_screen, row)));
             if (_screen.CanEdit(row))
@@ -584,13 +591,6 @@ namespace Golub.App
                 }.ShowAsync();
         }
 
-        // Скопировать текст приложение не может: буфер обмена в Windows Phone 8.1 доступен только полю ввода.
-        private static async Task ShowTextAsync(MessageRow row)
-        {
-            var box = new TextBox { Text = row.PlainText, IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
-            await new ContentDialog { Content = new ScrollViewer { Content = box }, PrimaryButtonText = Texts.Close, FullSizeDesired = true }.ShowAsync();
-        }
-
         private async void OnFile(MessageView view, MessageRow row)
         {
             if (row.File == null || row.Voice != null || row.Progress > 0)
@@ -653,10 +653,36 @@ namespace Golub.App
             var chat = await _screen.FindMentionedAsync(link);
             if (chat.IsEmpty)
                 return;
-            if (toChat || link.MessageId != 0)
-                Frame.Navigate(typeof(ChatPage), new ChatAddress(chat, link.MessageId));
+            if (toChat || link.MessageId != 0 || link.Start != null)
+                Frame.Navigate(typeof(ChatPage), new ChatAddress(chat, link.MessageId, link.Start));
             else
                 Frame.Navigate(typeof(ProfilePage), chat);
+        }
+
+        private async void OnBotButton(MessageRow row, BotButton button)
+        {
+            await PressAsync(row, button);
+        }
+
+        private async void OnKey(BotButton button)
+        {
+            await PressAsync(null, button);
+        }
+
+        private async Task PressAsync(MessageRow row, BotButton button)
+        {
+            var screen = _screen;
+            var link = await screen.PressAsync(SettingsHost.Current, row, button);
+            // Пока бот отвечал, могли открыть другой чат. А адрес сайта на кнопке не написан, поэтому сначала его видно в вопросе.
+            if (link != null && screen == _screen && Frame.Content == this)
+                await OpenAsync(link, AdRow.NeedsQuestion(link), false);
+        }
+
+        private void OnInputFocus(object sender, RoutedEventArgs e)
+        {
+            _isTyping = Input.FocusState != FocusState.Unfocused;
+            if (_screen != null)
+                Refresh();
         }
 
         private static async Task<bool> ConfirmAsync(string address)

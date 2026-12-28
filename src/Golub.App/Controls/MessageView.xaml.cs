@@ -18,6 +18,8 @@ namespace Golub.App
 
     public delegate void ReactionHandler(MessageRow row, ReactionRow reaction);
 
+    public delegate void MessageButtonHandler(MessageRow row, BotButton button);
+
     /// <param name="share">С какого места слушать, от 0 до 1; null — продолжить или остановить.</param>
     public delegate void VoiceHandler(MessageRow row, double? share);
 
@@ -64,6 +66,9 @@ namespace Golub.App
         /// <summary>Нажата реакция под сообщением.</summary>
         public event ReactionHandler ReactionRequested;
 
+        /// <summary>Нажата кнопка бота под сообщением.</summary>
+        public event MessageButtonHandler ButtonRequested;
+
         public object Row
         {
             get { return GetValue(RowProperty); }
@@ -85,6 +90,7 @@ namespace Golub.App
             view.ShowPicture(row);
             view.ShowVoice(row);
             view.ShowReactions(row);
+            view.ShowButtons(row);
         }
 
         private void OnChanged(object sender, PropertyChangedEventArgs e)
@@ -98,6 +104,8 @@ namespace Golub.App
                 ShowVoice(row);
             else if (e.PropertyName == "Reactions")
                 ShowReactions(row);
+            else if (e.PropertyName == "Buttons")
+                ShowButtons(row);
             else if (e.PropertyName == "Played" || e.PropertyName == "IsPlaying")
                 ShowPlayback(row); // приходит много раз в секунду
             else
@@ -226,6 +234,17 @@ namespace Golub.App
                 button.Tapped += (sender, e) => ReactionRequested?.Invoke((MessageRow)Row, reaction);
                 ReactionsBlock.Children.Add(button);
             }
+        }
+
+        private void ShowButtons(MessageRow row)
+        {
+            ButtonsBlock.Margin = Bubble.Margin;
+            ButtonsBlock.Show(row.Buttons);
+        }
+
+        private void OnButtonPressed(BotButton button)
+        {
+            ButtonRequested?.Invoke((MessageRow)Row, button);
         }
 
         private void ShowVoice(MessageRow row)

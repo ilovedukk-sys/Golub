@@ -62,6 +62,7 @@
     <Compile Include="Controls\Avatar.xaml.cs">
       <DependentUpon>Avatar.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Controls\BotButtonsView.cs" />
     <Compile Include="Controls\ChatList.xaml.cs">
       <DependentUpon>ChatList.xaml</DependentUpon>
     </Compile>

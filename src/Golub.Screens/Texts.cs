@@ -83,6 +83,8 @@ namespace Golub.Screens
                     return T("Вы уже состоите в этом чате.", "You are already in this chat.");
                 case "STARS_PAYMENT_REQUIRED":
                     return InviteIsPaid;
+                case "YOU_BLOCKED_USER":
+                    return T("Вы заблокировали этого собеседника. Разблокировать его можно в профиле.", "You have blocked this contact. Unblock them in the profile.");
                 case "USERS_TOO_MUCH":
                     return T("В этой группе больше нет мест.", "This group is full.");
                 case "CHANNEL_PRIVATE":

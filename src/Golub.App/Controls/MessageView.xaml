@@ -80,5 +80,6 @@
                 <TextBlock x:Name="TimeText" FontSize="14" HorizontalAlignment="Right" Opacity="0.7" Margin="0,2,0,0" />
             </StackPanel>
         </Border>
+        <local:BotButtonsView x:Name="ButtonsBlock" Pressed="OnButtonPressed" />
     </StackPanel>
 </UserControl>

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Golub.Client;
+using Golub.MTProto;
 using Golub.TL.Api;
 
 namespace Golub.Screens
@@ -27,6 +28,10 @@ namespace Golub.Screens
         private static readonly TimeSpan ReactionsRefresh = TimeSpan.FromSeconds(20);
         private static readonly TimeSpan TypingShown = TimeSpan.FromSeconds(6);
         private static readonly TimeSpan TypingSent = TimeSpan.FromSeconds(5);
+        private static readonly TimeSpan NoticeShown = TimeSpan.FromSeconds(5);
+
+        // Ответ бота длиннее этого под названием чата не поместится.
+        private const int MaxNotice = 40;
 
         private readonly TelegramClient _client;
         private readonly CancellationTokenSource _closing = new CancellationTokenSource();
@@ -60,16 +65,23 @@ namespace Golub.Screens
         private bool _isJoinRequested;
         private bool _isLeaving;
         private bool _isInviting;
+        private string _start;
+        private bool _isStarted;
+        private BotButton[][] _keyboard;
+        private int _keyboardId;
+        private bool _isKeyboardUsed;
         private bool _hasLeft;
         private MessageRow _target;
         private bool _isEditing;
         private AdRow _ad;
         private ReactionIcon[] _reactionChoice;
 
-        public ChatScreen(TelegramClient client, PeerId chat)
+        /// <param name="start">Параметр из ссылки на бота или null.</param>
+        public ChatScreen(TelegramClient client, PeerId chat, string start = null)
         {
             _client = client;
             Chat = chat;
+            _start = start;
             Rows = new ObservableCollection<MessageRow>();
             HasMore = true;
 
@@ -96,6 +108,7 @@ namespace Golub.Screens
             foreach (var outgoing in client.GetOutgoing(chat))
                 Put(outgoing);
             MarkUnread();
+            RefreshKeyboard();
             LoadProfile();
             LoadAd();
             FollowReactions();
@@ -168,6 +181,13 @@ namespace Golub.Screens
         {
             get { return _isJoining; }
             private set { Set(ref _isJoining, value); }
+        }
+
+        /// <summary>Кнопки, которые бот предлагает вместо клавиатуры, по рядам, или null.</summary>
+        public BotButton[][] Keyboard
+        {
+            get { return _keyboard; }
+            private set { Set(ref _keyboard, value); }
         }
 
         /// <summary>Пояснение вместо поля ввода или null.</summary>
@@ -304,6 +324,10 @@ namespace Golub.Screens
                 }
                 IsLoading = false;
             }
+            if (_closing.IsCancellationRequested)
+                return;
+            RefreshKeyboard();
+            RefreshHeader();
         }
 
         private void Merge(HistoryPage page, int before, int? lostAfter)
@@ -355,11 +379,16 @@ namespace Golub.Screens
             _client.MarkRead(Chat, row.Id);
         }
 
-        /// <summary>Подписывается на канал или вступает в группу.</summary>
+        /// <summary>Подписывается на канал, вступает в группу или запускает бота.</summary>
         public async Task JoinAsync()
         {
             if (IsJoining)
                 return;
+            if (NeedsStart)
+            {
+                await StartAsync();
+                return;
+            }
             IsJoining = true;
             Error = null;
             await TryAsync(async () =>
@@ -592,6 +621,164 @@ namespace Golub.Screens
             return TryAsync(() => _client.ForwardMessagesAsync(Chat, new[] { row.Id }, to, _closing.Token));
         }
 
+        #region Кнопки ботов
+
+        // Бота ещё не запускали: без этого он не может написать первым.
+        private bool NeedsStart
+        {
+            get
+            {
+                return Chat.IsUser && !_isStarted && _client.GetUser(Chat.Id)?.Bot == true && (_start != null || !HasMore && !IsLoading && Rows.Count == 0);
+            }
+        }
+
+        private async Task StartAsync()
+        {
+            _isStarted = true;
+            Error = null;
+            RefreshHeader();
+            if (_start == null)
+                _client.SendMessage(Chat, "/start");
+            else if (!await TryAsync(() => _client.StartBotAsync(Chat, _start)))
+                _isStarted = false; // можно попробовать ещё раз
+            if (!_closing.IsCancellationRequested)
+                RefreshHeader();
+        }
+
+        /// <summary>Клавиатуру бота задаёт последнее сообщение, в котором о ней сказано.</summary>
+        private void RefreshKeyboard()
+        {
+            var owner = Rows.LastOrDefault(row => IsAboutKeyboard(row.Message as Message));
+            var markup = (owner?.Message as Message)?.ReplyMarkup;
+            var keyboard = markup as ReplyKeyboardMarkup;
+            // Одноразовую клавиатуру убирает ответ, даже если он отправлен с другого устройства.
+            var isUsed = keyboard?.SingleUse == true && Rows.Skip(Rows.IndexOf(owner)).Any(row => row.IsOutgoing);
+            if ((owner?.Id ?? 0) == _keyboardId && isUsed == _isKeyboardUsed)
+                return;
+            _keyboardId = owner?.Id ?? 0;
+            _isKeyboardUsed = isUsed;
+            Keyboard = keyboard == null || isUsed ? null : BotButton.Of(keyboard);
+            // Некоторые боты понимают ответ, только если он прикреплён к вопросу.
+            var needsReply = markup is ReplyKeyboardForceReply || keyboard?.ForceReply == true;
+            if (needsReply && Target == null && CanReply(owner) && Rows.LastOrDefault() == owner)
+                Reply(owner);
+        }
+
+        private static bool IsAboutKeyboard(Message message)
+        {
+            if (message?.ReplyMarkup == null || message.Out)
+                return false;
+            var keyboard = message.ReplyMarkup as ReplyKeyboardMarkup;
+            var hide = message.ReplyMarkup as ReplyKeyboardHide;
+            var force = message.ReplyMarkup as ReplyKeyboardForceReply;
+            // В группе бот может обращаться не ко всем: тогда он отвечает на сообщение или упоминает человека.
+            var isSelective = keyboard?.Selective ?? hide?.Selective ?? force?.Selective ?? false;
+            return (keyboard != null || hide != null || force != null) && (!isSelective || message.Mentioned);
+        }
+
+        /// <summary>Нажата кнопка бота.</summary>
+        /// <param name="row">Сообщение, под которым она стоит; null — кнопка вместо клавиатуры.</param>
+        /// <returns>Куда перейти; null — никуда.</returns>
+        public async Task<TextPart> PressAsync(ISettingsHost host, MessageRow row, BotButton button)
+        {
+            if (button.IsBusy || !button.IsEnabled)
+                return null;
+            button.IsBusy = true;
+            Error = null;
+            TextPart link = null;
+            await TryAsync(async () => link = row == null ? await PressKeyAsync(host, button) : await PressInlineAsync(host, row, button));
+            button.IsBusy = false;
+            return link;
+        }
+
+        private async Task<TextPart> PressInlineAsync(ISettingsHost host, MessageRow row, BotButton button)
+        {
+            // Со входом на сайт через Telegram ссылка открылась бы сразу с аккаунтом. Без него это просто ссылка.
+            var url = (button.Action as InlineButtonTypeUrl)?.Url ?? (button.Action as InlineButtonTypeUrlAuth)?.Url;
+            if (url != null)
+                return await LinkAsync(host, url);
+            var profile = button.Action as InlineButtonTypeUserProfile;
+            if (profile != null)
+                return TextPart.Of(PeerId.User(profile.UserId));
+            var copy = button.Action as InlineButtonTypeCopy;
+            if (copy != null)
+            {
+                await host.ShowTextAsync(copy.CopyText);
+                return null;
+            }
+            var callback = button.Action as InlineButtonTypeCallback;
+            if (callback == null || callback.RequiresPassword)
+            {
+                await host.TellAsync(callback == null ? Texts.ButtonIsUseless : Texts.ButtonNeedsPassword);
+                return null;
+            }
+            MessagesBotCallbackAnswer answer;
+            try
+            {
+                answer = await _client.PressAsync(Chat, row.Id, callback.Data, _closing.Token);
+            }
+            catch (RpcException e) when (e.Type == "BOT_RESPONSE_TIMEOUT" || e.Code == -503)
+            {
+                ShowNotice(Texts.BotIsSilent);
+                return null;
+            }
+            if (!string.IsNullOrEmpty(answer.Message))
+            {
+                if (answer.Alert || answer.Message.Length > MaxNotice)
+                    await host.TellAsync(answer.Message);
+                else
+                    ShowNotice(answer.Message);
+            }
+            return string.IsNullOrEmpty(answer.Url) ? null : await LinkAsync(host, answer.Url);
+        }
+
+        private static async Task<TextPart> LinkAsync(ISettingsHost host, string url)
+        {
+            var link = TextPart.Of(url);
+            if (link == null)
+                await host.TellAsync(Texts.ButtonIsUseless);
+            return link;
+        }
+
+        private async Task<TextPart> PressKeyAsync(ISettingsHost host, BotButton button)
+        {
+            var owner = Find(_keyboardId);
+            if (button.Action is ButtonTypeRequestPhone)
+            {
+                if (!await host.ConfirmAsync(Texts.SharePhoneTitle, ProfileSettings.PhoneOf(_client.Self), Texts.SharePhone))
+                    return null;
+                await _client.SendOwnContactAsync(Chat, _keyboardId);
+            }
+            else if (button.Action is ButtonTypeDefault)
+            {
+                _client.SendMessage(Chat, button.Text, Chat.IsUser ? (int?)null : _keyboardId);
+            }
+            else
+            {
+                await host.TellAsync(Texts.ButtonIsUseless);
+                return null;
+            }
+            _isKeyboardUsed = ((owner?.Message as Message)?.ReplyMarkup as ReplyKeyboardMarkup)?.SingleUse == true;
+            if (_isKeyboardUsed)
+                Keyboard = null;
+            return null;
+        }
+
+        /// <summary>Короткий ответ бота виден под названием чата несколько секунд.</summary>
+        private async void ShowNotice(string text)
+        {
+            var number = ++_typingShown;
+            _typing = text;
+            RefreshHeader();
+            await Task.Delay(NoticeShown);
+            if (number != _typingShown || _closing.IsCancellationRequested)
+                return;
+            _typing = null;
+            RefreshHeader();
+        }
+
+        #endregion
+
         #region Реакции
 
         public bool CanReact(MessageRow row)
@@ -805,6 +992,7 @@ namespace Golub.Screens
                 // На пустой экран страница придёт целиком, а новое сообщение раньше неё скрыло бы пропуск между ними.
                 if (Rows.Any(row => row.Id != 0) || _loading == null || _loading.IsCompleted)
                     Put(message);
+                RefreshKeyboard();
             });
         }
 
@@ -834,6 +1022,7 @@ namespace Golub.Screens
                     if (row != null)
                         Remove(row);
                 }
+                RefreshKeyboard();
             });
         }
 
@@ -1052,7 +1241,7 @@ namespace Golub.Screens
             Title = Chat.Id == _client.Self?.Id && Chat.IsUser ? Texts.SavedMessages : Texts.Title(_client.GetTitle(Chat));
             CanWrite = Rights.CanWrite(_client, Chat);
             var joinable = Rights.Joinable(_client, Chat);
-            JoinTitle = joinable == null || _isJoinRequested ? null : Texts.Join(joinable);
+            JoinTitle = NeedsStart ? Texts.StartBot : joinable == null || _isJoinRequested ? null : Texts.Join(joinable);
             var leavable = Rights.Leavable(_client, Chat);
             LeaveTitle = leavable == null ? null : Texts.Leave(leavable);
             Note = joinable != null && _isJoinRequested ? Texts.JoinRequested : CanWrite || joinable != null ? null : Texts.CannotWrite;

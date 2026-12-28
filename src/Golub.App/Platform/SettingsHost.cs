@@ -149,6 +149,13 @@ namespace Golub.App
             await new MessageDialog(text).ShowAsync();
         }
 
+        // Скопировать текст приложение не может: буфер обмена в Windows Phone 8.1 доступен только полю ввода.
+        public async Task ShowTextAsync(string text)
+        {
+            var box = new TextBox { Text = text, IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
+            await new ContentDialog { Content = new ScrollViewer { Content = box }, PrimaryButtonText = Texts.Close, FullSizeDesired = true }.ShowAsync();
+        }
+
         private static async Task<bool> AskAsync(ContentDialog dialog)
         {
             return await dialog.ShowAsync() == ContentDialogResult.Primary;

@@ -49,13 +49,24 @@ namespace Golub.Client
             _closing.Cancel();
         }
 
-        public async Task<T> CallAsync<T>(TLMethod<T> method, CancellationToken cancellation = default(CancellationToken))
+        public Task<T> CallAsync<T>(TLMethod<T> method, CancellationToken cancellation = default(CancellationToken))
+        {
+            return CallAsync(method, true, cancellation);
+        }
+
+        /// <summary>Не повторяет запрос после временной ошибки сервера: иначе он мог бы выполниться дважды.</summary>
+        public Task<T> CallOnceAsync<T>(TLMethod<T> method, CancellationToken cancellation)
+        {
+            return CallAsync(method, false, cancellation);
+        }
+
+        private async Task<T> CallAsync<T>(TLMethod<T> method, bool isRepeated, CancellationToken cancellation)
         {
             using (var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellation, Closed))
             {
                 try
                 {
-                    var result = await _client.CallAsync(method, linked.Token).ConfigureAwait(false);
+                    var result = await (isRepeated ? _client.CallAsync(method, linked.Token) : _client.CallOnceAsync(method, linked.Token)).ConfigureAwait(false);
                     Closed.ThrowIfCancellationRequested();
                     return result;
                 }

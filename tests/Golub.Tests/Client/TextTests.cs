@@ -53,6 +53,21 @@ public class TextTests
     }
 
     [Theory]
+    [InlineData("https://t.me/bots?start=ref_1", "bots", "ref_1", 0)]
+    [InlineData("https://t.me/bots?a=1&start=x", "bots", "x", 0)]
+    [InlineData("https://t.me/bots?start=", "bots", null, 0)]
+    [InlineData("https://t.me/bots?start=a%20b", "bots", null, 0)]
+    [InlineData("tg://resolve?domain=bots&start=x", "bots", "x", 0)]
+    [InlineData("tg://resolve?domain=durov&post=5", "durov", null, 5)]
+    [InlineData("tg://resolve?phone=79990000000", null, null, 0)]
+    [InlineData("tg://settings", null, null, 0)]
+    public void Links_can_start_bots(string url, string username, string start, int message)
+    {
+        var part = TextPart.Split("тут", [new MessageEntityTextUrl { Offset = 0, Length = 3, Url = url }])[0];
+        Assert.Equal((username, start, message, null, username != null), (part.Username, part.Start, part.MessageId, part.Link, part.IsLink));
+    }
+
+    [Theory]
     [InlineData("https://t.me/+AbC_d-1", "AbC_d-1")]
     [InlineData("https://t.me/%2BAbCd/", "AbCd")]
     [InlineData("http://telegram.me/joinchat/AbCd?x=1", "AbCd")]

@@ -984,6 +984,43 @@ namespace Golub.Client
             _handler.Apply(new UpdateDraftMessage { Peer = chat.ToPeer(), Draft = draft });
         }
 
+        #region Боты
+
+        public async Task<MessagesBotCallbackAnswer> PressAsync(PeerId chat, int messageId, byte[] data, CancellationToken cancellation)
+        {
+            MessagesGetBotCallbackAnswer request;
+            lock (_sync)
+                request = new MessagesGetBotCallbackAnswer { Peer = InputPeer(chat), MsgId = messageId, Data = data };
+            // Бот мог получить нажатие и просто не успеть ответить: второе нажатие вместо пользователя делать нельзя.
+            return await _api.CallOnceAsync(request, cancellation).ConfigureAwait(false);
+        }
+
+        public async Task StartBotAsync(PeerId bot, string parameter)
+        {
+            MessagesStartBot request;
+            lock (_sync)
+                request = new MessagesStartBot { Bot = _peers.InputUser(bot), Peer = InputPeer(bot), RandomId = _crypto.RandomInt64(), StartParam = parameter };
+            Accept(await _api.CallAsync(request).ConfigureAwait(false));
+        }
+
+        /// <summary>Отправляет собеседнику карточку владельца аккаунта: имя и номер.</summary>
+        public async Task SendOwnContactAsync(PeerId chat, int replyTo)
+        {
+            MessagesSendMedia request;
+            lock (_sync)
+            {
+                var self = _peers.User(_peers.SelfId);
+                request = new MessagesSendMedia
+                {
+                    Peer = InputPeer(chat), Message = "", RandomId = _crypto.RandomInt64(), ReplyTo = new InputReplyToMessage { ReplyToMsgId = replyTo },
+                    Media = new InputMediaContact { PhoneNumber = self.Phone, FirstName = self.FirstName ?? "", LastName = self.LastName ?? "", Vcard = "" },
+                };
+            }
+            Accept(await _api.CallAsync(request).ConfigureAwait(false));
+        }
+
+        #endregion
+
         /// <summary>Сообщает собеседнику, что пользователь печатает. Это видно ему шесть секунд.</summary>
         public void SendTyping(PeerId chat)
         {

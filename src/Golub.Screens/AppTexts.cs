@@ -65,6 +65,13 @@ namespace Golub.Screens
 
         internal static string InviteIsPaid { get { return T("Это платная подписка. Оформить её здесь нельзя, сделайте это с другого устройства.", "This is a paid subscription. You cannot buy it here, use another device."); } }
 
+        internal static string StartBot { get { return T("запустить", "start"); } }
+        internal static string ButtonIsUseless { get { return T("Эта кнопка здесь не работает: она открывает мини-приложение, оплату или другое, чего «Голубь» не умеет. Нажмите её с другого устройства.", "This button does not work here: it opens a mini app, a payment or something else Golub cannot do. Press it on another device."); } }
+        internal static string ButtonNeedsPassword { get { return T("Для этой кнопки бот просит облачный пароль. Нажмите её с другого устройства.", "This button asks for your cloud password. Press it on another device."); } }
+        internal static string BotIsSilent { get { return T("бот не отвечает", "the bot is not responding"); } }
+        internal static string SharePhoneTitle { get { return T("Сообщить боту свой номер?", "Share your phone number with the bot?"); } }
+        internal static string SharePhone { get { return T("сообщить", "share"); } }
+
         internal static string Leave(ChatBase group)
         {
             return (group as Channel)?.Broadcast == true ? T("отписаться", "unsubscribe") : T("выйти из группы", "leave group");

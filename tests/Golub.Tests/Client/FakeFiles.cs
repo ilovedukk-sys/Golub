@@ -256,6 +256,9 @@ sealed partial class FakeTelegram
             return Send(request.Peer, request.Message, request.RandomId, request.ReplyTo, null);
         if (request.Media is InputMediaDocument)
             return SendSticker(request);
+        if (request.Media is InputMediaContact card)
+            return Send(request.Peer, request.Message, request.RandomId, request.ReplyTo,
+                new MessageMediaContact { PhoneNumber = card.PhoneNumber, FirstName = card.FirstName, LastName = card.LastName, Vcard = card.Vcard, UserId = SelfId });
         var document = request.Media as InputMediaUploadedDocument;
         var input = document?.File ?? ((InputMediaUploadedPhoto)request.Media).File;
         var (id, count, name) = input is InputFileBig big ? (big.Id, big.Parts, big.Name) : (((InputFile)input).Id, ((InputFile)input).Parts, ((InputFile)input).Name);

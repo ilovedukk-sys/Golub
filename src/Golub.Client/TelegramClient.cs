@@ -429,6 +429,25 @@ namespace Golub.Client
             return Current().LeaveAsync(chat, deletesHistory, cancellation);
         }
 
+        /// <summary>Нажимает кнопку под сообщением бота.</summary>
+        /// <param name="data">Что записано в кнопке: <see cref="InlineButtonTypeCallback.Data"/>.</param>
+        public Task<MessagesBotCallbackAnswer> PressAsync(PeerId chat, int messageId, byte[] data, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().PressAsync(chat, messageId, data, cancellation);
+        }
+
+        /// <summary>Запускает бота по ссылке с параметром: t.me/бот?start=параметр.</summary>
+        public Task StartBotAsync(PeerId bot, string parameter)
+        {
+            return Current().StartBotAsync(bot, parameter);
+        }
+
+        /// <summary>Сообщает боту номер владельца аккаунта в ответ на его сообщение.</summary>
+        public Task SendOwnContactAsync(PeerId chat, int replyTo)
+        {
+            return Current().SendOwnContactAsync(chat, replyTo);
+        }
+
         /// <summary>Отключает или включает звук чата. Состояние — в <see cref="ChatItem.MuteUntil"/>.</summary>
         public Task SetMutedAsync(PeerId chat, bool isMuted, CancellationToken cancellation = default(CancellationToken))
         {

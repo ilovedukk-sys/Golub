@@ -22,7 +22,7 @@ namespace Golub.Screens
     /// <summary>Кусок текста с одним оформлением.</summary>
     public sealed class TextPart
     {
-        internal TextPart(string text, TextStyle style, Uri link, string username, PeerId person, int messageId = 0, Proxy proxy = null, string invite = null)
+        internal TextPart(string text, TextStyle style, Uri link, string username, PeerId person, int messageId = 0, Proxy proxy = null, string invite = null, string start = null)
         {
             Text = text;
             Style = style;
@@ -32,6 +32,7 @@ namespace Golub.Screens
             MessageId = messageId;
             Proxy = proxy;
             Invite = invite;
+            Start = start;
         }
 
         public string Text { get; }
@@ -55,6 +56,9 @@ namespace Golub.Screens
         /// <summary>Код приглашения в закрытый канал или группу; null — ссылка не о том.</summary>
         public string Invite { get; }
 
+        /// <summary>С чем запустить бота <see cref="Username"/>; null — ссылка просто на чат.</summary>
+        public string Start { get; }
+
         public bool IsLink
         {
             get { return Link != null || Proxy != null || Invite != null || Username != null || !Person.IsEmpty; }
@@ -72,6 +76,11 @@ namespace Golub.Screens
         {
             var part = Create(url, TextStyle.None, new MessageEntityTextUrl { Url = url }, url);
             return part.IsLink ? part : null;
+        }
+
+        internal static TextPart Of(PeerId person)
+        {
+            return new TextPart("", TextStyle.None, null, null, person);
         }
 
         /// <summary>Делит текст на части по разметке сервера. Она может пересекаться и выходить за край текста.</summary>
@@ -119,12 +128,16 @@ namespace Golub.Screens
             if (proxy != null || address == null || !Uri.TryCreate(address, UriKind.Absolute, out link))
                 link = null;
             var invite = link == null ? null : InviteIn(link);
-            if (invite != null || link != null && !IsSafe(link))
-                link = null;
             var messageId = 0;
-            if (link != null)
+            string start = null;
+            if (link != null && invite == null)
+            {
                 username = ChatIn(link, out messageId);
-            return new TextPart(piece, style, username == null ? link : null, username, person, messageId, proxy, invite);
+                start = username == null ? null : Parameter(link, "start");
+            }
+            if (invite != null || username != null || link != null && !IsSafe(link))
+                link = null;
+            return new TextPart(piece, style, link, username, person, messageId, proxy, invite, start);
         }
 
         // Другие схемы запускают программы телефона, а адрес прислал неизвестно кто.
@@ -153,17 +166,35 @@ namespace Golub.Screens
             }
             else if (link.Scheme == "tg" && link.Host == "join")
             {
-                code = link.Query.TrimStart('?').Split('&').Where(pair => pair.StartsWith("invite=", StringComparison.Ordinal)).Select(pair => pair.Substring(7)).FirstOrDefault();
+                code = Parameter(link, "invite");
             }
             // Из одних цифр состоит не приглашение, а номер телефона: t.me/+79990000000.
-            return string.IsNullOrEmpty(code) || code.All(char.IsDigit) || !code.All(c => c == '_' || c == '-' || c < 128 && char.IsLetterOrDigit(c)) ? null : code;
+            return code == null || code.All(char.IsDigit) || !IsCode(code) ? null : code;
         }
 
-        /// <summary>Ссылки вида t.me/имя и t.me/имя/номер ведут в чат, который открывается прямо здесь.</summary>
+        /// <returns>null, если такого параметра в адресе нет или в нём что-то кроме латинских букв, цифр, «-» и «_».</returns>
+        private static string Parameter(Uri link, string name)
+        {
+            var value = link.Query.TrimStart('?').Split('&').Where(pair => pair.StartsWith(name + "=", StringComparison.Ordinal)).Select(pair => pair.Substring(name.Length + 1)).FirstOrDefault();
+            return value != null && IsCode(value) ? value : null;
+        }
+
+        private static bool IsCode(string text)
+        {
+            return text != "" && text.All(c => c == '_' || c == '-' || c < 128 && char.IsLetterOrDigit(c));
+        }
+
+        /// <summary>Ссылки t.me/имя, t.me/имя/номер и tg://resolve?domain=имя ведут в чат, который открывается прямо здесь.</summary>
         /// <returns>Имя пользователя или null.</returns>
         private static string ChatIn(Uri link, out int messageId)
         {
             messageId = 0;
+            if (link.Scheme == "tg" && link.Host == "resolve")
+            {
+                var domain = Parameter(link, "domain");
+                int.TryParse(Parameter(link, "post") ?? "", out messageId);
+                return domain == null || domain.Length < 4 ? null : domain;
+            }
             if (!IsTelegram(link))
                 return null;
             var path = link.AbsolutePath.Trim('/').Split('/');

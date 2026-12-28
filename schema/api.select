@@ -260,7 +260,7 @@ ButtonType: buttonTypeDefault buttonTypeRequestPhone
 KeyboardInlineButtonRow: *
 KeyboardInlineButton: *
 InlineButtonType:
-  inlineButtonTypeUrl inlineButtonTypeCallback inlineButtonTypeCopy inlineButtonTypeUserProfile
+  inlineButtonTypeUrl inlineButtonTypeUrlAuth inlineButtonTypeCallback inlineButtonTypeCopy inlineButtonTypeUserProfile
   inlineButtonTypeDisabled
 messages.BotCallbackAnswer: *
 

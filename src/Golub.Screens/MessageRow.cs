@@ -50,6 +50,8 @@ namespace Golub.Screens
         private bool _isPlaying;
         private double _played;
         private ReactionRow[] _reactions;
+        private BotButton[][] _buttons;
+        private byte[] _markup;
 
         internal MessageRow(MessageBase message)
         {
@@ -211,6 +213,13 @@ namespace Golub.Screens
             private set { Set(ref _reactions, value); }
         }
 
+        /// <summary>Кнопки бота под сообщением, по рядам, или null.</summary>
+        public BotButton[][] Buttons
+        {
+            get { return _buttons; }
+            private set { Set(ref _buttons, value); }
+        }
+
         /// <summary>Название страницы, на которую ведёт ссылка в тексте, или null.</summary>
         public string PageTitle { get; private set; }
         public string PageText { get; private set; }
@@ -273,6 +282,7 @@ namespace Golub.Screens
             PageText = page?.Description;
             ShowMedia(ordinary);
             ShowReactions(client, ordinary.Reactions);
+            ShowButtons(ordinary.ReplyMarkup as ReplyInlineMarkup);
             // У вложения, которое показать нельзя, хотя бы видно, что оно было.
             var note = Picture == null && FileName == null && Voice == null ? Texts.Describe(ordinary.Media) : null;
             var parts = TextPart.Split(ordinary.MessageValue, ordinary.Entities);
@@ -283,6 +293,16 @@ namespace Golub.Screens
         {
             ((Message)_message).Reactions = reactions;
             Reactions = ReactionRow.Of(client.IsLoggedIn ? client.Reactions : null, reactions);
+        }
+
+        // Бот часто меняет текст, а кнопки оставляет. Тогда они остаются прежними: одна из них может ждать ответа.
+        private void ShowButtons(ReplyInlineMarkup markup)
+        {
+            var bytes = markup?.ToBytes();
+            if (bytes == null ? _markup == null : _markup != null && bytes.SequenceEqual(_markup))
+                return;
+            _markup = bytes;
+            Buttons = markup == null ? null : BotButton.Of(markup);
         }
 
         /// <summary>Заполняет строку сообщением из очереди.</summary>

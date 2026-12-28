@@ -45,6 +45,9 @@ namespace Golub.Screens
 
         Task TellAsync(string text);
 
+        /// <summary>Показывает текст так, чтобы его можно было выделить и скопировать: сама программа этого не может.</summary>
+        Task ShowTextAsync(string text);
+
         void Open(SettingsSection section);
 
         /// <summary>Возвращает на предыдущую страницу.</summary>

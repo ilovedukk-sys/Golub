@@ -138,13 +138,21 @@ namespace Golub.MTProto
         /// <exception cref="AuthKeyLostException">Нужно войти в аккаунт заново.</exception>
         public Task<T> CallAsync<T>(TLMethod<T> method, CancellationToken cancellation = default(CancellationToken))
         {
-            return CallAsync(null, method, cancellation);
+            return CallAsync(null, method, true, cancellation);
+        }
+
+        /// <summary>
+        /// То же, но без повтора, когда сервер ответил временной ошибкой. Нужно, если повтор сделал бы то же самое ещё раз.
+        /// </summary>
+        public Task<T> CallOnceAsync<T>(TLMethod<T> method, CancellationToken cancellation = default(CancellationToken))
+        {
+            return CallAsync(null, method, false, cancellation);
         }
 
         /// <summary>Вызывает метод в указанном дата-центре.</summary>
         public Task<T> CallAsync<T>(int dc, TLMethod<T> method, CancellationToken cancellation = default(CancellationToken))
         {
-            return CallAsync((int?)dc, method, cancellation);
+            return CallAsync((int?)dc, method, true, cancellation);
         }
 
         /// <summary>
@@ -235,7 +243,7 @@ namespace Golub.MTProto
                 session.Dispose();
         }
 
-        private async Task<T> CallAsync<T>(int? requestedDc, TLMethod<T> method, CancellationToken cancellation)
+        private async Task<T> CallAsync<T>(int? requestedDc, TLMethod<T> method, bool isRepeated, CancellationToken cancellation)
         {
             var migrations = 0;
             var failures = 0;
@@ -260,7 +268,7 @@ namespace Golub.MTProto
                         if (floodWait > _options.MaxFloodWait)
                             throw;
                     }
-                    else if ((e.Code == 500 || e.Code < 0) && ++failures <= MaxServerFailures)
+                    else if (isRepeated && (e.Code == 500 || e.Code < 0) && ++failures <= MaxServerFailures)
                     {
                         delay = TimeSpan.FromTicks(_options.RetryDelay.Ticks * failures);
                     }

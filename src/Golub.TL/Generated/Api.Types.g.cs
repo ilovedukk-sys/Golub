@@ -13997,6 +13997,7 @@ namespace Golub.TL.Api
             switch (id)
             {
                 case InlineButtonTypeUrl.TLId: result = InlineButtonTypeUrl.ReadBody(r); break;
+                case InlineButtonTypeUrlAuth.TLId: result = InlineButtonTypeUrlAuth.ReadBody(r); break;
                 case InlineButtonTypeCallback.TLId: result = InlineButtonTypeCallback.ReadBody(r); break;
                 case InlineButtonTypeUserProfile.TLId: result = InlineButtonTypeUserProfile.ReadBody(r); break;
                 case InlineButtonTypeCopy.TLId: result = InlineButtonTypeCopy.ReadBody(r); break;
@@ -14033,6 +14034,34 @@ namespace Golub.TL.Api
         {
             var o = new InlineButtonTypeUrl();
             o.Url = r.ReadString();
+            return o;
+        }
+    }
+
+    /// <summary>inlineButtonTypeUrlAuth</summary>
+    public sealed class InlineButtonTypeUrlAuth : InlineButtonTypeBase
+    {
+        public const uint TLId = 0xbfd02da2;
+        public override uint Constructor { get { return TLId; } }
+        public string FwdText;
+        public string Url;
+        public int ButtonId;
+        public override void WriteBody(TLWriter w)
+        {
+            var flags = 0;
+            if (FwdText != null) flags |= 0x1;
+            w.WriteInt32(flags);
+            if ((flags & 0x1) != 0) w.WriteString(FwdText, "fwd_text");
+            w.WriteString(Url, "url");
+            w.WriteInt32(ButtonId);
+        }
+        public static InlineButtonTypeUrlAuth ReadBody(TLReader r)
+        {
+            var o = new InlineButtonTypeUrlAuth();
+            var flags = r.ReadInt32();
+            if ((flags & 0x1) != 0) o.FwdText = r.ReadString();
+            o.Url = r.ReadString();
+            o.ButtonId = r.ReadInt32();
             return o;
         }
     }
