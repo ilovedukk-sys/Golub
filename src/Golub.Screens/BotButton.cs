@@ -12,6 +12,30 @@ namespace Golub.Screens
         Danger,
     }
 
+    /// <summary>Команда бота в списке.</summary>
+    public sealed class BotCommandRow
+    {
+        internal BotCommandRow(BotCommand command, string bot)
+        {
+            Name = "/" + command.Command;
+            Description = command.Description;
+            Bot = bot;
+        }
+
+        /// <summary>С чертой: «/start».</summary>
+        public string Name { get; }
+        public string Description { get; }
+
+        /// <summary>Имя пользователя бота; null — чат с самим ботом.</summary>
+        internal string Bot { get; }
+
+        /// <summary>Что отправить: в группе — с именем бота.</summary>
+        public string Full
+        {
+            get { return Bot == null ? Name : Name + "@" + Bot; }
+        }
+    }
+
     /// <summary>Кнопка бота: под сообщением или вместо клавиатуры.</summary>
     public sealed class BotButton : Observable
     {

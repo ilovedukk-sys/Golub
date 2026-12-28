@@ -97,10 +97,15 @@
         <Button x:Name="JoinButton" Grid.Row="5" HorizontalAlignment="Stretch" Margin="19,0,19,0" Click="OnJoin" />
 
         <Grid Grid.Row="6" Margin="19,0,19,0">
-            <TextBox x:Name="Input" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="130" TextChanged="OnTextChanged" GotFocus="OnInputFocus" LostFocus="OnInputFocus" />
-            <TextBlock x:Name="RecordingText" FontSize="22" Foreground="{ThemeResource PhoneAccentBrush}" Margin="0,10,0,14" />
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button x:Name="CommandsButton" Content="/" FontSize="24" MinWidth="48" Margin="0,0,8,0" VerticalAlignment="Top" Click="OnCommands" />
+            <TextBox x:Name="Input" Grid.Column="1" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="130" TextChanged="OnTextChanged" GotFocus="OnInputFocus" LostFocus="OnInputFocus" />
+            <TextBlock x:Name="RecordingText" Grid.ColumnSpan="2" FontSize="22" Foreground="{ThemeResource PhoneAccentBrush}" Margin="0,10,0,14" />
             <MediaElement x:Name="VoiceElement" AutoPlay="True" Width="0" Height="0" />
-            <TextBlock x:Name="CannotWriteText" FontSize="16" TextWrapping="Wrap" Foreground="{ThemeResource PhoneMidBrush}" Margin="0,6,0,12" />
+            <TextBlock x:Name="CannotWriteText" Grid.ColumnSpan="2" FontSize="16" TextWrapping="Wrap" Foreground="{ThemeResource PhoneMidBrush}" Margin="0,6,0,12" />
         </Grid>
 
         <!-- Кнопки бота стоят там же, где клавиатура телефона, и уступают ей место. -->

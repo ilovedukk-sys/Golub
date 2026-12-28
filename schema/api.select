@@ -256,7 +256,7 @@ ReplyMarkup: *
 KeyboardButtonRow: *
 KeyboardButton: *
 KeyboardButtonStyle: *
-ButtonType: buttonTypeDefault buttonTypeRequestPhone
+ButtonType: buttonTypeDefault buttonTypeRequestPhone buttonTypeRequestGeoLocation
 KeyboardInlineButtonRow: *
 KeyboardInlineButton: *
 InlineButtonType:

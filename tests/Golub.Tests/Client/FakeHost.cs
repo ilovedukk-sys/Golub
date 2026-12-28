@@ -74,6 +74,10 @@ sealed class FakeHost : ISettingsHost, IPhoneSettings
         return Task.CompletedTask;
     }
 
+    public Place Place;
+
+    public Task<Place> FindPlaceAsync() => Task.FromResult(Place);
+
     public Task ShowTextAsync(string text)
     {
         Log.Add("текст: " + text);

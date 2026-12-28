@@ -69,6 +69,8 @@ namespace Golub.Screens
         private bool _isLeaving;
         private bool _isInviting;
         private string _start;
+        private string _botDescription;
+        private IReadOnlyList<BotCommandRow> _commands = new BotCommandRow[0];
         private bool _isStarted;
         private BotButton[][] _keyboard;
         private int _keyboardId;
@@ -196,6 +198,13 @@ namespace Golub.Screens
         {
             get { return _keyboard; }
             private set { Set(ref _keyboard, value); }
+        }
+
+        /// <summary>Команды, которые понимает этот бот или боты группы.</summary>
+        public IReadOnlyList<BotCommandRow> Commands
+        {
+            get { return _commands; }
+            private set { Set(ref _commands, value); }
         }
 
         /// <summary>Пояснение вместо поля ввода или null.</summary>
@@ -738,6 +747,17 @@ namespace Golub.Screens
                 Reply(owner);
         }
 
+        /// <summary>Отправляет команду, которую нажали в тексте или выбрали в списке.</summary>
+        public void SendCommand(string command)
+        {
+            if (!CanWrite)
+                return;
+            // В группе несколько ботов: без имени команду выполнили бы не те или никто.
+            var known = Chat.IsUser || command.Contains("@") ? new BotCommandRow[0] : Commands.Where(item => item.Name == command && item.Bot != null).ToArray();
+            OnSending();
+            _client.SendMessage(Chat, known.Length == 1 ? known[0].Full : command);
+        }
+
         // Пользователь что-то отправляет: на предложенные ботом кнопки он уже ответил.
         private void OnSending()
         {
@@ -830,6 +850,18 @@ namespace Golub.Screens
                 if (!await host.ConfirmAsync(Texts.SharePhoneTitle, ProfileSettings.PhoneOf(_client.Self), Texts.SharePhone))
                     return null;
                 await _client.SendOwnContactAsync(Chat, keyboardId);
+            }
+            else if (button.Action is ButtonTypeRequestGeoLocation)
+            {
+                if (!await host.ConfirmAsync(Texts.SharePlaceTitle, Texts.SharePlaceExplanation, Texts.SharePhone))
+                    return null;
+                var place = await host.FindPlaceAsync();
+                if (place == null)
+                {
+                    await host.TellAsync(Texts.NoPlace);
+                    return null;
+                }
+                await _client.SendLocationAsync(Chat, keyboardId, place.Latitude, place.Longitude);
             }
             else if (button.Action is ButtonTypeDefault)
             {
@@ -1329,7 +1361,7 @@ namespace Golub.Screens
             JoinTitle = NeedsStart ? Texts.StartBot : joinable == null || _isJoinRequested ? null : Texts.Join(joinable);
             var leavable = Rights.Leavable(_client, Chat);
             LeaveTitle = leavable == null ? null : Texts.Leave(leavable);
-            Note = joinable != null && _isJoinRequested ? Texts.JoinRequested : CanWrite || joinable != null ? null : Texts.CannotWrite;
+            Note = NeedsStart && !string.IsNullOrEmpty(_botDescription) ? _botDescription : joinable != null && _isJoinRequested ? Texts.JoinRequested : CanWrite || joinable != null ? null : Texts.CannotWrite;
             Status = _typing ?? Texts.Status(_client, Chat, DateTime.UtcNow) ?? _membersText;
 
             var read = _client.GetChat(Chat)?.ReadOutboxMaxId ?? 0;
@@ -1343,19 +1375,30 @@ namespace Golub.Screens
         // Сколько в канале подписчиков, сервер сообщает только в подробностях о нём.
         private async void LoadProfile()
         {
-            if (!Chat.IsChannel || Texts.Status(_client, Chat, DateTime.UtcNow) != null)
+            var channel = _client.GetGroup(Chat) as Channel;
+            var needsMembers = Chat.IsChannel && Texts.Status(_client, Chat, DateTime.UtcNow) == null;
+            // Команды бывают у ботов и у групп, где есть боты.
+            var hasCommands = Chat.IsUser ? _client.GetUser(Chat.Id)?.Bot == true : channel?.Broadcast != true;
+            if (!needsMembers && !hasCommands)
                 return;
             try
             {
+                if (!_client.CanReach(Chat))
+                    await _reachable.Task;
                 var profile = await _client.GetProfileAsync(Chat, _closing.Token);
-                if (profile.MembersCount == null || _closing.IsCancellationRequested)
+                if (_closing.IsCancellationRequested)
                     return;
-                _membersText = Texts.Members(profile.MembersCount.Value, (_client.GetGroup(Chat) as Channel)?.Broadcast == true);
+                if (needsMembers && profile.MembersCount != null)
+                    _membersText = Texts.Members(profile.MembersCount.Value, channel?.Broadcast == true);
+                if (hasCommands)
+                    Commands = profile.Bots.SelectMany(bot => (bot.Commands ?? new BotCommand[0]).Select(command =>
+                        new BotCommandRow(command, Chat.IsUser || bot.UserId == null ? null : _client.GetUser(bot.UserId.Value)?.Username))).ToArray();
+                _botDescription = Chat.IsUser ? profile.Bots.FirstOrDefault()?.Description : null;
                 RefreshHeader();
             }
             catch (Exception)
             {
-                // Число участников — мелочь, без него можно обойтись.
+                // Без числа участников и списка команд можно обойтись: команду можно и напечатать.
             }
         }
 

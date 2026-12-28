@@ -15,6 +15,12 @@ sealed partial class FakeTelegram
     /// <summary>Нажатия, которые дошли до сервера: номер сообщения и что записано в кнопке.</summary>
     public List<string> Presses { get; } = [];
 
+    /// <summary>Что бот рассказывает о себе: описание и команды.</summary>
+    public Dictionary<long, BotInfo> BotInfos { get; } = [];
+
+    public void Describe(long bot, string description, params (string Command, string Description)[] commands) => _server.Locked(() =>
+        BotInfos[bot] = new() { UserId = bot, Description = description, Commands = [.. commands.Select(c => new BotCommand { Command = c.Command, Description = c.Description })] });
+
     public PeerId AddBot(long id, string name, string username = null) => _server.Locked(() =>
     {
         var bot = AddUser(id, name);
@@ -28,6 +34,24 @@ sealed partial class FakeTelegram
         var message = NewMessage(_chats[chat], text, from ?? chat.Id);
         message.ReplyMarkup = markup;
         message.Mentioned = message.MediaUnread = mentioned;
+        Publish(_chats[chat], new UpdateNewMessage { Message = message });
+        return message;
+    });
+
+    /// <summary>Бот меняет своё сообщение: и текст, и кнопки.</summary>
+    public void ChangeOffer(PeerId chat, int id, string text, ReplyMarkupBase markup) => _server.Locked(() =>
+    {
+        var message = Copy((Message)_chats[chat].Messages[id]);
+        (message.MessageValue, message.ReplyMarkup, message.EditDate) = (text, markup, Now);
+        _chats[chat].Messages[id] = message;
+        Publish(_chats[chat], new UpdateEditMessage { Message = message });
+    });
+
+    /// <summary>Сообщение, в котором есть команда: её можно нажать.</summary>
+    public Message Command(PeerId chat, string text, int offset, int length, long? from = null) => _server.Locked(() =>
+    {
+        var message = NewMessage(_chats[chat], text, from ?? (chat.IsUser ? chat.Id : 101));
+        message.Entities = [new MessageEntityBotCommand { Offset = offset, Length = length }];
         Publish(_chats[chat], new UpdateNewMessage { Message = message });
         return message;
     });

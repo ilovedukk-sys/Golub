@@ -27,6 +27,19 @@ namespace Golub.Screens
         public bool IsAddress { get; internal set; }
     }
 
+    /// <summary>Место на карте.</summary>
+    public sealed class Place
+    {
+        public Place(double latitude, double longitude)
+        {
+            Latitude = latitude;
+            Longitude = longitude;
+        }
+
+        public double Latitude { get; }
+        public double Longitude { get; }
+    }
+
     /// <summary>Вопросы пользователю и переходы между страницами: их устраивает приложение.</summary>
     public interface ISettingsHost
     {
@@ -44,6 +57,9 @@ namespace Golub.Screens
         Task<bool> ConfirmAsync(string title, string text, string action);
 
         Task TellAsync(string text);
+
+        /// <returns>Где сейчас телефон; null — узнать не удалось или это запрещено в его настройках.</returns>
+        Task<Place> FindPlaceAsync();
 
         /// <summary>Показывает текст так, чтобы его можно было выделить и скопировать: сама программа этого не может.</summary>
         Task ShowTextAsync(string text);

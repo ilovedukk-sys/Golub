@@ -256,6 +256,8 @@ sealed partial class FakeTelegram
             return Send(request.Peer, request.Message, request.RandomId, request.ReplyTo, null);
         if (request.Media is InputMediaDocument)
             return SendSticker(request);
+        if (request.Media is InputMediaGeoPoint { GeoPoint: InputGeoPoint point })
+            return Send(request.Peer, request.Message, request.RandomId, request.ReplyTo, new MessageMediaGeo { Geo = new GeoPoint { Lat = point.Lat, Long = point.Long, AccessHash = 1 } });
         if (request.Media is InputMediaContact card)
             return Send(request.Peer, request.Message, request.RandomId, request.ReplyTo,
                 new MessageMediaContact { PhoneNumber = card.PhoneNumber, FirstName = card.FirstName, LastName = card.LastName, Vcard = card.Vcard, UserId = SelfId });

@@ -102,7 +102,7 @@ sealed partial class FakeTelegram
                 Assert.True(user is InputUserSelf || Users[id].AccessHash == ((InputUser)user).AccessHash);
                 return new UsersUserFull
                 {
-                    FullUser = new UserFull { Id = id, About = id == SelfId ? About : "о себе", Birthday = id == SelfId ? Birthday : null, Blocked = Blocked.Contains(id), CommonChatsCount = 2, Settings = new PeerSettings(), NotifySettings = new PeerNotifySettings() },
+                    FullUser = new UserFull { Id = id, About = id == SelfId ? About : "о себе", Birthday = id == SelfId ? Birthday : null, Blocked = Blocked.Contains(id), CommonChatsCount = 2, Settings = new PeerSettings(), NotifySettings = new PeerNotifySettings(), BotInfo = BotInfos.GetValueOrDefault(id) },
                     Users = [Users[id]], Chats = [],
                 };
             case MessagesGetFullChat.TLId:
@@ -111,7 +111,7 @@ sealed partial class FakeTelegram
                 {
                     FullChat = new ChatFull
                     {
-                        Id = chatId, About = "о группе", AvailableReactions = AllowedReactions, NotifySettings = new PeerNotifySettings(),
+                        Id = chatId, About = "о группе", AvailableReactions = AllowedReactions, BotInfo = BotInfos.Count == 0 ? null : [.. BotInfos.Values], NotifySettings = new PeerNotifySettings(),
                         Participants = new ChatParticipants { ChatId = chatId, Participants = [new ChatParticipant { UserId = 101 }, new ChatParticipantCreator { UserId = SelfId }] },
                     },
                     Users = [], Chats = [Groups[PeerId.Group(chatId)]],

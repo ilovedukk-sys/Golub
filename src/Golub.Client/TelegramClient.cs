@@ -486,6 +486,12 @@ namespace Golub.Client
             return Current().SendOwnContactAsync(chat, replyTo);
         }
 
+        /// <summary>Сообщает боту, где находится телефон, в ответ на его сообщение.</summary>
+        public Task SendLocationAsync(PeerId chat, int replyTo, double latitude, double longitude)
+        {
+            return Current().SendLocationAsync(chat, replyTo, latitude, longitude);
+        }
+
         /// <summary>Отключает или включает звук чата. Состояние — в <see cref="ChatItem.MuteUntil"/>.</summary>
         public Task SetMutedAsync(PeerId chat, bool isMuted, CancellationToken cancellation = default(CancellationToken))
         {

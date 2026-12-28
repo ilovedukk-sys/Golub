@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Golub.Client;
 using Golub.Screens;
+using Windows.Devices.Geolocation;
 using Windows.Storage;
 using Windows.UI.Popups;
 using Windows.UI.Xaml;
@@ -147,6 +148,20 @@ namespace Golub.App
         public async Task TellAsync(string text)
         {
             await new MessageDialog(text).ShowAsync();
+        }
+
+        public async Task<Place> FindPlaceAsync()
+        {
+            try
+            {
+                var found = await new Geolocator { DesiredAccuracy = PositionAccuracy.High }.GetGeopositionAsync(TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(20));
+                var position = found.Coordinate.Point.Position;
+                return new Place(position.Latitude, position.Longitude);
+            }
+            catch (Exception)
+            {
+                return null; // определение места выключено, запрещено или не удалось: система сообщает об этом исключением
+            }
         }
 
         // Скопировать текст приложение не может: буфер обмена в Windows Phone 8.1 доступен только полю ввода.

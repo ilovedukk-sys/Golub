@@ -237,11 +237,11 @@ public class BotTests : TelegramFixture
     {
         Telegram.Offer(_bot, "Ваш номер?", new ReplyKeyboardMarkup
         {
-            SingleUse = true, Rows = [new() { Buttons = [new() { Text = "Сообщить", Type = new ButtonTypeRequestPhone() }, new() { Text = "Где я", Type = new ButtonTypeOpaque(BitConverter.GetBytes(0x9beee140)) }] }],
+            SingleUse = true, Rows = [new() { Buttons = [new() { Text = "Сообщить", Type = new ButtonTypeRequestPhone() }, new() { Text = "Опрос", Type = new ButtonTypeOpaque([.. BitConverter.GetBytes(0xaacfff84), 0, 0, 0, 0]) }] }],
         });
         var client = await LogInAsync();
         var screen = Open(client, _bot);
-        await Press(screen, null, "Где я");
+        await Press(screen, null, "Опрос");
         Assert.Equal(Texts.ButtonIsUseless, _host.Log[^1]);
         _host.Confirm(false);
         await Press(screen, null, "Сообщить");
@@ -257,14 +257,106 @@ public class BotTests : TelegramFixture
     }
 
     [Fact]
+    public async Task Bot_replaces_buttons_in_a_shown_message()
+    {
+        // Так устроены меню почти всех ботов: сообщение одно, а кнопки в нём сменяются.
+        var menu = Telegram.Offer(_bot, "Меню", FakeTelegram.Inline(("Настройки", FakeTelegram.Callback("settings"))));
+        Telegram.OnPress = data =>
+        {
+            Telegram.ChangeOffer(_bot, menu.Id, data == "settings" ? "Настройки" : "Меню",
+                data == "settings" ? FakeTelegram.Inline(("Звук", FakeTelegram.Callback("sound")), ("Назад", FakeTelegram.Callback("back"))) : null);
+            return new MessagesBotCallbackAnswer();
+        };
+        var client = await LogInAsync();
+        var screen = Open(client, _bot);
+        await Press(screen, screen.Rows[0], "Настройки");
+        await Until(() => Labels(screen.Rows[0].Buttons)?[0] == "Звук|Назад");
+        Assert.Equal(["Настройки"], Shown(screen));
+        await Press(screen, screen.Rows[0], "Назад");
+        await Until(() => screen.Rows[0].Buttons == null);
+        Assert.Equal(["Меню"], Shown(screen));
+        await Synced(client);
+        Assert.Empty(_ui.Errors);
+    }
+
+    [Fact]
+    public async Task Commands_are_listed_and_pressed_in_the_text()
+    {
+        Telegram.Describe(700, "Приношу письма", ("start", "Начать"), ("help", "Помощь"));
+        Telegram.Command(_bot, "Наберите /help или просто пишите", 9, 5);
+        var client = await LogInAsync();
+        var screen = Open(client, _bot);
+        await Until(() => screen.Commands.Count == 2);
+        Assert.Equal([("/start", "Начать", "/start"), ("/help", "Помощь", "/help")], screen.Commands.Select(c => (c.Name, c.Description, c.Full)));
+        var link = screen.Rows[0].Text.Single(part => part.IsLink);
+        Assert.Equal(("/help", "/help"), (link.Text, link.Command));
+        _ui.Run(() => screen.SendCommand(link.Command));
+        await Until(() => Shown(screen)[^1] == "/help");
+        await Until(() => client.GetOutgoing(_bot).Count == 0);
+        await Synced(client);
+
+        // В группе команда уходит с именем бота, если понятно, чья она.
+        Telegram.AddBot(701, "Второй", "second");
+        Telegram.Describe(701, "", ("help", "Тоже помощь"), ("play", "Играть"));
+        Telegram.Command(_group, "/play", 0, 5, from: 701);
+        Telegram.Command(_group, "/help", 0, 5, from: 700);
+        screen = Open(client, _group);
+        await Until(() => screen.Commands.Count == 4);
+        Assert.Equal(["/start@postbot", "/help@postbot", "/help@second", "/play@second"], screen.Commands.Select(c => c.Full));
+        foreach (var command in new[] { "/play", "/help", "/play@other" })
+            _ui.Run(() => screen.SendCommand(command));
+        await Until(() => Shown(screen) is [.., "/play@second", "/help", "/play@other"]);
+        Assert.Empty(_ui.Errors);
+    }
+
+    [Fact]
+    public async Task Command_does_nothing_where_one_cannot_write()
+    {
+        var channel = Telegram.AddPublicChannel(900, "Новости", "news");
+        Telegram.Join(channel);
+        Telegram.Command(channel, "/start", 0, 6);
+        var client = await LogInAsync();
+        var screen = Open(client, channel);
+        _ui.Run(() => screen.SendCommand("/start"));
+        Assert.Empty(client.GetOutgoing(channel));
+        Assert.Empty(screen.Commands);
+        await Synced(client);
+    }
+
+    [Fact]
+    public async Task Place_is_shared_only_after_a_question()
+    {
+        Telegram.Offer(_bot, "Где вы?", new ReplyKeyboardMarkup { Rows = [new() { Buttons = [new() { Text = "Здесь", Type = new ButtonTypeRequestGeoLocation() }] }] });
+        var client = await LogInAsync();
+        var screen = Open(client, _bot);
+        _host.Confirm(false);
+        await Press(screen, null, "Здесь");
+        Assert.Equal("Сообщить боту, где вы?|сообщить", _host.Log[^1]);
+        _host.Confirm(); // а телефон место не определил
+        await Press(screen, null, "Здесь");
+        Assert.Equal(Texts.NoPlace, _host.Log[^1]);
+        Assert.DoesNotContain(MessagesSendMedia.TLId, Telegram.Methods);
+        _host.Place = new Place(55.75, 37.62);
+        _host.Confirm();
+        await Press(screen, null, "Здесь");
+        await Until(() => screen.Rows.Count == 2);
+        var sent = (GeoPoint)((MessageMediaGeo)((Message)Telegram[_bot].Top).Media).Geo;
+        Assert.Equal((55.75, 37.62), (sent.Lat, sent.Long));
+        await Synced(client);
+        Assert.Empty(_ui.Errors);
+    }
+
+    [Fact]
     public async Task New_bot_is_started_by_a_button()
     {
+        Telegram.Describe(700, "Приношу письма");
         var client = await LogInAsync();
         await client.ResolveUsernameAsync("postbot", Token);
         var screen = Open(client, _bot);
         Assert.Equal("запустить", screen.JoinTitle);
+        await Until(() => screen.Note == "Приношу письма"); // видно, что за бот, ещё до запуска
         await _ui.Run(screen.JoinAsync);
-        Assert.Null(screen.JoinTitle);
+        Assert.Equal((null, null), (screen.JoinTitle, screen.Note));
         await Until(() => Shown(screen) is ["/start"]);
         await Synced(client);
         Assert.Null(Open(client, _bot).JoinTitle);

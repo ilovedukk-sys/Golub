@@ -302,6 +302,7 @@ namespace Golub.App
             StickerButton.Visibility = PhotoButton.Visibility = FileButton.Visibility = VisibleIf(!IsRecording);
             CancelButton.Visibility = RecordingText.Visibility = VisibleIf(IsRecording);
             RefreshSend();
+            CommandsButton.Visibility = VisibleIf(_screen.Commands.Count > 0 && _screen.CanWrite && !IsRecording && !_screen.IsEditing);
             KeyboardButtons.Show(_screen.Keyboard);
             KeyboardBlock.Visibility = VisibleIf(_screen.Keyboard != null && _screen.CanWrite && !_isTyping && !IsRecording);
             TargetBlock.Visibility = VisibleIf(_screen.Target != null);
@@ -639,6 +640,11 @@ namespace Golub.App
                 await ProxySettings.OfferAsync(App.Client, SettingsHost.Current, link.Proxy);
                 return;
             }
+            if (link.Command != null)
+            {
+                _screen.SendCommand(link.Command);
+                return;
+            }
             if (link.Invite != null)
             {
                 var invited = await _screen.AcceptInviteAsync(SettingsHost.Current, link.Invite);
@@ -659,6 +665,15 @@ namespace Golub.App
                 Frame.Navigate(typeof(ChatPage), new ChatAddress(chat, link.MessageId, link.Start));
             else
                 Frame.Navigate(typeof(ProfilePage), chat);
+        }
+
+        private async void OnCommands(object sender, RoutedEventArgs e)
+        {
+            var screen = _screen;
+            var commands = screen.Commands;
+            var chosen = await SettingsHost.Current.ChooseAsync(Texts.BotCommands, commands.Select(command => command.Name + "\n" + command.Description).ToArray(), -1);
+            if (chosen >= 0 && screen == _screen)
+                screen.SendCommand(commands[chosen].Full);
         }
 
         private async void OnBotButton(MessageRow row, BotButton button)

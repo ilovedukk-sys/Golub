@@ -105,6 +105,10 @@ namespace Golub.Screens
         internal static string ButtonNeedsPassword { get { return T("Для этой кнопки бот просит облачный пароль. Нажмите её с другого устройства.", "This button asks for your cloud password. Press it on another device."); } }
         internal static string BotIsSilent { get { return T("бот не отвечает", "the bot is not responding"); } }
         internal static string SharePhoneTitle { get { return T("Сообщить боту свой номер?", "Share your phone number with the bot?"); } }
+        public static string BotCommands { get { return T("Команды бота", "Bot commands"); } }
+        internal static string SharePlaceTitle { get { return T("Сообщить боту, где вы?", "Share your location with the bot?"); } }
+        internal static string SharePlaceExplanation { get { return T("Бот получит точное место, где сейчас находится телефон.", "The bot will receive the exact current location of this phone."); } }
+        internal static string NoPlace { get { return T("Телефон не смог определить место. Проверьте, включено ли определение местоположения в его настройках.", "The phone could not find its location. Check that location is on in its settings."); } }
         internal static string SharePhone { get { return T("сообщить", "share"); } }
 
         internal static string Leave(ChatBase group)

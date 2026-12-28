@@ -61,6 +61,9 @@ namespace Golub.Client
 
         /// <summary>Какие реакции разрешены в группе или канале: эмодзи; null — все.</summary>
         public string[] Reactions { get; internal set; }
+
+        /// <summary>Сам бот или боты этой группы: что они умеют и какие команды понимают.</summary>
+        public BotInfo[] Bots { get; internal set; }
     }
 
     /// <summary>Поиск, контакты и подробности о собеседниках. На диск это не пишется, а запрашивается каждый раз.</summary>
@@ -168,7 +171,7 @@ namespace Golub.Client
                 var answer = await _api.CallAsync(new UsersGetFullUser { Id = user }, cancellation).ConfigureAwait(false);
                 Remember(answer.Users, answer.Chats);
                 var person = answer.FullUser;
-                return new ChatProfile { About = person.About, CommonChatsCount = person.CommonChatsCount, IsBlocked = person.Blocked };
+                return new ChatProfile { About = person.About, CommonChatsCount = person.CommonChatsCount, IsBlocked = person.Blocked, Bots = person.BotInfo == null ? new BotInfo[0] : new[] { person.BotInfo } };
             }
 
             Golub.TL.TLMethod<MessagesChatFull> request;
@@ -185,6 +188,7 @@ namespace Golub.Client
                 About = channel != null ? channel.About : group?.About,
                 MembersCount = channel != null ? channel.ParticipantsCount : (group?.Participants as ChatParticipants)?.Participants.Length,
                 Reactions = Allowed(channel != null ? channel.AvailableReactions : group?.AvailableReactions),
+                Bots = (channel != null ? channel.BotInfo : group?.BotInfo) ?? new BotInfo[0],
             };
         }
 

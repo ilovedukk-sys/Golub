@@ -1123,19 +1123,26 @@ namespace Golub.Client
             Accept(await _api.CallAsync(request).ConfigureAwait(false));
         }
 
-        /// <summary>Отправляет собеседнику карточку владельца аккаунта: имя и номер.</summary>
-        public async Task SendOwnContactAsync(PeerId chat, int replyTo)
+        /// <summary>Отвечает боту карточкой владельца аккаунта: имя и номер.</summary>
+        public Task SendOwnContactAsync(PeerId chat, int replyTo)
+        {
+            User self;
+            lock (_sync)
+                self = _peers.User(_peers.SelfId);
+            return AnswerBotAsync(chat, replyTo, new InputMediaContact { PhoneNumber = self.Phone, FirstName = self.FirstName ?? "", LastName = self.LastName ?? "", Vcard = "" });
+        }
+
+        /// <summary>Отвечает боту местом на карте.</summary>
+        public Task SendLocationAsync(PeerId chat, int replyTo, double latitude, double longitude)
+        {
+            return AnswerBotAsync(chat, replyTo, new InputMediaGeoPoint { GeoPoint = new InputGeoPoint { Lat = latitude, Long = longitude } });
+        }
+
+        private async Task AnswerBotAsync(PeerId chat, int replyTo, InputMediaBase media)
         {
             MessagesSendMedia request;
             lock (_sync)
-            {
-                var self = _peers.User(_peers.SelfId);
-                request = new MessagesSendMedia
-                {
-                    Peer = InputPeer(chat), Message = "", RandomId = _crypto.RandomInt64(), ReplyTo = new InputReplyToMessage { ReplyToMsgId = replyTo },
-                    Media = new InputMediaContact { PhoneNumber = self.Phone, FirstName = self.FirstName ?? "", LastName = self.LastName ?? "", Vcard = "" },
-                };
-            }
+                request = new MessagesSendMedia { Peer = InputPeer(chat), Message = "", RandomId = _crypto.RandomInt64(), ReplyTo = new InputReplyToMessage { ReplyToMsgId = replyTo }, Media = media };
             Accept(await _api.CallAsync(request).ConfigureAwait(false));
         }
 

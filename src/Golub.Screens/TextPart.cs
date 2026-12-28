@@ -22,7 +22,7 @@ namespace Golub.Screens
     /// <summary>Кусок текста с одним оформлением.</summary>
     public sealed class TextPart
     {
-        internal TextPart(string text, TextStyle style, Uri link, string username, PeerId person, int messageId = 0, Proxy proxy = null, string invite = null, string start = null)
+        internal TextPart(string text, TextStyle style, Uri link, string username, PeerId person, int messageId = 0, Proxy proxy = null, string invite = null, string start = null, string command = null)
         {
             Text = text;
             Style = style;
@@ -33,6 +33,7 @@ namespace Golub.Screens
             Proxy = proxy;
             Invite = invite;
             Start = start;
+            Command = command;
         }
 
         public string Text { get; }
@@ -59,9 +60,12 @@ namespace Golub.Screens
         /// <summary>С чем запустить бота <see cref="Username"/>; null — ссылка просто на чат.</summary>
         public string Start { get; }
 
+        /// <summary>Команда боту, например «/start»: нажатие отправляет её. null — это не команда.</summary>
+        public string Command { get; }
+
         public bool IsLink
         {
-            get { return Link != null || Proxy != null || Invite != null || Username != null || !Person.IsEmpty; }
+            get { return Command != null || Link != null || Proxy != null || Invite != null || Username != null || !Person.IsEmpty; }
         }
 
         /// <summary>Текст обещает не тот адрес, который откроется: перед переходом нужно показать настоящий.</summary>
@@ -108,6 +112,8 @@ namespace Golub.Screens
 
         private static TextPart Create(string piece, TextStyle style, MessageEntityBase entity, string whole)
         {
+            if (entity is MessageEntityBotCommand)
+                return new TextPart(piece, style, null, null, default(PeerId), command: whole);
             string address = null, username = null;
             var person = default(PeerId);
             if (entity is MessageEntityMention)
@@ -244,6 +250,9 @@ namespace Golub.Screens
                 var person = entity as MessageEntityMentionName;
                 if (person != null)
                     return Create(entity, person.Offset, person.Length, TextStyle.None, true);
+                var command = entity as MessageEntityBotCommand;
+                if (command != null)
+                    return Create(entity, command.Offset, command.Length, TextStyle.None, true);
                 var email = entity as MessageEntityEmail;
                 if (email != null)
                     return Create(entity, email.Offset, email.Length, TextStyle.None, true);

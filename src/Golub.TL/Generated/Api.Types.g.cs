@@ -13872,6 +13872,7 @@ namespace Golub.TL.Api
             {
                 case ButtonTypeDefault.TLId: result = ButtonTypeDefault.ReadBody(r); break;
                 case ButtonTypeRequestPhone.TLId: result = ButtonTypeRequestPhone.ReadBody(r); break;
+                case ButtonTypeRequestGeoLocation.TLId: result = ButtonTypeRequestGeoLocation.ReadBody(r); break;
                 default: result = new ButtonTypeOpaque(r.ReadOpaqueAfterId(ApiSchema.SkipTable, 22)); break;
             }
             r.Leave();
@@ -13916,6 +13917,21 @@ namespace Golub.TL.Api
         public static ButtonTypeRequestPhone ReadBody(TLReader r)
         {
             var o = new ButtonTypeRequestPhone();
+            return o;
+        }
+    }
+
+    /// <summary>buttonTypeRequestGeoLocation</summary>
+    public sealed class ButtonTypeRequestGeoLocation : ButtonTypeBase
+    {
+        public const uint TLId = 0x9beee140;
+        public override uint Constructor { get { return TLId; } }
+        public override void WriteBody(TLWriter w)
+        {
+        }
+        public static ButtonTypeRequestGeoLocation ReadBody(TLReader r)
+        {
+            var o = new ButtonTypeRequestGeoLocation();
             return o;
         }
     }
