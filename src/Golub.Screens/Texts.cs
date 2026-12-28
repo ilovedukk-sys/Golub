@@ -85,6 +85,8 @@ namespace Golub.Screens
                     return InviteIsPaid;
                 case "YOU_BLOCKED_USER":
                     return T("Вы заблокировали этого собеседника. Разблокировать его можно в профиле.", "You have blocked this contact. Unblock them in the profile.");
+                case "PINNED_DIALOGS_TOO_MUCH":
+                    return T("Больше чатов закрепить нельзя: открепите какой-нибудь.", "You cannot pin more chats. Unpin one first.");
                 case "USERS_TOO_MUCH":
                     return T("В этой группе больше нет мест.", "This group is full.");
                 case "CHANNEL_PRIVATE":

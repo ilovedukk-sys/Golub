@@ -88,12 +88,12 @@ public abstract class TelegramFixture : ClientFixture
 
     string Difference(TelegramClient client)
     {
-        var expected = Telegram.Chats.Where(c => c.Top != null && !c.IsLeft)
+        var expected = Telegram.Chats.Where(c => c.Top != null && !c.IsLeft && c.FolderId == 0)
             .OrderBy(c => c.PinOrder == 0).ThenBy(c => c.PinOrder).ThenByDescending(c => c.Top.Date())
-            .Select(c => $"{c.Id} последнее {c.Top.Id()} «{Text(c.Top)}» непрочитано {c.Unread} упоминаний {c.UnreadMentions} прочитано {c.ReadInboxMaxId}/{c.ReadOutboxMaxId}")
+            .Select(c => $"{c.Id} последнее {c.Top.Id()} «{Text(c.Top)}» непрочитано {c.Unread} упоминаний {c.UnreadMentions} прочитано {c.ReadInboxMaxId}/{c.ReadOutboxMaxId}{(c.IsMarkedUnread ? " отмечен" : "")}")
             .ToList();
         var actual = client.GetChats()
-            .Select(c => $"{c.Id} последнее {c.LastMessage?.Id()} «{Text(c.LastMessage)}» непрочитано {c.UnreadCount} упоминаний {c.UnreadMentionsCount} прочитано {c.ReadInboxMaxId}/{c.ReadOutboxMaxId}")
+            .Select(c => $"{c.Id} последнее {c.LastMessage?.Id()} «{Text(c.LastMessage)}» непрочитано {c.UnreadCount} упоминаний {c.UnreadMentionsCount} прочитано {c.ReadInboxMaxId}/{c.ReadOutboxMaxId}{(c.IsMarkedUnread ? " отмечен" : "")}")
             .ToList();
         if (!expected.SequenceEqual(actual))
             return $"Список чатов\nна сервере:\n{string.Join("\n", expected)}\nу клиента:\n{string.Join("\n", actual)}";

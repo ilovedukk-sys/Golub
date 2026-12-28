@@ -20,7 +20,7 @@
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
                 <DataTemplate>
-                    <Grid Margin="19,0,19,16">
+                    <Grid Margin="19,0,19,16" Background="Transparent" Holding="OnHolding">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />

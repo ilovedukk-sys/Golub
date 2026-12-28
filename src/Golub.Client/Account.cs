@@ -920,16 +920,16 @@ namespace Golub.Client
                 request = chat.IsChannel ? (TLMethod<UpdatesBase>)new ChannelsLeaveChannel { Channel = _peers.InputChannel(chat) }
                     : new MessagesDeleteChatUser { ChatId = chat.Id, UserId = new InputUserSelf() };
             Accept(await _api.CallAsync(request, cancellation).ConfigureAwait(false));
+            // Обычная группа после выхода остаётся в списке чатов, пока в ней есть сообщения.
             if (deletesHistory && !chat.IsChannel)
-                await DeleteHistoryAsync(chat, cancellation).ConfigureAwait(false);
+                await DeleteChatAsync(chat, false, cancellation).ConfigureAwait(false);
         }
 
-        // Обычная группа после выхода остаётся в списке чатов, пока в ней есть сообщения.
-        private async Task DeleteHistoryAsync(PeerId chat, CancellationToken cancellation)
+        public async Task DeleteChatAsync(PeerId chat, bool forBoth, CancellationToken cancellation)
         {
             MessagesDeleteHistory request;
             lock (_sync)
-                request = new MessagesDeleteHistory { Peer = InputPeer(chat) };
+                request = new MessagesDeleteHistory { Peer = InputPeer(chat), Revoke = forBoth };
             int left;
             do
             {
@@ -983,6 +983,59 @@ namespace Golub.Client
             var draft = text == "" ? (DraftMessageBase)new DraftMessageEmpty() : new DraftMessage { Message = text, Date = Now() };
             _handler.Apply(new UpdateDraftMessage { Peer = chat.ToPeer(), Draft = draft });
         }
+
+        #region Список чатов
+
+        // На эти действия сервер отвечает только «да», поэтому изменение применяется здесь же. Другие устройства узнают о нём сами.
+
+        public async Task PinAsync(PeerId chat, bool isPinned, CancellationToken cancellation)
+        {
+            InputDialogPeer peer;
+            lock (_sync)
+                peer = new InputDialogPeer { Peer = InputPeer(chat) };
+            await _api.CallAsync(new MessagesToggleDialogPin { Peer = peer, Pinned = isPinned }, cancellation).ConfigureAwait(false);
+            lock (_sync)
+            {
+                _api.Closed.ThrowIfCancellationRequested();
+                ShowPinned(chat, isPinned);
+            }
+        }
+
+        private void ShowPinned(PeerId chat, bool isPinned)
+        {
+            _handler.Apply(new UpdateDialogPinned { Peer = new DialogPeer { Peer = chat.ToPeer() }, Pinned = isPinned, FolderId = _dialogs.Find(chat)?.FolderId });
+        }
+
+        public async Task ArchiveAsync(PeerId chat, bool isArchived, CancellationToken cancellation)
+        {
+            InputFolderPeer peer;
+            lock (_sync)
+                peer = new InputFolderPeer { Peer = InputPeer(chat), FolderId = isArchived ? Dialogs.ArchiveFolder : 0 };
+            var answer = await _api.CallAsync(new FoldersEditPeerFolders { FolderPeers = new[] { peer } }, cancellation).ConfigureAwait(false);
+            lock (_sync)
+            {
+                _api.Closed.ThrowIfCancellationRequested();
+                // Закреплён чат был в прежнем списке, на новое место это не переносится.
+                if (_dialogs.Find(chat)?.Pinned == true)
+                    ShowPinned(chat, false);
+                _sequencer.Process(answer);
+            }
+        }
+
+        public async Task MarkUnreadAsync(PeerId chat, bool isUnread, CancellationToken cancellation)
+        {
+            InputDialogPeer peer;
+            lock (_sync)
+                peer = new InputDialogPeer { Peer = InputPeer(chat) };
+            await _api.CallAsync(new MessagesMarkDialogUnread { Peer = peer, Unread = isUnread }, cancellation).ConfigureAwait(false);
+            lock (_sync)
+            {
+                _api.Closed.ThrowIfCancellationRequested();
+                _handler.Apply(new UpdateDialogUnreadMark { Peer = new DialogPeer { Peer = chat.ToPeer() }, Unread = isUnread });
+            }
+        }
+
+        #endregion
 
         #region Боты
 

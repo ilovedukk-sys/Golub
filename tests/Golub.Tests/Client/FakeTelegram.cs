@@ -97,6 +97,14 @@ sealed partial class FakeTelegram
         return PeerId.User(id);
     });
 
+    /// <summary>«Избранное»: переписка с самим собой.</summary>
+    public PeerId AddSavedMessages() => _server.Locked(() =>
+    {
+        var self = PeerId.User(SelfId);
+        _chats[self] = new FakeChat(self, _common);
+        return self;
+    });
+
     public PeerId AddGroup(long id, string title) => _server.Locked(() =>
     {
         var peer = PeerId.Group(id);
@@ -173,6 +181,7 @@ sealed partial class FakeTelegram
     {
         var chat = _chats[id];
         chat.ReadInboxMaxId = Math.Max(chat.ReadInboxMaxId, maxId);
+        chat.IsMarkedUnread = false;
         if (id.IsChannel)
             Send(new UpdateReadChannelInbox { ChannelId = id.Id, MaxId = chat.ReadInboxMaxId, StillUnreadCount = chat.Unread, Pts = chat.Box.Pts });
         else
@@ -215,11 +224,18 @@ sealed partial class FakeTelegram
     });
 
     /// <summary>Чат убрали в архив с другого устройства.</summary>
-    public void Archive(PeerId id) => _server.Locked(() =>
+    public void Archive(PeerId id, int folder = 1) => _server.Locked(() =>
     {
-        _chats[id].FolderId = 1;
+        _chats[id].FolderId = folder;
+        _chats[id].PinOrder = 0;
         // Счётчик у этого события общий, даже если в архив убрали канал.
-        Publish(_chats.Values.First(c => !c.Id.IsChannel), new UpdateFolderPeers { FolderPeers = [new FolderPeer { Peer = id.ToPeer(), FolderId = 1 }] });
+        Publish(_chats.Values.First(c => !c.Id.IsChannel), new UpdateFolderPeers { FolderPeers = [new FolderPeer { Peer = id.ToPeer(), FolderId = folder }] });
+    });
+
+    public void MarkUnread(PeerId id, bool isUnread) => _server.Locked(() =>
+    {
+        _chats[id].IsMarkedUnread = isUnread;
+        Send(new UpdateDialogUnreadMark { Peer = new DialogPeer { Peer = id.ToPeer() }, Unread = isUnread });
     });
 
     public void Leave(PeerId id) => _server.Locked(() =>
@@ -321,6 +337,9 @@ sealed partial class FakeTelegram
         Quietly(() => Receive(chat.Id, "вышел", from: SelfId));
         return Container([chat.Box.Log[^1].Update]);
     }
+
+    /// <summary>Последнюю удалённую переписку удалили и у собеседника.</summary>
+    public bool IsDeletedForBoth { get; private set; }
 
     MessagesAffectedHistory DeleteHistory(FakeChat chat)
     {
@@ -596,6 +615,18 @@ sealed partial class FakeTelegram
                 return Bool(true);
             case ChannelsJoinChannel.TLId:
                 return Joined(ChatOf(ChannelsJoinChannel.ReadBody(call.Body).Channel));
+            case MessagesToggleDialogPin.TLId:
+                var pin = MessagesToggleDialogPin.ReadBody(call.Body);
+                Quietly(() => Pin(ChatOf(((InputDialogPeer)pin.Peer).Peer).Id, pin.Pinned));
+                return Bool(true);
+            case MessagesMarkDialogUnread.TLId:
+                var mark = MessagesMarkDialogUnread.ReadBody(call.Body);
+                Quietly(() => MarkUnread(ChatOf(((InputDialogPeer)mark.Peer).Peer).Id, mark.Unread));
+                return Bool(true);
+            case FoldersEditPeerFolders.TLId:
+                var move = FoldersEditPeerFolders.ReadBody(call.Body).FolderPeers.Single();
+                Quietly(() => Archive(ChatOf(move.Peer).Id, move.FolderId));
+                return Container([_common.Log[^1].Update]);
             case MessagesCheckChatInvite.TLId:
                 return CheckInvite(MessagesCheckChatInvite.ReadBody(call.Body).Hash);
             case MessagesImportChatInvite.TLId:
@@ -603,7 +634,9 @@ sealed partial class FakeTelegram
             case MessagesDeleteChatUser.TLId:
                 return LeaveGroup(MessagesDeleteChatUser.ReadBody(call.Body));
             case MessagesDeleteHistory.TLId:
-                return DeleteHistory(ChatOf(MessagesDeleteHistory.ReadBody(call.Body).Peer));
+                var erase = MessagesDeleteHistory.ReadBody(call.Body);
+                IsDeletedForBoth = erase.Revoke;
+                return DeleteHistory(ChatOf(erase.Peer));
             case ChannelsLeaveChannel.TLId:
                 var leaving = ChatOf(ChannelsLeaveChannel.ReadBody(call.Body).Channel);
                 if (((Channel)Groups[leaving.Id]).Creator)
@@ -673,7 +706,7 @@ sealed partial class FakeTelegram
     {
         Peer = chat.Id.ToPeer(), TopMessage = chat.Top?.Id() ?? 0, UnreadCount = chat.Unread, UnreadMentionsCount = chat.UnreadMentions,
         ReadInboxMaxId = chat.ReadInboxMaxId, ReadOutboxMaxId = chat.ReadOutboxMaxId, NotifySettings = chat.Notifications, FolderId = chat.FolderId == 0 ? null : chat.FolderId,
-        Pts = chat.Id.IsChannel ? chat.Box.Pts : null, Pinned = chat.PinOrder > 0,
+        Pts = chat.Id.IsChannel ? chat.Box.Pts : null, Pinned = chat.PinOrder > 0, UnreadMark = chat.IsMarkedUnread,
     };
 
     MessagesPeerDialogs PeerDialogs(List<FakeChat> chats) => new()
@@ -873,7 +906,7 @@ sealed partial class FakeTelegram
         public Box Box { get; } = box;
         public SortedDictionary<int, MessageBase> Messages { get; } = [];
         public int LastId, ReadInboxMaxId, ReadOutboxMaxId, PinOrder;
-        public bool IsLeft;
+        public bool IsLeft, IsMarkedUnread;
         public int FolderId;
         public PeerNotifySettings Notifications = new();
 

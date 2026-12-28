@@ -5,6 +5,7 @@ using Golub.Client;
 using Golub.Screens;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Input;
 
 namespace Golub.App
 {
@@ -26,6 +27,9 @@ namespace Golub.App
         }
 
         internal event Action<PeerId> ChatChosen;
+
+        /// <summary>Долгое нажатие открывает меню чата. Когда выбирают, кому переслать сообщение, оно ни к чему.</summary>
+        internal bool HasMenu { get; set; }
 
         /// <summary>Папку открыли.</summary>
         internal async void Show()
@@ -85,6 +89,24 @@ namespace Golub.App
             // Если ничего не добавилось, список кончился, и спрашивать снова незачем.
             _isEnd = screen.Error == null && screen.Rows.Count == count;
             _isLoading = false;
+        }
+
+        private void OnHolding(object sender, HoldingRoutedEventArgs e)
+        {
+            var view = (FrameworkElement)sender;
+            var row = view.DataContext as ChatRow;
+            var screen = _screen;
+            if (!HasMenu || e.HoldingState != Windows.UI.Input.HoldingState.Started || row == null || screen == null)
+                return;
+            var menu = new MenuFlyout();
+            foreach (var action in screen.ActionsOf(SettingsHost.Current, row))
+            {
+                var item = new MenuFlyoutItem { Text = action.Title };
+                item.Click += async (s, args) => await screen.RunAsync(action);
+                menu.Items.Add(item);
+            }
+            if (menu.Items.Count > 0)
+                menu.ShowAt(view);
         }
 
         private void OnChatClicked(object sender, ItemClickEventArgs e)

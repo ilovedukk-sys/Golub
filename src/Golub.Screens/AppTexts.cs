@@ -65,6 +65,24 @@ namespace Golub.Screens
 
         internal static string InviteIsPaid { get { return T("Это платная подписка. Оформить её здесь нельзя, сделайте это с другого устройства.", "This is a paid subscription. You cannot buy it here, use another device."); } }
 
+        internal static string Pin { get { return T("закрепить", "pin"); } }
+        internal static string Unpin { get { return T("открепить", "unpin"); } }
+        internal static string MarkRead { get { return T("прочитано", "mark as read"); } }
+        internal static string MarkUnread { get { return T("не прочитано", "mark as unread"); } }
+        internal static string Mute { get { return T("выключить уведомления", "mute"); } }
+        internal static string Unmute { get { return T("включить уведомления", "unmute"); } }
+        internal static string ToArchive { get { return T("в архив", "archive"); } }
+        internal static string FromArchive { get { return T("из архива", "unarchive"); } }
+        internal static string DeleteChat { get { return T("удалить чат", "delete chat"); } }
+        internal static string DeleteChatForMe { get { return T("удалить только у меня", "delete just for me"); } }
+        internal static string DeleteChatForBoth { get { return T("удалить и у собеседника", "delete for both of us"); } }
+        internal static string DeleteChatExplanation { get { return T("Вся переписка исчезнет с ваших устройств. Вернуть её нельзя.", "All messages will disappear from your devices. This cannot be undone."); } }
+
+        internal static string DeleteChatTitle(string name)
+        {
+            return T("Удалить чат «" + name + "»?", "Delete the chat “" + name + "”?");
+        }
+
         internal static string StartBot { get { return T("запустить", "start"); } }
         internal static string ButtonIsUseless { get { return T("Эта кнопка здесь не работает: она открывает мини-приложение, оплату или другое, чего «Голубь» не умеет. Нажмите её с другого устройства.", "This button does not work here: it opens a mini app, a payment or something else Golub cannot do. Press it on another device."); } }
         internal static string ButtonNeedsPassword { get { return T("Для этой кнопки бот просит облачный пароль. Нажмите её с другого устройства.", "This button asks for your cloud password. Press it on another device."); } }

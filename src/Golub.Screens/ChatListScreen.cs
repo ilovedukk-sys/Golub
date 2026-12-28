@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading;
@@ -119,6 +120,30 @@ namespace Golub.Screens
             catch (OperationCanceledException)
             {
                 // Вышли из аккаунта.
+            }
+        }
+
+        /// <summary>Меню чата, которое открывается долгим нажатием.</summary>
+        public IReadOnlyList<ChatAction> ActionsOf(ISettingsHost host, ChatRow row)
+        {
+            return ChatMenu.Of(_client, host, row.Id, _folder);
+        }
+
+        /// <summary>Выбрана строка меню.</summary>
+        public async Task RunAsync(ChatAction action)
+        {
+            Error = null;
+            try
+            {
+                await action.Run();
+            }
+            catch (OperationCanceledException)
+            {
+                // Вышли из аккаунта.
+            }
+            catch (Exception e)
+            {
+                Error = Texts.Explain(e);
             }
         }
 

@@ -135,7 +135,7 @@ namespace Golub.App
 
         private PivotItem NewItem(FolderTab tab)
         {
-            var list = new ChatList(tab.Id);
+            var list = new ChatList(tab.Id) { HasMenu = _forward == null };
             list.ChatChosen += OnChatChosen;
             return new PivotItem { Header = tab, Content = list, Margin = new Thickness(0) };
         }

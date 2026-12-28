@@ -429,6 +429,30 @@ namespace Golub.Client
             return Current().LeaveAsync(chat, deletesHistory, cancellation);
         }
 
+        /// <summary>Удаляет переписку с человеком или с группой, из которой вышли. Чат исчезнет из списка.</summary>
+        /// <param name="forBoth">Удалить и у собеседника.</param>
+        public Task DeleteChatAsync(PeerId chat, bool forBoth, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().DeleteChatAsync(chat, forBoth, cancellation);
+        }
+
+        /// <summary>Закрепляет чат вверху списка, в котором он стоит: основного или архива.</summary>
+        public Task PinAsync(PeerId chat, bool isPinned, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().PinAsync(chat, isPinned, cancellation);
+        }
+
+        public Task ArchiveAsync(PeerId chat, bool isArchived, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().ArchiveAsync(chat, isArchived, cancellation);
+        }
+
+        /// <summary>Помечает чат непрочитанным, хотя новых сообщений в нём нет, или убирает эту отметку.</summary>
+        public Task MarkUnreadAsync(PeerId chat, bool isUnread, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().MarkUnreadAsync(chat, isUnread, cancellation);
+        }
+
         /// <summary>Нажимает кнопку под сообщением бота.</summary>
         /// <param name="data">Что записано в кнопке: <see cref="InlineButtonTypeCallback.Data"/>.</param>
         public Task<MessagesBotCallbackAnswer> PressAsync(PeerId chat, int messageId, byte[] data, CancellationToken cancellation = default(CancellationToken))

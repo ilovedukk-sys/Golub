@@ -459,23 +459,12 @@ namespace Golub.Screens
             _isLeaving = true;
             try
             {
-                var channel = group as Channel;
-                var deletesHistory = false;
-                if (channel == null)
-                {
-                    // Обычная группа сама из списка не исчезнет, а удалять переписку без спроса нельзя.
-                    var chosen = await host.ChooseAsync(Texts.LeaveTitle(group), new[] { Texts.LeaveAndKeep, Texts.LeaveAndDelete }, -1);
-                    if (chosen < 0)
-                        return false;
-                    deletesHistory = chosen == 1;
-                }
-                else if (!await host.ConfirmAsync(Texts.LeaveTitle(group), Texts.LeaveExplanation(channel), Texts.Leave(group)))
-                {
+                var deletesHistory = await ChatMenu.AskLeavingAsync(host, group);
+                if (deletesHistory == null)
                     return false;
-                }
                 Error = null;
-                _hasLeft = await TryAsync(() => _client.LeaveAsync(Chat, deletesHistory)); // не отменяется вместе с экраном, как и вступление
-                return _hasLeft && (channel != null || deletesHistory);
+                _hasLeft = await TryAsync(() => _client.LeaveAsync(Chat, deletesHistory.Value)); // не отменяется вместе с экраном, как и вступление
+                return _hasLeft && (group is Channel || deletesHistory.Value);
             }
             finally
             {
