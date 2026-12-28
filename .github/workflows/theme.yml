@@ -1,0 +1,25 @@
+# Временное: показывает шаблоны и размеры из SDK Windows Phone 8.1.
+name: Шаблоны темы
+on:
+  push:
+    branches: ['claude/sharp-keller-pa53w3']
+    paths: ['.github/workflows/theme.yml']
+permissions:
+  contents: read
+jobs:
+  theme:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/wp81-tools
+      - shell: pwsh
+        run: |
+          $folder = "${env:ProgramFiles(x86)}\Windows Phone Kits\8.1\Include\abi\Xaml\Design"
+          $text = [IO.File]::ReadAllText("$folder\generic.xaml") -replace "`r", ''
+          foreach ($type in 'Slider', 'ProgressBar', 'Pivot', 'PivotItem', 'PivotHeaderItem', 'SymbolIcon', 'AutoSuggestBox', 'CommandBar') {
+            foreach ($m in [regex]::Matches($text, "(?s)<Style (x:Key=`"[^`"]+`" )?TargetType=`"(controls:|local:|primitives:)?$type`"[^>]*>.*?</Style>")) { "=====STYLE $type"; $m.Value }
+          }
+          '=====VALUES'
+          $all = $text + ([IO.File]::ReadAllText("$folder\themeresources.xaml") -replace "`r", '')
+          [regex]::Matches($all, '<(Thickness|x:Double|GridLength) x:Key="([^"]+)">([^<]+)<') | ForEach-Object { "$($_.Groups[2].Value) = $($_.Groups[3].Value)" } | Sort-Object -Unique
