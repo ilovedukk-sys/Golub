@@ -87,6 +87,14 @@ namespace Golub.Screens
                     return T("Вы заблокировали этого собеседника. Разблокировать его можно в профиле.", "You have blocked this contact. Unblock them in the profile.");
                 case "PINNED_DIALOGS_TOO_MUCH":
                     return T("Больше чатов закрепить нельзя: открепите какой-нибудь.", "You cannot pin more chats. Unpin one first.");
+                case "MESSAGE_POLL_CLOSED":
+                    return T("Опрос уже завершён.", "This poll is closed.");
+                case "REVOTE_NOT_ALLOWED":
+                    return T("В этом опросе изменить голос нельзя.", "You cannot change your vote in this poll.");
+                case "POLL_MEMBER_RESTRICTED":
+                    return T("Голосовать могут только подписчики канала.", "Only channel subscribers can vote.");
+                case "POLL_COUNTRY_RESTRICTED":
+                    return T("Автор разрешил голосовать не во всех странах.", "The author has limited this poll to certain countries.");
                 case "USERS_TOO_MUCH":
                     return T("В этой группе больше нет мест.", "This group is full.");
                 case "CHANNEL_PRIVATE":

@@ -51,6 +51,7 @@ namespace Golub.Screens
         private double _played;
         private ReactionRow[] _reactions;
         private BotButton[][] _buttons;
+        private PollRow _poll;
         private byte[] _markup;
 
         internal MessageRow(MessageBase message)
@@ -213,6 +214,13 @@ namespace Golub.Screens
             private set { Set(ref _reactions, value); }
         }
 
+        /// <summary>Опрос или null.</summary>
+        public PollRow Poll
+        {
+            get { return _poll; }
+            private set { Set(ref _poll, value); }
+        }
+
         /// <summary>Кнопки бота под сообщением, по рядам, или null.</summary>
         public BotButton[][] Buttons
         {
@@ -283,8 +291,9 @@ namespace Golub.Screens
             ShowMedia(ordinary);
             ShowReactions(client, ordinary.Reactions);
             ShowButtons(ordinary.ReplyMarkup as ReplyInlineMarkup);
+            ShowPoll();
             // У вложения, которое показать нельзя, хотя бы видно, что оно было.
-            var note = Picture == null && FileName == null && Voice == null ? Texts.Describe(ordinary.Media) : null;
+            var note = Picture == null && FileName == null && Voice == null && Poll == null ? Texts.Describe(ordinary.Media) : null;
             var parts = TextPart.Split(ordinary.MessageValue, ordinary.Entities);
             Text = note == null ? parts : Plain(note + (parts.Length == 0 ? "" : "\n")).Concat(parts).ToArray();
         }
@@ -293,6 +302,11 @@ namespace Golub.Screens
         {
             ((Message)_message).Reactions = reactions;
             Reactions = ReactionRow.Of(client.IsLoggedIn ? client.Reactions : null, reactions);
+        }
+
+        internal void ShowPoll()
+        {
+            Poll = PollRow.Of(Polls.Of(_message), Poll);
         }
 
         // Бот часто меняет текст, а кнопки оставляет. Тогда они остаются прежними: одна из них может ждать ответа.

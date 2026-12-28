@@ -33,6 +33,9 @@ namespace Golub.Screens
         // Ответ бота длиннее этого под названием чата не поместится.
         private const int MaxNotice = 40;
 
+        // У скольких последних опросов обновлять результаты, когда чат открыли.
+        private const int MaxPolls = 5;
+
         private readonly TelegramClient _client;
         private readonly CancellationTokenSource _closing = new CancellationTokenSource();
 
@@ -70,6 +73,10 @@ namespace Golub.Screens
         private BotButton[][] _keyboard;
         private int _keyboardId;
         private bool _isKeyboardUsed;
+        private int _pressedKeyboardId;
+        private readonly HashSet<int> _sentHere = new HashSet<int>();
+        private bool _isVoting;
+        private readonly HashSet<int> _refreshedPolls = new HashSet<int>();
         private bool _hasLeft;
         private MessageRow _target;
         private bool _isEditing;
@@ -93,6 +100,7 @@ namespace Golub.Screens
             client.Events.MessageAdded += OnMessage;
             client.Events.MessageChanged += OnChanged;
             client.Events.ReactionsChanged += OnReactions;
+            client.Events.PollChanged += OnPoll;
             client.Events.MessagesDeleted += OnDeleted;
             client.Events.HistoryLost += OnHistoryLost;
             client.Events.OutgoingChanged += OnOutgoing;
@@ -328,6 +336,7 @@ namespace Golub.Screens
                 return;
             RefreshKeyboard();
             RefreshHeader();
+            RefreshPolls();
         }
 
         private void Merge(HistoryPage page, int before, int? lostAfter)
@@ -494,7 +503,7 @@ namespace Golub.Screens
             {
                 Target = null;
                 _typingSentAt = default(DateTime);
-                ForgetUnread();
+                OnSending();
                 _client.SendMessage(Chat, text, target?.Id);
                 return true;
             }
@@ -508,7 +517,7 @@ namespace Golub.Screens
         {
             var target = IsEditing ? null : Target;
             StopTargeting();
-            ForgetUnread();
+            OnSending();
             _client.SendSticker(Chat, sticker, target?.Id);
         }
 
@@ -517,7 +526,7 @@ namespace Golub.Screens
         {
             var target = IsEditing ? null : Target;
             StopTargeting();
-            ForgetUnread();
+            OnSending();
             return TryAsync(() => _client.SendVoiceAsync(Chat, new MemoryStream(recording.Content), new VoiceInfo(recording.Seconds, recording.Waveform), target?.Id));
         }
 
@@ -535,7 +544,7 @@ namespace Golub.Screens
         {
             var target = IsEditing ? null : Target;
             StopTargeting();
-            ForgetUnread();
+            OnSending();
             return TryAsync(() => _client.SendFileAsync(Chat, content, name, mimeType, isPhoto, caption.Trim(), target?.Id));
         }
 
@@ -610,6 +619,81 @@ namespace Golub.Screens
             return TryAsync(() => _client.ForwardMessagesAsync(Chat, new[] { row.Id }, to, _closing.Token));
         }
 
+        #region Опросы
+
+        /// <summary>Нажат ответ опроса: он отмечается, если можно выбрать несколько, а иначе голос отправляется сразу.</summary>
+        public Task ChooseAsync(MessageRow row, PollOption option)
+        {
+            var poll = row.Poll;
+            if (poll == null || !poll.CanVote || !poll.Options.Contains(option) || row.Id == 0)
+                return Task.FromResult(true);
+            if (!poll.IsMultiple)
+                return VoteAsync(row, option);
+            option.IsSelected = !option.IsSelected;
+            return Task.FromResult(true);
+        }
+
+        /// <summary>Отправляет отмеченные ответы.</summary>
+        public Task VoteAsync(MessageRow row)
+        {
+            var chosen = row.Poll?.CanVote == true ? row.Poll.Options.Where(option => option.IsSelected).ToArray() : new PollOption[0];
+            return chosen.Length == 0 ? Task.FromResult(true) : VoteAsync(row, chosen);
+        }
+
+        public bool CanRetract(MessageRow row)
+        {
+            return row.Poll?.CanRetract == true;
+        }
+
+        public Task RetractAsync(MessageRow row)
+        {
+            return VoteAsync(row, new PollOption[0]);
+        }
+
+        private async Task VoteAsync(MessageRow row, params PollOption[] options)
+        {
+            if (_isVoting)
+                return;
+            _isVoting = true;
+            Error = null;
+            await TryAsync(() => _client.VoteAsync(Chat, row.Id, options.Select(option => option.Id).ToArray(), _closing.Token));
+            _isVoting = false;
+        }
+
+        private void OnPoll(UpdateMessagePoll update)
+        {
+            OnUi(() =>
+            {
+                foreach (var row in Rows.Where(row => row.Poll?.Id == update.PollId).ToList())
+                {
+                    Polls.Merge((Message)row.Message, update);
+                    row.ShowPoll();
+                }
+            });
+        }
+
+        // О чужих голосах сервер сам сообщает не всегда, а в кэше результаты старые.
+        private async void RefreshPolls()
+        {
+            foreach (var row in Rows.Where(row => row.Poll?.IsClosed == false && row.Id != 0).Reverse().Take(MaxPolls).ToList())
+                if (_refreshedPolls.Add(row.Id))
+                    await IgnoreAsync(() => _client.RefreshPollAsync(Chat, row.Id, row.Poll.Hash, _closing.Token));
+        }
+
+        private static async Task IgnoreAsync(Func<Task> action)
+        {
+            try
+            {
+                await action();
+            }
+            catch (Exception)
+            {
+                // Без свежих чисел опрос прочитать можно.
+            }
+        }
+
+        #endregion
+
         #region Кнопки ботов
 
         // Бота ещё не запускали: без этого он не может написать первым.
@@ -640,8 +724,9 @@ namespace Golub.Screens
             var owner = Rows.LastOrDefault(row => IsAboutKeyboard(row.Message as Message));
             var markup = (owner?.Message as Message)?.ReplyMarkup;
             var keyboard = markup as ReplyKeyboardMarkup;
-            // Одноразовую клавиатуру убирает ответ, даже если он отправлен с другого устройства.
-            var isUsed = keyboard?.SingleUse == true && Rows.Skip(Rows.IndexOf(owner)).Any(row => row.IsOutgoing);
+            // Одноразовую клавиатуру убирает ответ, даже если он отправлен с другого устройства. О своих сообщениях известно, на что
+            // они отвечали, а по номеру это не понять: пока ответ шёл до сервера, бот мог задать следующий вопрос.
+            var isUsed = keyboard?.SingleUse == true && (owner.Id == _pressedKeyboardId || Rows.Any(row => row.Id > owner.Id && row.IsOutgoing && !_sentHere.Contains(row.Id)));
             if ((owner?.Id ?? 0) == _keyboardId && isUsed == _isKeyboardUsed)
                 return;
             _keyboardId = owner?.Id ?? 0;
@@ -651,6 +736,14 @@ namespace Golub.Screens
             var needsReply = markup is ReplyKeyboardForceReply || keyboard?.ForceReply == true;
             if (needsReply && Target == null && CanReply(owner) && Rows.LastOrDefault() == owner)
                 Reply(owner);
+        }
+
+        // Пользователь что-то отправляет: на предложенные ботом кнопки он уже ответил.
+        private void OnSending()
+        {
+            ForgetUnread();
+            _pressedKeyboardId = _keyboardId;
+            RefreshKeyboard();
         }
 
         private static bool IsAboutKeyboard(Message message)
@@ -731,25 +824,24 @@ namespace Golub.Screens
 
         private async Task<TextPart> PressKeyAsync(ISettingsHost host, BotButton button)
         {
-            var owner = Find(_keyboardId);
+            var keyboardId = _keyboardId; // пока идёт вопрос о номере, бот мог прислать новую
             if (button.Action is ButtonTypeRequestPhone)
             {
                 if (!await host.ConfirmAsync(Texts.SharePhoneTitle, ProfileSettings.PhoneOf(_client.Self), Texts.SharePhone))
                     return null;
-                await _client.SendOwnContactAsync(Chat, _keyboardId);
+                await _client.SendOwnContactAsync(Chat, keyboardId);
             }
             else if (button.Action is ButtonTypeDefault)
             {
-                _client.SendMessage(Chat, button.Text, Chat.IsUser ? (int?)null : _keyboardId);
+                _client.SendMessage(Chat, button.Text, Chat.IsUser ? (int?)null : keyboardId);
             }
             else
             {
                 await host.TellAsync(Texts.ButtonIsUseless);
                 return null;
             }
-            _isKeyboardUsed = ((owner?.Message as Message)?.ReplyMarkup as ReplyKeyboardMarkup)?.SingleUse == true;
-            if (_isKeyboardUsed)
-                Keyboard = null;
+            _pressedKeyboardId = keyboardId;
+            RefreshKeyboard();
             return null;
         }
 
@@ -961,6 +1053,7 @@ namespace Golub.Screens
             _client.Events.MessageAdded -= OnMessage;
             _client.Events.MessageChanged -= OnChanged;
             _client.Events.ReactionsChanged -= OnReactions;
+            _client.Events.PollChanged -= OnPoll;
             _client.Events.MessagesDeleted -= OnDeleted;
             _client.Events.HistoryLost -= OnHistoryLost;
             _client.Events.OutgoingChanged -= OnOutgoing;
@@ -1043,6 +1136,8 @@ namespace Golub.Screens
                 return;
             OnUi(() =>
             {
+                if (sent != null)
+                    _sentHere.Add(sent.Id());
                 var row = Rows.LastOrDefault(r => r.Outgoing == outgoing);
                 if (row == null)
                     return;
@@ -1058,6 +1153,7 @@ namespace Golub.Screens
                 if (from != to)
                     Rows.Move(from, to);
                 Arrange(Math.Min(from, to), Math.Max(from, to) + 1);
+                RefreshKeyboard();
             });
         }
 

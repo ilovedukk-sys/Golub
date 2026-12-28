@@ -194,6 +194,13 @@ namespace Golub.Client
                 case UpdatePinnedDialogs.TLId:
                     PinDialogs((UpdatePinnedDialogs)update);
                     break;
+                case UpdateMessagePoll.TLId:
+                    var poll = (UpdateMessagePoll)update;
+                    _pollChanges[poll.PollId] = ++PollMoment;
+                    if (poll.MsgId != null)
+                        Change(PeerId.From(poll.Peer), poll.MsgId.Value, m => Polls.Merge(m, poll));
+                    _events.RaisePoll(poll); // тот же опрос могли переслать, и обновление его называет, а сообщение — не всегда
+                    break;
                 case UpdateDialogUnreadMark.TLId:
                     var mark = (UpdateDialogUnreadMark)update;
                     if (mark.SavedPeerId == null)
@@ -641,6 +648,19 @@ namespace Golub.Client
                 DialogNeeded?.Invoke(chat);
             _events.RaiseHistoryLost(chat);
             _events.RaiseChat(chat);
+        }
+
+        // Когда в последний раз менялся каждый опрос.
+        private readonly Dictionary<long, int> _pollChanges = new Dictionary<long, int>();
+
+        /// <summary>Растёт с каждым изменением любого опроса.</summary>
+        public int PollMoment { get; private set; }
+
+        /// <summary>Опрос изменился после этого момента: результаты, запрошенные раньше, уже устарели.</summary>
+        public bool IsPollChangedAfter(long pollId, int moment)
+        {
+            int changed;
+            return _pollChanges.TryGetValue(pollId, out changed) && changed > moment;
         }
 
         /// <summary>Переписку удалили целиком: чата в списке больше нет.</summary>

@@ -549,11 +549,14 @@ sealed partial class FakeTelegram
         return new([.. BitConverter.GetBytes(0x1cb5c415), .. BitConverter.GetBytes(all.Count), .. all.SelectMany(item => item.ToBytes())]);
     }
 
+    /// <summary>Что сервер ответил бы на запрос пропущенного прямо сейчас.</summary>
+    public TLObject DifferenceNow(ServerCall call) => _server.Locked(() => (TLObject)Difference(UpdatesGetDifference.ReadBody(call.Body)));
+
     TLObject Answer(ServerCall call)
     {
         Methods.Add(call.Method);
         _caller = call.Session;
-        return OnAnswer(Override(call) ?? AnswerFiles(call) ?? AnswerLogin(call) ?? (IsAuthorized ? AnswerBots(call) ?? AnswerStickers(call) ?? AnswerReactions(call) ?? AnswerSettings(call) ?? AnswerCalls(call) : null) ?? AnswerAccount(call));
+        return OnAnswer(Override(call) ?? AnswerFiles(call) ?? AnswerLogin(call) ?? (IsAuthorized ? AnswerBots(call) ?? AnswerPolls(call) ?? AnswerStickers(call) ?? AnswerReactions(call) ?? AnswerSettings(call) ?? AnswerCalls(call) : null) ?? AnswerAccount(call));
     }
 
     TLObject AnswerAccount(ServerCall call)

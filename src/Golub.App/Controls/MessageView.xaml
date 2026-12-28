@@ -66,6 +66,8 @@
                 </Grid>
                 <ProgressBar x:Name="FileProgress" Maximum="1" Margin="0,0,0,6" />
 
+                <local:PollView x:Name="PollBlock" />
+
                 <RichTextBlock x:Name="BodyText" FontSize="18.5" TextWrapping="Wrap" IsTextSelectionEnabled="False" />
 
                 <Border x:Name="PageBlock" BorderThickness="3,0,0,0" Padding="8,0,0,0" Margin="0,4,0,2">

@@ -45,7 +45,7 @@ messages.forwardMessages messages.deleteMessages channels.deleteMessages message
 messages.updatePinnedMessage messages.setTyping messages.getWebPagePreview
 messages.readHistory channels.readHistory messages.readMessageContents channels.readMessageContents
 messages.sendReaction messages.getAvailableReactions messages.getMessagesReactions messages.getMessageReactionsList
-messages.getCustomEmojiDocuments messages.sendVote messages.getBotCallbackAnswer messages.startBot
+messages.getCustomEmojiDocuments messages.sendVote messages.getPollResults messages.getBotCallbackAnswer messages.startBot
 
 # Группы и каналы
 messages.getFullChat channels.getFullChannel channels.getParticipants channels.getParticipant

@@ -523,6 +523,8 @@ namespace Golub.App
                     Input.SelectionStart = Input.Text.Length;
                     Input.Focus(FocusState.Programmatic);
                 });
+            if (_screen.CanRetract(row))
+                Add(menu, Texts.RetractVote, () => _screen.RetractAsync(row));
             if (_screen.CanSeeReactions(row))
                 Add(menu, Texts.WhoReacted, () => ShowWhoReactedAsync(row));
             if (_screen.CanDeleteForEveryone(row))
@@ -662,6 +664,14 @@ namespace Golub.App
         private async void OnBotButton(MessageRow row, BotButton button)
         {
             await PressAsync(row, button);
+        }
+
+        private async void OnPoll(MessageRow row, PollOption option)
+        {
+            if (option == null)
+                await _screen.VoteAsync(row);
+            else
+                await _screen.ChooseAsync(row, option);
         }
 
         private async void OnKey(BotButton button)

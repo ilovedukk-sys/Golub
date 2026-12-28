@@ -164,9 +164,16 @@ public class BotTests : TelegramFixture
         await Until(() => Labels(screen.Keyboard)?[0] == "Да|Нет");
         await Press(screen, null, "Да");
         Assert.Null(screen.Keyboard);
+        await Until(() => client.GetOutgoing(_bot).Count == 0);
         await Synced(client);
         Assert.Null(screen.Keyboard);
         Assert.Null(Open(client, _bot).Keyboard); // и при следующем открытии её нет
+
+        // Ответить можно и своими словами, а не кнопкой.
+        Telegram.Offer(_bot, "Уверены?", once);
+        await Until(() => screen.Keyboard != null);
+        await _ui.Run(() => screen.SubmitAsync("не знаю"));
+        Assert.Null(screen.Keyboard);
 
         Telegram.Offer(_bot, "Ещё раз", FakeTelegram.Keys("Снова"));
         await Until(() => screen.Keyboard != null);
@@ -177,6 +184,37 @@ public class BotTests : TelegramFixture
         Assert.Equal("Как вас зовут?", screen.TargetText);
         Assert.Empty(_ui.Errors);
         await Synced(client);
+    }
+
+    [Fact]
+    public async Task Next_question_may_come_before_the_answer_is_sent()
+    {
+        var once = FakeTelegram.Keys("Да", "Нет");
+        once.SingleUse = true;
+        Telegram.Offer(_bot, "Первый?", once);
+        var client = await LogInAsync();
+        var screen = Open(client, _bot);
+        Telegram.Override = call => call.Method == MessagesSendMessage.TLId ? new RpcErrorObject(500, "INTERNAL") : null; // связь плохая
+        await Press(screen, null, "Да");
+        Assert.Null(screen.Keyboard);
+        Telegram.Receive(_bot, "просто сообщение");
+        await Until(() => Shown(screen).Contains("просто сообщение"));
+        Assert.Null(screen.Keyboard); // на первый вопрос ответ уже дан, хоть и не ушёл
+
+        var second = FakeTelegram.Keys("Ещё", "Хватит");
+        second.SingleUse = true;
+        Telegram.Offer(_bot, "Второй?", second);
+        await Until(() => Labels(screen.Keyboard)?[0] == "Ещё|Хватит");
+        Telegram.Override = _ => null;
+        await Until(() => client.GetOutgoing(_bot).Count == 0);
+        await Synced(client);
+        Assert.Equal(["Первый?", "просто сообщение", "Второй?", "Да"], Shown(screen)); // дошёл позже второго вопроса, но отвечал на первый
+        await Task.Delay(50, Token);
+        await Press(screen, null, "Хватит");
+        Assert.Null(screen.Keyboard);
+        await Synced(client);
+        Assert.Null(screen.Keyboard);
+        Assert.Empty(_ui.Errors);
     }
 
     [Fact]

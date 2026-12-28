@@ -98,6 +98,12 @@ namespace Golub.Client
             return chat.IsChannel ? _channels.TryGetValue(chat.Id, out box) && box.IsFilling : _common.IsFilling;
         }
 
+        /// <summary>Загружается всё, что произошло, пока клиент был закрыт или без связи.</summary>
+        public bool IsFillingCommon
+        {
+            get { return _common.IsFilling; }
+        }
+
         /// <summary>
         /// Сравнивает снимок с сервера с применёнными обновлениями. Если снимок новее, следит, чтобы недостающие
         /// обновления пришли.

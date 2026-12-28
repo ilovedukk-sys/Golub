@@ -2798,6 +2798,31 @@ namespace Golub.TL.Api.Methods
         public override UpdatesBase ReadResult(TLReader r) { return Api.UpdatesBase.Read(r); }
     }
 
+    /// <summary>messages.getPollResults</summary>
+    public sealed class MessagesGetPollResults : TLMethod<UpdatesBase>
+    {
+        public const uint TLId = 0xeda3e33b;
+        public override uint Constructor { get { return TLId; } }
+        public InputPeerBase Peer;
+        public int MsgId;
+        public long PollHash;
+        public override void WriteBody(TLWriter w)
+        {
+            w.WriteObject(Peer, "peer");
+            w.WriteInt32(MsgId);
+            w.WriteInt64(PollHash);
+        }
+        public static MessagesGetPollResults ReadBody(TLReader r)
+        {
+            var o = new MessagesGetPollResults();
+            o.Peer = Api.InputPeerBase.Read(r);
+            o.MsgId = r.ReadInt32();
+            o.PollHash = r.ReadInt64();
+            return o;
+        }
+        public override UpdatesBase ReadResult(TLReader r) { return Api.UpdatesBase.Read(r); }
+    }
+
     /// <summary>messages.getBotCallbackAnswer</summary>
     public sealed class MessagesGetBotCallbackAnswer : TLMethod<MessagesBotCallbackAnswer>
     {

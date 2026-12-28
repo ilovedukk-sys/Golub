@@ -20,6 +20,9 @@ namespace Golub.App
 
     public delegate void MessageButtonHandler(MessageRow row, BotButton button);
 
+    /// <param name="option">Нажатый ответ; null — нажато «голосовать».</param>
+    public delegate void PollHandler(MessageRow row, PollOption option);
+
     /// <param name="share">С какого места слушать, от 0 до 1; null — продолжить или остановить.</param>
     public delegate void VoiceHandler(MessageRow row, double? share);
 
@@ -47,6 +50,8 @@ namespace Golub.App
         {
             InitializeComponent();
             UnreadText.Text = Texts.NewMessages;
+            PollBlock.OptionChosen += option => PollRequested?.Invoke((MessageRow)Row, option);
+            PollBlock.VoteRequested += () => PollRequested?.Invoke((MessageRow)Row, null);
         }
 
         /// <summary>Сообщение удерживают: нужно показать меню.</summary>
@@ -65,6 +70,9 @@ namespace Golub.App
 
         /// <summary>Нажата реакция под сообщением.</summary>
         public event ReactionHandler ReactionRequested;
+
+        /// <summary>Пользователь отвечает на опрос.</summary>
+        public event PollHandler PollRequested;
 
         /// <summary>Нажата кнопка бота под сообщением.</summary>
         public event MessageButtonHandler ButtonRequested;
@@ -91,6 +99,7 @@ namespace Golub.App
             view.ShowVoice(row);
             view.ShowReactions(row);
             view.ShowButtons(row);
+            view.ShowPoll(row);
         }
 
         private void OnChanged(object sender, PropertyChangedEventArgs e)
@@ -104,6 +113,8 @@ namespace Golub.App
                 ShowVoice(row);
             else if (e.PropertyName == "Reactions")
                 ShowReactions(row);
+            else if (e.PropertyName == "Poll")
+                ShowPoll(row);
             else if (e.PropertyName == "Buttons")
                 ShowButtons(row);
             else if (e.PropertyName == "Played" || e.PropertyName == "IsPlaying")
@@ -234,6 +245,11 @@ namespace Golub.App
                 button.Tapped += (sender, e) => ReactionRequested?.Invoke((MessageRow)Row, reaction);
                 ReactionsBlock.Children.Add(button);
             }
+        }
+
+        private void ShowPoll(MessageRow row)
+        {
+            PollBlock.Show(row.Poll, row.IsOutgoing ? White : Theme("PhoneForegroundBrush"));
         }
 
         private void ShowButtons(MessageRow row)

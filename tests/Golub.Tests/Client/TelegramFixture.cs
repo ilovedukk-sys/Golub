@@ -107,6 +107,9 @@ public abstract class TelegramFixture : ClientFixture
         return null;
     }
 
+    /// <summary>Чат виден в списке. Настройки чата клиент помнит и тогда, когда переписки нет, поэтому одного GetChat мало.</summary>
+    protected static bool IsListed(TelegramClient client, PeerId chat) => client.GetChats().Any(item => item.Id.Equals(chat));
+
     static string Text(MessageBase message) => (message as Message)?.MessageValue;
 
     public override void Dispose()

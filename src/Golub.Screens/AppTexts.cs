@@ -83,6 +83,23 @@ namespace Golub.Screens
             return T("Удалить чат «" + name + "»?", "Delete the chat “" + name + "”?");
         }
 
+        public static string Vote { get { return T("голосовать", "vote"); } }
+        public static string RetractVote { get { return T("отозвать голос", "retract vote"); } }
+        internal static string NoVotes { get { return T("голосов пока нет", "no votes yet"); } }
+
+        internal static string Votes(int count)
+        {
+            return Count(count, "голос", "голоса", "голосов", "vote", "votes");
+        }
+
+        internal static string PollKind(Poll poll)
+        {
+            return poll.Closed ? T("опрос завершён", "final results")
+                : poll.Quiz ? T("викторина", "quiz") + (poll.PublicVoters ? "" : T(", анонимная", ", anonymous"))
+                : (poll.PublicVoters ? T("открытый опрос: видно, кто как голосовал", "public poll: votes are visible") : T("анонимный опрос", "anonymous poll"))
+                    + (poll.MultipleChoice ? T(", несколько ответов", ", multiple answers") : "");
+        }
+
         internal static string StartBot { get { return T("запустить", "start"); } }
         internal static string ButtonIsUseless { get { return T("Эта кнопка здесь не работает: она открывает мини-приложение, оплату или другое, чего «Голубь» не умеет. Нажмите её с другого устройства.", "This button does not work here: it opens a mini app, a payment or something else Golub cannot do. Press it on another device."); } }
         internal static string ButtonNeedsPassword { get { return T("Для этой кнопки бот просит облачный пароль. Нажмите её с другого устройства.", "This button asks for your cloud password. Press it on another device."); } }

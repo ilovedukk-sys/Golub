@@ -958,13 +958,12 @@ namespace Golub.Client
                 Peer = new InputNotifyPeer { Peer = peer },
                 Settings = new InputPeerNotifySettings { MuteUntil = until },
             }, cancellation).ConfigureAwait(false);
-            lock (_sync)
+            ApplyOwn(() =>
             {
-                _api.Closed.ThrowIfCancellationRequested();
                 var settings = _dialogs.Find(chat)?.NotifySettings ?? new PeerNotifySettings();
                 settings.MuteUntil = until;
                 _handler.Apply(new UpdateNotifySettings { Peer = new NotifyPeer { Peer = chat.ToPeer() }, NotifySettings = settings });
-            }
+            });
         }
 
         /// <summary>Запоминает недописанное сообщение; оно появится и на других устройствах.</summary>
@@ -994,11 +993,36 @@ namespace Golub.Client
             lock (_sync)
                 peer = new InputDialogPeer { Peer = InputPeer(chat) };
             await _api.CallAsync(new MessagesToggleDialogPin { Peer = peer, Pinned = isPinned }, cancellation).ConfigureAwait(false);
+            ApplyOwn(() => ShowPinned(chat, isPinned));
+        }
+
+        /// <summary>
+        /// Применяет то, что сделал сам пользователь. Если в это время идёт догрузка, в ней могут оказаться прежние изменения того же
+        /// самого: они придут позже и отменили бы новое. Поэтому после неё оно применяется ещё раз.
+        /// </summary>
+        private void ApplyOwn(Action change)
+        {
             lock (_sync)
             {
                 _api.Closed.ThrowIfCancellationRequested();
-                ShowPinned(chat, isPinned);
+                change();
+                if (!_sequencer.IsFillingCommon)
+                    return;
             }
+            _api.Run(async () =>
+            {
+                while (true)
+                {
+                    await Task.Delay(_timings.Gap, _api.Closed).ConfigureAwait(false);
+                    lock (_sync)
+                    {
+                        if (_sequencer.IsFillingCommon)
+                            continue;
+                        change();
+                        return;
+                    }
+                }
+            });
         }
 
         private void ShowPinned(PeerId chat, bool isPinned)
@@ -1028,11 +1052,54 @@ namespace Golub.Client
             lock (_sync)
                 peer = new InputDialogPeer { Peer = InputPeer(chat) };
             await _api.CallAsync(new MessagesMarkDialogUnread { Peer = peer, Unread = isUnread }, cancellation).ConfigureAwait(false);
+            ApplyOwn(() => _handler.Apply(new UpdateDialogUnreadMark { Peer = new DialogPeer { Peer = chat.ToPeer() }, Unread = isUnread }));
+        }
+
+        #endregion
+
+        #region Опросы
+
+        /// <param name="options">Пусто — отозвать голос.</param>
+        public async Task VoteAsync(PeerId chat, int messageId, byte[][] options, CancellationToken cancellation)
+        {
+            MessagesSendVote request;
+            lock (_sync)
+                request = new MessagesSendVote { Peer = InputPeer(chat), MsgId = messageId, Options = options };
+            var answer = await _api.CallAsync(request, cancellation).ConfigureAwait(false);
+            NamePolls(chat, messageId, answer);
+            Accept(answer);
+        }
+
+        public async Task RefreshPollAsync(PeerId chat, int messageId, long hash, CancellationToken cancellation)
+        {
+            MessagesGetPollResults request;
+            int moment;
             lock (_sync)
             {
-                _api.Closed.ThrowIfCancellationRequested();
-                _handler.Apply(new UpdateDialogUnreadMark { Peer = new DialogPeer { Peer = chat.ToPeer() }, Unread = isUnread });
+                moment = _handler.PollMoment;
+                request = new MessagesGetPollResults { Peer = InputPeer(chat), MsgId = messageId, PollHash = hash };
             }
+            var answer = await _api.CallAsync(request, cancellation).ConfigureAwait(false);
+            var polls = NamePolls(chat, messageId, answer);
+            lock (_sync)
+            {
+                // Пока шёл ответ, проголосовал сам пользователь или кто-то ещё, и об этом уже известно. Старые результаты это стёрли бы.
+                if (!polls.Any(poll => _handler.IsPollChangedAfter(poll.PollId, moment)))
+                    Accept(answer);
+            }
+        }
+
+        // О каком сообщении ответ, сервер пишет не всегда, а здесь это известно. Без этого результаты не попали бы в кэш.
+        private static UpdateMessagePoll[] NamePolls(PeerId chat, int messageId, UpdatesBase answer)
+        {
+            var updates = (answer as Updates)?.UpdatesValue ?? (answer as UpdatesCombined)?.Updates ?? new[] { (answer as UpdateShort)?.Update };
+            var polls = updates.OfType<UpdateMessagePoll>().ToArray();
+            foreach (var poll in polls.Where(poll => poll.MsgId == null))
+            {
+                poll.Peer = chat.ToPeer();
+                poll.MsgId = messageId;
+            }
+            return polls;
         }
 
         #endregion

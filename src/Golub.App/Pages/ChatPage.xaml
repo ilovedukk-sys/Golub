@@ -71,7 +71,7 @@
             </ListView.ItemsPanel>
             <ListView.ItemTemplate>
                 <DataTemplate>
-                    <local:MessageView Row="{Binding}" MenuRequested="OnMenu" FileRequested="OnFile" ReplyRequested="OnReplyShown" LinkRequested="OnLink" VoiceRequested="OnVoice" ReactionRequested="OnReaction" ButtonRequested="OnBotButton" />
+                    <local:MessageView Row="{Binding}" MenuRequested="OnMenu" FileRequested="OnFile" ReplyRequested="OnReplyShown" LinkRequested="OnLink" VoiceRequested="OnVoice" ReactionRequested="OnReaction" ButtonRequested="OnBotButton" PollRequested="OnPoll" />
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>

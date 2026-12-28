@@ -49,6 +49,9 @@ namespace Golub.Client
         /// <summary>Сменились реакции на сообщение, которого в кэше уже нет.</summary>
         public event Action<PeerId, int, MessageReactions> ReactionsChanged;
 
+        /// <summary>Новые результаты опроса. Один и тот же опрос бывает в нескольких сообщениях: его пересылают.</summary>
+        public event Action<UpdateMessagePoll> PollChanged;
+
         /// <summary>
         /// Сообщения удалены. Пустой чат означает личный или обычную группу, но неизвестно, какие именно: номера
         /// сообщений у них общие, поэтому на экране их можно найти и так.
@@ -122,6 +125,11 @@ namespace Golub.Client
         internal void RaiseCallSignal(TelegramCall call, byte[] packet)
         {
             Add(() => CallSignal?.Invoke(call, packet));
+        }
+
+        internal void RaisePoll(UpdateMessagePoll update)
+        {
+            Add(() => PollChanged?.Invoke(update));
         }
 
         internal void RaiseReactions(PeerId chat, int id, MessageReactions reactions)

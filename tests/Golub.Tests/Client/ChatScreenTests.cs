@@ -655,7 +655,7 @@ public class ChatScreenTests : TelegramFixture
         host.Choose(deletes ? "выйти и удалить переписку у себя" : "выйти, а переписку оставить");
         Assert.Equal(deletes, await _ui.Run(() => screen.LeaveAsync(host)));
         Assert.Null(screen.Error);
-        Assert.Equal(deletes, client.GetChat(_group) == null);
+        Assert.Equal(!deletes, IsListed(client, _group));
         Assert.Equal(deletes, Telegram.Methods.Contains(MessagesDeleteHistory.TLId));
         await Until(() => screen.LeaveTitle == null && !screen.CanWrite);
         Assert.Equal(Texts.CannotWrite, screen.Note);
@@ -667,7 +667,7 @@ public class ChatScreenTests : TelegramFixture
         await Synced(client);
         client = await ReopenAsync(client);
         await Synced(client);
-        Assert.Equal(deletes, client.GetChat(_group) == null);
+        Assert.Equal(!deletes, IsListed(client, _group));
         Assert.Empty(_ui.Errors);
     }
 

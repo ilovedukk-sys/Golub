@@ -453,6 +453,20 @@ namespace Golub.Client
             return Current().MarkUnreadAsync(chat, isUnread, cancellation);
         }
 
+        /// <summary>Голосует в опросе. Новые результаты придут событиями.</summary>
+        /// <param name="options">Выбранные ответы: <see cref="PollAnswer.Option"/>. Пусто — отозвать голос.</param>
+        public Task VoteAsync(PeerId chat, int messageId, byte[][] options, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().VoteAsync(chat, messageId, options, cancellation);
+        }
+
+        /// <summary>Запрашивает свежие результаты опроса: сам сервер о чужих голосах сообщает не всегда.</summary>
+        /// <param name="hash">Что уже известно: <see cref="Poll.Hash"/>.</param>
+        public Task RefreshPollAsync(PeerId chat, int messageId, long hash, CancellationToken cancellation = default(CancellationToken))
+        {
+            return Current().RefreshPollAsync(chat, messageId, hash, cancellation);
+        }
+
         /// <summary>Нажимает кнопку под сообщением бота.</summary>
         /// <param name="data">Что записано в кнопке: <see cref="InlineButtonTypeCallback.Data"/>.</param>
         public Task<MessagesBotCallbackAnswer> PressAsync(PeerId chat, int messageId, byte[] data, CancellationToken cancellation = default(CancellationToken))

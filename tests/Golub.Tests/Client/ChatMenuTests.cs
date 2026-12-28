@@ -89,6 +89,42 @@ public class ChatMenuTests : TelegramFixture
     }
 
     [Fact]
+    public async Task Own_changes_survive_an_older_difference()
+    {
+        var client = await LogInAsync();
+        await Synced(client);
+        await client.CloseAsync();
+        Telegram.Pin(_boris, true);
+        Telegram.MarkUnread(_anna, true);
+        // Ответ о пропущенном собран до нажатий, а дойдёт после них.
+        TL.TLObject stale = null;
+        Telegram.Override = call =>
+        {
+            if (call.Method != UpdatesGetDifference.TLId)
+                return null;
+            stale ??= Telegram.DifferenceNow(call);
+            return new RpcErrorObject(500, "INTERNAL");
+        };
+        client = await OpenAsync();
+        await Until(() => stale != null);
+        await client.PinAsync(_boris, false, TestContext.Current.CancellationToken);
+        await client.MarkUnreadAsync(_anna, false, TestContext.Current.CancellationToken);
+        var isDelivered = false;
+        Telegram.Override = call =>
+        {
+            if (call.Method != UpdatesGetDifference.TLId)
+                return null;
+            var state = ((UpdatesDifference)stale).State;
+            TL.TLObject answer = isDelivered ? new UpdatesDifferenceEmpty { Date = state.Date, Seq = state.Seq } : stale;
+            isDelivered = true;
+            return answer;
+        };
+        await Until(() => isDelivered);
+        await Task.Delay(100, TestContext.Current.CancellationToken); // старый ответ применён
+        await Synced(client);
+    }
+
+    [Fact]
     public async Task Chat_goes_to_the_archive_and_back()
     {
         var client = await LogInAsync();
@@ -162,10 +198,10 @@ public class ChatMenuTests : TelegramFixture
         await Synced(client);
         client = await ReopenAsync(client);
         await Synced(client);
-        Assert.Null(client.GetChat(_anna));
+        Assert.False(IsListed(client, _anna));
         Telegram.Receive(_anna, "я снова тут"); // человек написал опять — чат вернулся
         await Synced(client);
-        Assert.NotNull(client.GetChat(_anna));
+        Assert.True(IsListed(client, _anna));
     }
 
     [Fact]
