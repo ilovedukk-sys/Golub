@@ -99,7 +99,7 @@ public class AlbumTests : TelegramFixture
         Assert.Equal(3, Telegram[_channel].Messages.Count);
         _ui.Run(() => screen.Reply(row));
         Assert.True(await _ui.Run(() => screen.SubmitAsync("красиво")));
-        await Until(() => Telegram[_anna].Messages.Count == 4);
+        await Until(() => client.GetOutgoing(_anna).Count == 0);
         Assert.Equal(album[0].Id, ((MessageReplyHeader)((Message)Telegram[_anna].Top).ReplyTo).ReplyToMsgId);
 
         // К сообщению из середины альбома прокрутка приводит туда, где он показан.
