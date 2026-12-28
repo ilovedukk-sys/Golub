@@ -17,9 +17,8 @@ jobs:
         run: |
           $folder = "${env:ProgramFiles(x86)}\Windows Phone Kits\8.1\Include\abi\Xaml\Design"
           $text = [IO.File]::ReadAllText("$folder\generic.xaml") -replace "`r", ''
-          foreach ($type in 'Slider', 'ProgressBar', 'Pivot', 'PivotItem', 'PivotHeaderItem', 'SymbolIcon', 'AutoSuggestBox', 'CommandBar') {
-            foreach ($m in [regex]::Matches($text, "(?s)<Style (x:Key=`"[^`"]+`" )?TargetType=`"(controls:|local:|primitives:)?$type`"[^>]*>.*?</Style>")) { "=====STYLE $type"; $m.Value }
-          }
+          $lines = $text -split "`n"
+          for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '<Style TargetType="Slider">') { '=====SLIDER'; $lines[$i..($i + 330)] } }
           '=====VALUES'
           $all = $text + ([IO.File]::ReadAllText("$folder\themeresources.xaml") -replace "`r", '')
           [regex]::Matches($all, '<(Thickness|x:Double|GridLength) x:Key="([^"]+)">([^<]+)<') | ForEach-Object { "$($_.Groups[2].Value) = $($_.Groups[3].Value)" } | Sort-Object -Unique
