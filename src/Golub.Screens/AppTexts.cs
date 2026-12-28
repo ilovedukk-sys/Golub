@@ -83,6 +83,8 @@ namespace Golub.Screens
             return T("Удалить чат «" + name + "»?", "Delete the chat “" + name + "”?");
         }
 
+        public static string PreviousPhoto { get { return T("назад", "previous"); } }
+        public static string NextPhoto { get { return T("дальше", "next"); } }
         public static string Vote { get { return T("голосовать", "vote"); } }
         public static string RetractVote { get { return T("отозвать голос", "retract vote"); } }
         internal static string NoVotes { get { return T("голосов пока нет", "no votes yet"); } }

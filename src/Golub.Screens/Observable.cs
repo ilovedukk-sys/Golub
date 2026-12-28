@@ -13,6 +13,11 @@ namespace Golub.Screens
             if (Equals(field, value))
                 return;
             field = value;
+            Raise(name);
+        }
+
+        protected void Raise(string name)
+        {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
         }
     }

@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Golub.App">
 
-    <StackPanel>
+    <StackPanel x:Name="Root">
         <TextBlock x:Name="DayText" FontSize="16" HorizontalAlignment="Center" Margin="0,12,0,6" Foreground="{ThemeResource PhoneMidBrush}" />
         <Grid x:Name="UnreadLine" Margin="0,6,0,6">
             <Border Height="1" Background="{ThemeResource PhoneAccentBrush}" />
@@ -29,7 +29,24 @@
                 <Grid x:Name="PictureBlock" HorizontalAlignment="Left" Margin="0,4,0,4" Tapped="OnFileTapped">
                     <Image x:Name="PlaceholderImage" Stretch="UniformToFill" />
                     <Image x:Name="PictureImage" Stretch="UniformToFill" />
+                    <!-- Кружок: видео бывает только прямоугольным, поэтому углы закрыты цветом страницы. -->
+                    <Grid x:Name="VideoHost" />
+                    <Path x:Name="RoundMask" Fill="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+                        <Path.Data>
+                            <GeometryGroup FillRule="EvenOdd">
+                                <RectangleGeometry Rect="-1,-1,202,202" />
+                                <EllipseGeometry Center="100,100" RadiusX="99" RadiusY="99" />
+                            </GeometryGroup>
+                        </Path.Data>
+                    </Path>
+                    <SymbolIcon x:Name="RoundIcon" Symbol="Play" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Grid>
+                <StackPanel x:Name="RoundInfo" Orientation="Horizontal" HorizontalAlignment="Center">
+                    <TextBlock x:Name="RoundTimeText" FontSize="14" Opacity="0.7" />
+                    <Ellipse x:Name="RoundUnheardDot" Width="7" Height="7" Margin="7,2,0,0" />
+                </StackPanel>
+
+                <local:AlbumView x:Name="AlbumBlock" Margin="0,4,0,4" />
 
                 <Grid x:Name="VoiceBlock" Margin="0,4,0,2" Background="Transparent" Tapped="OnVoiceTapped">
                     <Grid.ColumnDefinitions>

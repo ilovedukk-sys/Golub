@@ -11,44 +11,94 @@ using Windows.UI.Xaml.Navigation;
 
 namespace Golub.App
 {
-    /// <summary>Фото во весь экран: масштаб щипком, сохранение в альбом.</summary>
+    /// <summary>Фото, которые можно листать.</summary>
+    internal sealed class PhotoSet
+    {
+        public PhotoSet(RemoteFile[] files, int index)
+        {
+            Files = files;
+            Index = Math.Max(0, index);
+        }
+
+        public RemoteFile[] Files { get; }
+        public int Index { get; }
+    }
+
+    /// <summary>Фото во весь экран: масштаб щипком, сохранение в альбом, а у альбома — и листание.</summary>
     public sealed partial class PhotoPage : Page
     {
         // Картинку крупнее телефон с 512 МБ памяти может не осилить.
         private const int MaxSide = 2048;
 
-        private readonly CancellationTokenSource _closing = new CancellationTokenSource();
+        private CancellationTokenSource _closing = new CancellationTokenSource();
         private RemoteFile _file;
+        private RemoteFile[] _files;
 
         public PhotoPage()
         {
             InitializeComponent();
             SaveButton.Label = Texts.Save;
+            PreviousButton.Label = Texts.PreviousPhoto;
+            NextButton.Label = Texts.NextPhoto;
         }
 
-        protected override async void OnNavigatedTo(NavigationEventArgs e)
+        protected override void OnNavigatedTo(NavigationEventArgs e)
         {
-            _file = (RemoteFile)e.Parameter;
+            var set = e.Parameter as PhotoSet ?? new PhotoSet(new[] { (RemoteFile)e.Parameter }, 0);
+            _files = set.Files;
+            PreviousButton.Visibility = NextButton.Visibility = _files.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
+            Show(set.Index);
+        }
+
+        private void OnPrevious(object sender, RoutedEventArgs e)
+        {
+            Show(Array.IndexOf(_files, _file) - 1);
+        }
+
+        private void OnNext(object sender, RoutedEventArgs e)
+        {
+            Show(Array.IndexOf(_files, _file) + 1);
+        }
+
+        private async void Show(int index)
+        {
+            _closing.Cancel(); // прошлое фото могло ещё загружаться
+            var closing = _closing = new CancellationTokenSource();
+            var file = _file = _files[index];
+            PreviousButton.IsEnabled = index > 0;
+            NextButton.IsEnabled = index < _files.Length - 1;
+            SaveButton.IsEnabled = false;
+            Picture.Source = null;
+            Progress.Value = 0;
+            Progress.Visibility = Visibility.Visible;
+            Zoom.ChangeView(0, 0, 1, true);
             // Картинка вписывается в экран, а дальше её увеличивает прокрутка.
             Picture.Width = Window.Current.Bounds.Width;
             Picture.Height = Window.Current.Bounds.Height;
             Progress.IsIndeterminate = _file.Size == 0;
             try
             {
-                using (var stream = await App.Client.OpenFileAsync(_file, new UiProgress(this), _closing.Token))
-                    Picture.Source = await Pictures.DecodeAsync(stream, WidthFor(_file));
+                using (var stream = await App.Client.OpenFileAsync(file, new UiProgress(this), closing.Token))
+                {
+                    var picture = await Pictures.DecodeAsync(stream, WidthFor(file));
+                    if (closing != _closing || closing.IsCancellationRequested)
+                        return; // уже листнули дальше
+                    Picture.Source = picture;
+                }
                 SaveButton.IsEnabled = true;
                 ErrorText.Text = "";
             }
             catch (OperationCanceledException)
             {
-                // Пользователь ушёл, не дождавшись.
+                // Пользователь ушёл или листнул, не дождавшись.
             }
             catch (Exception error)
             {
-                ErrorText.Text = Texts.Explain(error);
+                if (closing == _closing)
+                    ErrorText.Text = Texts.Explain(error);
             }
-            Progress.Visibility = Visibility.Collapsed;
+            if (closing == _closing)
+                Progress.Visibility = Visibility.Collapsed;
         }
 
         protected override void OnNavigatedFrom(NavigationEventArgs e)

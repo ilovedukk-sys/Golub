@@ -6,7 +6,9 @@
 
     <Page.BottomAppBar>
         <CommandBar ClosedDisplayMode="Minimal" Background="#99000000">
+            <AppBarButton x:Name="PreviousButton" Icon="Previous" Click="OnPrevious" />
             <AppBarButton x:Name="SaveButton" Icon="Save" Click="OnSave" IsEnabled="False" />
+            <AppBarButton x:Name="NextButton" Icon="Next" Click="OnNext" />
         </CommandBar>
     </Page.BottomAppBar>
 

@@ -62,6 +62,7 @@
     <Compile Include="Controls\Avatar.xaml.cs">
       <DependentUpon>Avatar.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Controls\AlbumView.cs" />
     <Compile Include="Controls\BotButtonsView.cs" />
     <Compile Include="Controls\ChatList.xaml.cs">
       <DependentUpon>ChatList.xaml</DependentUpon>
@@ -135,6 +136,7 @@
     <Compile Include="Platform\PhoneStorage.cs" />
     <Compile Include="Platform\ProtectedStorage.cs" />
     <Compile Include="Platform\SettingsHost.cs" />
+    <Compile Include="Platform\RoundPlayer.cs" />
     <Compile Include="Platform\VoicePlayer.cs" />
     <Compile Include="Platform\VoiceRecorder.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />

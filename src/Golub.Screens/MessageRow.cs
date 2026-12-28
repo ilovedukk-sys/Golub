@@ -28,6 +28,11 @@ namespace Golub.Screens
         private const double MinPictureSide = 80;
         private const double MaxStickerSide = 180;
 
+        private const double RoundSide = 200;
+
+        // К такой высоте стремятся ряды картинок в альбоме.
+        private const double IdealTileHeight = 130;
+
         // Уменьшенное изображение, которого хватит и плотным экранам: 280 точек разметки — это до 670 точек экрана.
         private const int PreviewSide = 700;
 
@@ -52,6 +57,7 @@ namespace Golub.Screens
         private ReactionRow[] _reactions;
         private BotButton[][] _buttons;
         private PollRow _poll;
+        private MessageRow _leader;
         private byte[] _markup;
 
         internal MessageRow(MessageBase message)
@@ -148,6 +154,18 @@ namespace Golub.Screens
         /// <summary>Картинка — стикер: у неё прозрачный фон, и показывать её нужно без рамки.</summary>
         public bool IsSticker { get; private set; }
 
+        /// <summary>Видеосообщение-кружок: показывается круглым и играет прямо в переписке.</summary>
+        public bool IsRound { get; private set; }
+
+        /// <summary>Сколько длится кружок, в секундах.</summary>
+        public double RoundSeconds { get; private set; }
+
+        /// <summary>Сколько осталось кружку, например «0:15».</summary>
+        public string RoundLeft
+        {
+            get { return Texts.Length(RoundSeconds * (1 - Played)); }
+        }
+
         /// <summary>Размытая картинка в формате JPEG, пока не загрузится настоящая, или null.</summary>
         public byte[] Placeholder { get; private set; }
 
@@ -213,6 +231,114 @@ namespace Golub.Screens
             get { return _reactions; }
             private set { Set(ref _reactions, value); }
         }
+
+        #region Альбом
+
+        // Альбом — это несколько сообщений подряд. Их строки остаются на своих местах, но показывает все картинки последняя из них,
+        // а остальные скрыты: так и прокрутка, и отметка о прочтении работают как с обычными сообщениями.
+
+        /// <summary>Картинки альбома и их места, если эта строка показывает альбом; иначе null.</summary>
+        public AlbumTile[] Album { get; private set; }
+
+        /// <summary>Высота альбома на экране.</summary>
+        public double AlbumHeight { get; private set; }
+
+        /// <summary>Сообщение показано в альбоме, а сама строка пуста.</summary>
+        public bool IsHidden
+        {
+            get { return _leader != null; }
+        }
+
+        /// <summary>Первое сообщение альбома: у него реакции. Без альбома — сама строка.</summary>
+        internal MessageRow First
+        {
+            get { return Album == null ? this : Album[0].Row; }
+        }
+
+        /// <summary>Строка, в которой это сообщение видно.</summary>
+        internal MessageRow Shown
+        {
+            get { return _leader ?? this; }
+        }
+
+        internal MessageRow[] Parts
+        {
+            get { return Album == null ? new[] { this } : Album.Select(tile => tile.Row).ToArray(); }
+        }
+
+        /// <summary>Сообщение, в котором подпись альбома: её пишут под одной из картинок.</summary>
+        internal MessageRow Captioned
+        {
+            get { return Parts.FirstOrDefault(part => part.PlainText != "") ?? First; }
+        }
+
+        /// <summary>Текст сообщения или подписи альбома.</summary>
+        public TextPart[] Caption
+        {
+            get
+            {
+                if (Album == null)
+                    return Text;
+                var captions = Parts.Select(part => part.Text).Where(text => text.Length > 0).ToArray();
+                return captions.SelectMany((text, i) => i == 0 ? text : Plain("\n").Concat(text)).ToArray();
+            }
+        }
+
+        /// <summary>То же без оформления.</summary>
+        public string CaptionText
+        {
+            get { return Album == null ? PlainText : string.Join("\n", Parts.Select(part => part.PlainText).Where(text => text != "")); }
+        }
+
+        public ReactionRow[] ShownReactions
+        {
+            get { return First.Reactions; }
+        }
+
+        /// <summary>«0:12» на видео в альбоме; null — это фото.</summary>
+        public string VideoLength { get; private set; }
+
+        internal bool IsTogetherWith(MessageRow next)
+        {
+            return IsTile && next.IsTile && ((Message)_message).GroupedId == ((Message)next._message).GroupedId;
+        }
+
+        // Файлы и песни тоже присылают альбомом, но их удобнее видеть по отдельности.
+        private bool IsTile
+        {
+            get { return (_message as Message)?.GroupedId != null && Picture != null && (((Message)_message).Media is MessageMediaPhoto || VideoLength != null); }
+        }
+
+        /// <param name="parts">Сообщения альбома, если эта строка его показывает; иначе null.</param>
+        /// <param name="leader">Строка, которая показывает это сообщение; null — показывает сама.</param>
+        internal void SetAlbum(MessageRow[] parts, MessageRow leader)
+        {
+            if (leader == _leader && (parts == null ? Album == null : Album != null && parts.SequenceEqual(Parts)))
+                return;
+            _leader = leader;
+            Album = parts?.Select(part => new AlbumTile(part)).ToArray();
+            if (parts != null)
+            {
+                var places = AlbumLayout.Place(parts.Select(part => (double)part.Picture.Width / part.Picture.Height).ToArray(), MaxPictureWidth, IdealTileHeight);
+                for (var i = 0; i < places.Length; i++)
+                {
+                    Album[i].X = places[i][0];
+                    Album[i].Y = places[i][1];
+                    Album[i].Width = places[i][2];
+                    Album[i].Height = places[i][3];
+                }
+                AlbumHeight = places.Max(place => place[1] + place[3]);
+            }
+            Raise(nameof(Album));
+        }
+
+        // Изменилось одно из сообщений альбома, а видно его в другой строке.
+        private void RaiseInAlbum()
+        {
+            _leader?.Raise(nameof(Album));
+        }
+
+        #endregion
 
         /// <summary>Опрос или null.</summary>
         public PollRow Poll
@@ -293,15 +419,17 @@ namespace Golub.Screens
             ShowButtons(ordinary.ReplyMarkup as ReplyInlineMarkup);
             ShowPoll();
             // У вложения, которое показать нельзя, хотя бы видно, что оно было.
-            var note = Picture == null && FileName == null && Voice == null && Poll == null ? Texts.Describe(ordinary.Media) : null;
+            var note = Picture == null && FileName == null && Voice == null && Poll == null && !IsRound ? Texts.Describe(ordinary.Media) : null;
             var parts = TextPart.Split(ordinary.MessageValue, ordinary.Entities);
             Text = note == null ? parts : Plain(note + (parts.Length == 0 ? "" : "\n")).Concat(parts).ToArray();
+            RaiseInAlbum();
         }
 
         internal void ShowReactions(TelegramClient client, MessageReactions reactions)
         {
             ((Message)_message).Reactions = reactions;
             Reactions = ReactionRow.Of(client.IsLoggedIn ? client.Reactions : null, reactions);
+            RaiseInAlbum();
         }
 
         internal void ShowPoll()
@@ -355,6 +483,16 @@ namespace Golub.Screens
             {
                 PictureWidth = PictureHeight = isSticker ? MaxStickerSide : MaxPictureWidth;
             }
+            var attributes = ((message.Media as MessageMediaDocument)?.Document as Document)?.Attributes ?? new DocumentAttributeBase[0];
+            var video = attributes.OfType<DocumentAttributeVideo>().FirstOrDefault();
+            IsRound = video != null && video.RoundMessage;
+            if (IsRound)
+            {
+                PictureWidth = PictureHeight = RoundSide;
+                RoundSeconds = video.Duration;
+                IsUnheard = message.MediaUnread;
+            }
+            VideoLength = video == null || IsRound || attributes.Any(a => a is DocumentAttributeAnimated) ? null : Texts.Length(video.Duration);
             Picture = picture;
             File = isSticker || message.Media is MessageMediaWebPage ? null : RemoteFile.Of(message);
             var voice = File == null ? null : ((Document)((message.Media as MessageMediaDocument)?.Document))?.Attributes.OfType<DocumentAttributeAudio>().FirstOrDefault(audio => audio.Voice);
@@ -365,7 +503,7 @@ namespace Golub.Screens
                 IsUnheard = message.MediaUnread;
                 Voice = Waveform.Unpack(voice.Waveform);
             }
-            var hasName = File != null && voice == null && !(message.Media is MessageMediaPhoto);
+            var hasName = File != null && voice == null && !IsRound && !(message.Media is MessageMediaPhoto);
             FileName = hasName ? Texts.Describe(message.Media) : null;
             FileInfo = hasName ? Texts.FileSize(File.Size) : null;
         }

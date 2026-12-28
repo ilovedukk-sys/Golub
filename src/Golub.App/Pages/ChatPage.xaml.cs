@@ -56,6 +56,7 @@ namespace Golub.App
         private bool _isEndMoved;
 
         private readonly VoicePlayer _player;
+        private readonly RoundPlayer _rounds = new RoundPlayer();
         private readonly DispatcherTimer _recordTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         private VoiceRecorder _recorder;
         private DateTime _recordingSince;
@@ -127,6 +128,7 @@ namespace Golub.App
             Window.Current.VisibilityChanged -= OnVisibilityChanged;
             _status.Dispose();
             _player.Stop();
+            _rounds.Stop();
             CancelRecording();
             _screen.SaveDraft(Input.Text);
             if (e.NavigationMode != NavigationMode.Back)
@@ -507,15 +509,15 @@ namespace Golub.App
                 Add(menu, Texts.ReactAction, () => ChooseReactionAsync(view, row));
             if (_screen.CanReply(row))
                 Add(menu, Texts.ReplyAction, () => _screen.Reply(row));
-            if (row.PlainText != "")
-                Add(menu, Texts.CopyAction, () => SettingsHost.Current.ShowTextAsync(row.PlainText));
+            if (row.CaptionText != "")
+                Add(menu, Texts.CopyAction, () => SettingsHost.Current.ShowTextAsync(row.CaptionText));
             if (_screen.CanForward(row))
                 Add(menu, Texts.ForwardAction, () => Frame.Navigate(typeof(ChatsPage), new ForwardRequest(_screen, row)));
             if (_screen.CanEdit(row))
                 Add(menu, Texts.EditAction, () =>
                 {
                     _screen.Edit(row);
-                    Input.Text = row.PlainText;
+                    Input.Text = _screen.Target.PlainText;
                     Input.SelectionStart = Input.Text.Length;
                     Input.Focus(FocusState.Programmatic);
                 });
@@ -593,9 +595,17 @@ namespace Golub.App
         {
             if (row.File == null || row.Voice != null || row.Progress > 0)
                 return;
+            if (row.IsRound)
+            {
+                await PlayRoundAsync(view, row);
+                return;
+            }
             if (row.FileName == null)
             {
-                Frame.Navigate(typeof(PhotoPage), row.File);
+                // Соседние фото альбома можно листать, не возвращаясь в переписку.
+                var album = (view.Row as MessageRow)?.Album;
+                var photos = album == null ? new[] { row.File } : album.Where(tile => tile.Row.VideoLength == null).Select(tile => tile.Row.File).ToArray();
+                Frame.Navigate(typeof(PhotoPage), new PhotoSet(photos, Array.IndexOf(photos, row.File)));
                 return;
             }
             var stream = await _screen.OpenFileAsync(row);
@@ -604,9 +614,26 @@ namespace Golub.App
                     await PhoneFiles.LaunchAsync(stream, FileNames.Safe(row.File, row.Id));
         }
 
+        private async Task PlayRoundAsync(MessageView view, MessageRow row)
+        {
+            var screen = _screen;
+            _player.Stop();
+            var canPlay = await _rounds.ToggleAsync(view, row, () => screen.OpenFileAsync(row));
+            if (row.IsPlaying)
+                screen.Listened(row);
+            if (canPlay || screen != _screen)
+                return;
+            // Такое видео телефон здесь не осилил: может быть, справится его собственная программа.
+            var stream = await screen.OpenFileAsync(row);
+            if (stream != null)
+                using (stream)
+                    await PhoneFiles.LaunchAsync(stream, FileNames.Safe(row.File, row.Id));
+        }
+
         private async void OnVoice(MessageRow row, double? share)
         {
             var screen = _screen;
+            _rounds.Stop();
             await _player.ToggleAsync(row, share, () => screen.OpenFileAsync(row));
             if (row.IsPlaying)
                 screen.Listened(row);

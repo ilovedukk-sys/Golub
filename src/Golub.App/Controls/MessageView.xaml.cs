@@ -50,6 +50,7 @@ namespace Golub.App
         {
             InitializeComponent();
             UnreadText.Text = Texts.NewMessages;
+            AlbumBlock.Chosen += part => FileRequested?.Invoke(this, part);
             PollBlock.OptionChosen += option => PollRequested?.Invoke((MessageRow)Row, option);
             PollBlock.VoteRequested += () => PollRequested?.Invoke((MessageRow)Row, null);
         }
@@ -93,19 +94,34 @@ namespace Golub.App
             if (row == null)
                 return;
             row.PropertyChanged += view.OnChanged;
-            view.Show(row);
-            view.ShowText(row);
-            view.ShowPicture(row);
-            view.ShowVoice(row);
-            view.ShowReactions(row);
-            view.ShowButtons(row);
-            view.ShowPoll(row);
+            view.VideoHost.Children.Clear(); // здесь мог играть кружок из другого сообщения
+            view.ShowAll(row);
+        }
+
+        private void ShowAll(MessageRow row)
+        {
+            Root.Visibility = VisibleIf(!row.IsHidden);
+            if (row.IsHidden)
+                return;
+            Show(row);
+            ShowText(row);
+            ShowPicture(row);
+            AlbumBlock.Show(row);
+            ShowVoice(row);
+            ShowRound(row);
+            ShowReactions(row);
+            ShowButtons(row);
+            ShowPoll(row);
         }
 
         private void OnChanged(object sender, PropertyChangedEventArgs e)
         {
             var row = (MessageRow)sender;
-            if (e.PropertyName == "Text")
+            if (e.PropertyName == "Album")
+                ShowAll(row);
+            else if (row.IsHidden)
+                return;
+            else if (e.PropertyName == "Text")
                 ShowText(row);
             else if (e.PropertyName == "Picture")
                 ShowPicture(row);
@@ -119,6 +135,8 @@ namespace Golub.App
                 ShowButtons(row);
             else if (e.PropertyName == "Played" || e.PropertyName == "IsPlaying")
                 ShowPlayback(row); // приходит много раз в секунду
+            else if (e.PropertyName == "IsUnheard" && row.IsRound)
+                ShowRound(row);
             else
                 Show(row);
         }
@@ -133,10 +151,11 @@ namespace Golub.App
                 return;
 
             var isMine = row.IsOutgoing;
-            var isFilled = isMine && !row.IsSticker;
+            var isClear = row.IsSticker || row.IsRound;
+            var isFilled = isMine && !isClear;
             var ink = isFilled ? White : Theme("PhoneForegroundBrush");
             var accent = isFilled ? White : Theme("PhoneAccentBrush");
-            Bubble.Background = row.IsSticker ? Clear : isMine ? Theme("PhoneAccentBrush") : Theme("PhoneChromeBrush");
+            Bubble.Background = isClear ? Clear : isMine ? Theme("PhoneAccentBrush") : Theme("PhoneChromeBrush");
             Bubble.HorizontalAlignment = isMine ? HorizontalAlignment.Right : HorizontalAlignment.Left;
             Bubble.Margin = new Thickness(isMine ? OppositeMargin : SideMargin, 3, isMine ? SideMargin : OppositeMargin, 3);
             foreach (var text in new[] { ForwardedText, ReplyBodyText, FileNameText, FileInfoText, PageBodyText, TimeText })
@@ -158,10 +177,10 @@ namespace Golub.App
             ReplyBlock.Visibility = VisibleIf(row.ReplyTitle != null);
             ReplyTitleText.Text = row.ReplyTitle ?? "";
             ReplyBodyText.Text = row.ReplyText ?? "";
-            FileBlock.Visibility = VisibleIf(row.FileName != null);
+            FileBlock.Visibility = VisibleIf(row.FileName != null && row.Album == null); // в альбоме видео показано картинкой
             FileNameText.Text = row.FileName ?? "";
             FileInfoText.Text = row.FileInfo ?? "";
-            FileProgress.Visibility = VisibleIf(row.Progress > 0);
+            FileProgress.Visibility = VisibleIf(row.Progress > 0 && row.Album == null);
             FileProgress.Value = row.Progress;
             FileProgress.Foreground = accent;
             PageBlock.Visibility = VisibleIf(!string.IsNullOrEmpty(row.PageTitle) || !string.IsNullOrEmpty(row.PageText));
@@ -195,13 +214,21 @@ namespace Golub.App
                 EventText.Text = string.Concat(row.Text.Select(part => part.Text));
                 return;
             }
-            BodyText.Visibility = VisibleIf(row.Text.Length > 0);
-            FormattedText.Fill(BodyText, row.Text, row.IsOutgoing ? White : Theme("PhoneAccentBrush"), link => LinkRequested?.Invoke(link));
+            var caption = row.Caption;
+            BodyText.Visibility = VisibleIf(caption.Length > 0);
+            FormattedText.Fill(BodyText, caption, row.IsOutgoing ? White : Theme("PhoneAccentBrush"), link => LinkRequested?.Invoke(link));
         }
 
         private async void ShowPicture(MessageRow row)
         {
-            PictureBlock.Visibility = VisibleIf(row.Picture != null);
+            PictureBlock.Visibility = VisibleIf((row.Picture != null || row.IsRound) && row.Album == null);
+            if (row.Album != null)
+            {
+                _loading.Cancel();
+                _picture = null;
+                PictureImage.Source = PlaceholderImage.Source = null;
+                return;
+            }
             // Правка подписи или отметка о прочтении не должны перерисовывать картинку.
             if (row.Picture != null && row.Picture.Identity == _picture)
                 return;
@@ -210,6 +237,8 @@ namespace Golub.App
             var stop = _loading.Token;
             _picture = row.Picture?.Identity;
             PictureImage.Source = PlaceholderImage.Source = null;
+            if (row.IsRound)
+                PictureBlock.Width = PictureBlock.Height = row.PictureWidth;
             if (row.Picture == null)
                 return;
             PictureBlock.Background = row.IsSticker ? Clear : Shade;
@@ -235,11 +264,12 @@ namespace Golub.App
         private void ShowReactions(MessageRow row)
         {
             ReactionsBlock.Children.Clear();
-            ReactionsBlock.Visibility = VisibleIf(row.Reactions != null);
-            if (row.Reactions == null)
+            var reactions = row.ShownReactions;
+            ReactionsBlock.Visibility = VisibleIf(reactions != null);
+            if (reactions == null)
                 return;
-            var isFilled = row.IsOutgoing && !row.IsSticker;
-            foreach (var reaction in row.Reactions)
+            var isFilled = row.IsOutgoing && !row.IsSticker && !row.IsRound;
+            foreach (var reaction in reactions)
             {
                 var button = new ReactionButton(reaction, isFilled ? White : Theme("PhoneForegroundBrush"), isFilled ? Shade : Theme("PhoneAccentBrush"));
                 button.Tapped += (sender, e) => ReactionRequested?.Invoke((MessageRow)Row, reaction);
@@ -274,8 +304,32 @@ namespace Golub.App
             ShowPlayback(row);
         }
 
+        private void ShowRound(MessageRow row)
+        {
+            VideoHost.Visibility = RoundMask.Visibility = RoundIcon.Visibility = RoundInfo.Visibility = VisibleIf(row.IsRound);
+            if (!row.IsRound)
+                return;
+            RoundTimeText.Foreground = Theme("PhoneForegroundBrush");
+            RoundUnheardDot.Fill = Theme("PhoneAccentBrush");
+            RoundUnheardDot.Visibility = VisibleIf(row.IsUnheard);
+            ShowPlayback(row);
+        }
+
+        /// <summary>Вставляет проигрыватель на место картинки кружка.</summary>
+        internal void ShowVideo(FrameworkElement player)
+        {
+            VideoHost.Children.Clear();
+            VideoHost.Children.Add(player);
+        }
+
         private void ShowPlayback(MessageRow row)
         {
+            if (row.IsRound)
+            {
+                RoundIcon.Visibility = VisibleIf(!row.IsPlaying);
+                RoundTimeText.Text = row.RoundLeft;
+                return;
+            }
             VoiceIcon.Symbol = row.IsPlaying ? Symbol.Pause : Symbol.Play;
             VoicePlayed.Rect = new Rect(0, 0, VoiceBars.Width * row.Played, VoiceBarsBlock.Height);
         }

@@ -286,7 +286,7 @@ namespace Golub.Screens
                 if (Error != null)
                     break;
             }
-            return Find(id);
+            return Find(id)?.Shown;
         }
 
         private Task LoadAsync(bool isNewest, int limit)
@@ -567,13 +567,13 @@ namespace Golub.Screens
         public void Reply(MessageRow row)
         {
             IsEditing = false;
-            Target = row;
+            Target = row.First;
         }
 
         public void Edit(MessageRow row)
         {
             IsEditing = true;
-            Target = row;
+            Target = row.Captioned;
         }
 
         public void StopTargeting()
@@ -594,7 +594,7 @@ namespace Golub.Screens
 
         public bool CanEdit(MessageRow row)
         {
-            var message = row.Message as Message;
+            var message = row.Captioned.Message as Message;
             return message != null && message.Out && message.FwdFrom == null && message.ViaBotId == null && !(message.Media is MessageMediaPoll);
         }
 
@@ -620,12 +620,12 @@ namespace Golub.Screens
                 _client.Cancel(row.Outgoing);
                 return Task.FromResult(true);
             }
-            return TryAsync(() => _client.DeleteMessagesAsync(Chat, new[] { row.Id }, forEveryone, _closing.Token));
+            return TryAsync(() => _client.DeleteMessagesAsync(Chat, row.Parts.Select(part => part.Id).ToArray(), forEveryone, _closing.Token));
         }
 
         public Task<bool> ForwardAsync(MessageRow row, PeerId to)
         {
-            return TryAsync(() => _client.ForwardMessagesAsync(Chat, new[] { row.Id }, to, _closing.Token));
+            return TryAsync(() => _client.ForwardMessagesAsync(Chat, row.Parts.Select(part => part.Id).ToArray(), to, _closing.Token));
         }
 
         #region Опросы
@@ -896,7 +896,7 @@ namespace Golub.Screens
 
         public bool CanReact(MessageRow row)
         {
-            var message = row.Message as Message;
+            var message = row.First.Message as Message;
             return message != null && message.Reactions?.ReactionsAsTags != true && !(Chat.IsUser && Chat.Id == _client.Self?.Id);
         }
 
@@ -927,6 +927,7 @@ namespace Golub.Screens
 
         private async Task<bool> ReactAsync(MessageRow row, ReactionBase reaction)
         {
+            row = row.First; // реакции альбома стоят на первом сообщении
             var message = (Message)row.Message;
             var before = message.Reactions;
             var chosen = Reactions.Toggle(before, reaction, (_client.Self as User)?.Premium == true);
@@ -942,7 +943,7 @@ namespace Golub.Screens
         /// <summary>Можно посмотреть, кто как отреагировал.</summary>
         public bool CanSeeReactions(MessageRow row)
         {
-            var reactions = (row.Message as Message)?.Reactions;
+            var reactions = (row.First.Message as Message)?.Reactions;
             return reactions != null && reactions.CanSeeList && reactions.Results.Length > 0;
         }
 
@@ -952,7 +953,7 @@ namespace Golub.Screens
             string[] who = null;
             await TryAsync(async () =>
             {
-                var list = await _client.Reactions.GetListAsync(Chat, row.Id, _closing.Token);
+                var list = await _client.Reactions.GetListAsync(Chat, row.First.Id, _closing.Token);
                 await _client.Reactions.LoadCustomAsync(list.Select(item => item.Reaction), _closing.Token);
                 who = list.Select(item => ((_client.Reactions.Find(item.Reaction)?.Emoji ?? Reactions.KeyOf(item.Reaction)) + " " + Texts.Title(_client.GetTitle(PeerId.From(item.PeerId)))).Trim()).ToArray();
             });
@@ -1302,10 +1303,30 @@ namespace Golub.Screens
         /// <summary>Обновляет то, что зависит от соседей: дату, автора, цитату, отметку о прочтении.</summary>
         private void Arrange(int from, int to)
         {
-            for (var i = Math.Max(0, from); i <= to && i < Rows.Count; i++)
+            from = Math.Max(0, from - 1);
+            // Альбом меняется целиком: кто показывает картинки, зависит от всех его сообщений.
+            while (from > 0 && from < Rows.Count && Rows[from - 1].IsTogetherWith(Rows[from]))
+                from--;
+            while (to >= 0 && to + 1 < Rows.Count && Rows[to].IsTogetherWith(Rows[to + 1]))
+                to++;
+            for (var i = from; i <= to && i < Rows.Count; i++)
             {
                 var row = Rows[i];
-                var previous = i == 0 ? null : Rows[i - 1];
+                var start = i;
+                while (start > 0 && Rows[start - 1].IsTogetherWith(Rows[start]))
+                    start--;
+                var end = i;
+                while (end + 1 < Rows.Count && Rows[end].IsTogetherWith(Rows[end + 1]))
+                    end++;
+                row.SetAlbum(i == end && start < end ? Rows.Skip(start).Take(end - start + 1).ToArray() : null, i < end ? Rows[end] : null);
+                if (row.IsHidden)
+                {
+                    row.Day = row.Author = null;
+                    MoveUnread(row);
+                    ShowState(row);
+                    continue;
+                }
+                var previous = start == 0 ? null : Rows[start - 1];
                 var isNewDay = previous == null || Texts.ToLocal(previous.Date).Date != Texts.ToLocal(row.Date).Date;
                 row.Day = isNewDay ? Texts.Day(row.Date, DateTime.Now) : null;
                 var isSameAuthor = !isNewDay && !previous.IsService && previous.AuthorId == row.AuthorId;
@@ -1313,6 +1334,16 @@ namespace Golub.Screens
                 ShowReply(row);
                 ShowState(row);
             }
+        }
+
+        // Черта «новые сообщения» стояла над картинкой, которая теперь показана в альбоме.
+        private void MoveUnread(MessageRow row)
+        {
+            if (!row.StartsUnread)
+                return;
+            row.StartsUnread = false;
+            FirstUnread = row.Shown;
+            FirstUnread.StartsUnread = true;
         }
 
         private void ShowReply(MessageRow row)
@@ -1339,7 +1370,7 @@ namespace Golub.Screens
             // Черта нужна, только если выше неё есть прочитанное: иначе неизвестно, где началось новое.
             if (index == 0 || index == Rows.Count)
                 return;
-            FirstUnread = Rows[index];
+            FirstUnread = Rows[index].Shown;
             FirstUnread.StartsUnread = true;
         }
 

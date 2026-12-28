@@ -53,6 +53,55 @@ sealed partial class FakeTelegram
     public Message ReceivePhoto(PeerId id, Dictionary<string, byte[]> sizes, int dc = 2) => _server.Locked(() =>
         ReceiveMedia(id, Media(Store(dc, sizes), null)));
 
+    /// <summary>Несколько фото и видео одним альбомом. Приходят они отдельными сообщениями, как и на самом деле.</summary>
+    /// <param name="seconds">Длина видео; 0 — это фото.</param>
+    public Message[] ReceiveAlbum(PeerId id, params (int Width, int Height, int Seconds, string Caption)[] items) => _server.Locked(() =>
+    {
+        var group = 9000L + _files.Count;
+        return items.Select(item => Receive(id, ItemOf(item.Width, item.Height, item.Seconds), group, item.Caption)).ToArray();
+    });
+
+    /// <summary>Несколько файлов одним альбомом.</summary>
+    public Message[] ReceiveFiles(PeerId id, params string[] names) => _server.Locked(() =>
+    {
+        var group = 9000L + _files.Count;
+        return names.Select(name => Receive(id, Media(Store(HomeDc, new() { [""] = [1, 2, 3] }), name), group, "")).ToArray();
+    });
+
+    /// <summary>Видеосообщение-кружок.</summary>
+    public Message ReceiveRound(PeerId id, byte[] content, int seconds) => _server.Locked(() =>
+    {
+        var media = (MessageMediaDocument)ItemOf(384, 384, seconds, content);
+        media.Round = true;
+        ((DocumentAttributeVideo)((Document)media.Document).Attributes[0]).RoundMessage = true;
+        return ReceiveMedia(id, media, isUnread: true);
+    });
+
+    MessageMediaBase ItemOf(int width, int height, int seconds, byte[] content = null)
+    {
+        if (seconds == 0)
+        {
+            var photo = (MessageMediaPhoto)Media(Store(HomeDc, new() { ["x"] = [1, 2, 3, 4] }), null);
+            ((Photo)photo.Photo).Sizes = [new PhotoSize { Type = "x", W = width, H = height, Size = 4 }];
+            return photo;
+        }
+        content ??= [5, 6, 7];
+        var video = (MessageMediaDocument)Media(Store(HomeDc, new() { [""] = content, ["m"] = [1, 2] }), "video");
+        video.Video = true;
+        var document = (Document)video.Document;
+        (document.MimeType, document.Attributes) = ("video/mp4", [new DocumentAttributeVideo { Duration = seconds, W = width, H = height }]);
+        document.Thumbs = [new PhotoSize { Type = "m", W = width, H = height, Size = 2 }];
+        return video;
+    }
+
+    Message Receive(PeerId id, MessageMediaBase media, long group, string caption)
+    {
+        var message = NewMessage(_chats[id], caption ?? "", id.IsUser ? id.Id : 101);
+        (message.Media, message.GroupedId) = (media, group);
+        Publish(_chats[id], new UpdateNewMessage { Message = message });
+        return message;
+    }
+
     /// <summary>Ставит собеседнику фото профиля.</summary>
     public void SetPhoto(PeerId id, byte[] small, byte[] big, int dc = 2) => _server.Locked(() =>
     {
