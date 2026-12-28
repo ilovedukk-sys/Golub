@@ -27,6 +27,7 @@ namespace Golub.Screens
         public static string FaqTitle { get { return T("вопросы о Telegram", "Telegram FAQ"); } }
         public static string PolicyTitle { get { return T("политика конфиденциальности", "privacy policy"); } }
         public static string ChannelTitle { get { return T("канал разработчика", "developer's channel"); } }
+        public static string ForumTitle { get { return T("обсуждение на 4PDA", "forum thread on 4PDA (in Russian)"); } }
         public static string SourceTitle { get { return T("исходный код и новые версии", "source code and updates"); } }
 
         internal static string LanguageName(string language)

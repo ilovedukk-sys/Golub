@@ -11,6 +11,7 @@ namespace Golub.Screens
         private const string Policy = "https://telegram.org/privacy";
         private const string Source = "github.com/ilovedukk-sys/Golub";
         private const string Channel = "@ilvwp81";
+        private const string Forum = "https://4pda.to/forum/index.php?showtopic=1132572";
 
         public MainSettings(TelegramClient client, ISettingsHost host) : base(client, host, Texts.Settings)
         {
@@ -34,6 +35,7 @@ namespace Golub.Screens
             Link(Texts.PolicyTitle, null, () => Host.OpenLink(Policy));
             Header(Texts.AppName);
             Link(Texts.ChannelTitle, Channel, async () => Host.OpenChat(await Client.ResolveUsernameAsync(Channel, Closed)));
+            Link(Texts.ForumTitle, "4pda.to", () => Host.OpenLink(Forum));
             // Адрес виден и текстом: современный сайт браузер телефона может и не открыть.
             Link(Texts.SourceTitle, Source, () => Host.OpenLink("https://" + Source));
             Link(Texts.LogOut, null, LogOutAsync);
