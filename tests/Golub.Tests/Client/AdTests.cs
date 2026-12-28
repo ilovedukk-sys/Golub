@@ -55,14 +55,13 @@ public sealed class AdTests : TelegramFixture
         Assert.Equal(("реклама", "Лавка", "ОТКРЫТЬ", "ООО «Слон»\n\nИНН 1", true), (ad.Label, ad.Title, ad.Button, ad.Info, ad.CanReport));
         Assert.Equal([("Купите", TextStyle.Bold), (" слона", TextStyle.None)], ad.Text.Select(t => (t.Text, t.Style)));
         Assert.Equal(["пост"], _ui.Run(() => screen.Rows.Select(r => r.PlainText).ToArray())); // среди постов её нет
-        Assert.NotNull(await client.GetAdAsync(_bot, Token));
-        Assert.Null(await client.GetAdAsync(_anna, Token));
-        Assert.Null(await client.GetAdAsync(_group, Token));
-        Assert.Equal(2, Requests);
+        foreach (var chat in new[] { _bot, _anna, _group })
+            Assert.Null(await client.GetAdAsync(chat, Token));
+        Assert.Equal(1, Requests); // о рекламе вне каналов сервер даже не спрашиваем
 
         var again = Open(client, _channel); // пять минут сервер об этом не спрашиваем
         await Until(() => _ui.Run(() => again.Ad != null));
-        Assert.Equal(2, Requests);
+        Assert.Equal(1, Requests);
         Telegram.Ads.Remove(_channel);
         Assert.Empty(_ui.Errors);
     }

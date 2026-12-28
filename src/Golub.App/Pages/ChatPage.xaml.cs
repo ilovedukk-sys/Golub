@@ -76,11 +76,8 @@ namespace Golub.App
             FileButton.Label = Texts.File;
             SearchButton.Label = Texts.Search;
             InfoButton.Label = Texts.Info;
-            foreach (var ad in new[] { ChannelAd, BotAd })
-            {
-                ad.Opened += OnAdOpened;
-                ad.Hidden += () => _screen?.HideAd();
-            }
+            ChannelAd.Opened += OnAdOpened;
+            ChannelAd.Hidden += () => _screen?.HideAd();
         }
 
         /// <summary>Открытый чат; пустой, если страница закрыта.</summary>
@@ -231,7 +228,6 @@ namespace Golub.App
                 return;
             }
             ChannelAd.CheckSeen(List);
-            BotAd.CheckSeen(this);
             var last = panel.LastVisibleIndex;
             _isAtEnd = last == _screen.Rows.Count - 1;
             if (last >= 0 && last < _screen.Rows.Count)
@@ -288,8 +284,7 @@ namespace Golub.App
             ErrorText.Text = _screen.Error ?? "";
             ErrorText.Visibility = VisibleIf(_screen.Error != null);
             Progress.Visibility = VisibleIf(_screen.IsLoading);
-            ChannelAd.Show(_screen.Chat.IsChannel ? _screen.Ad : null);
-            BotAd.Show(_screen.Chat.IsUser ? _screen.Ad : null);
+            ChannelAd.Show(_screen.Ad);
             Input.Visibility = VisibleIf(_screen.CanWrite && !IsRecording);
             CannotWriteText.Text = _screen.Note ?? "";
             CannotWriteText.Visibility = VisibleIf(_screen.Note != null);

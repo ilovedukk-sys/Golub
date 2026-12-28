@@ -39,7 +39,7 @@ namespace Golub.Screens
         public bool IsAccepted { get; internal set; }
     }
 
-    /// <summary>Реклама на экране: под последним постом канала или над чатом с ботом.</summary>
+    /// <summary>Реклама на экране: под последним постом канала.</summary>
     public sealed class AdRow
     {
         // Этим адресам Telegram доверяет: по ним переходят без вопроса. Список — из правил показа рекламы.

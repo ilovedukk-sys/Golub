@@ -43,10 +43,7 @@
             <TextBlock x:Name="TitleText" FontSize="26" FontWeight="SemiLight" TextTrimming="CharacterEllipsis" />
             <TextBlock x:Name="StatusText" FontSize="15" Foreground="{ThemeResource PhoneMidBrush}" TextTrimming="CharacterEllipsis" />
         </StackPanel>
-        <StackPanel Grid.Row="1">
-            <ProgressBar x:Name="Progress" IsIndeterminate="True" />
-            <local:AdView x:Name="BotAd" />
-        </StackPanel>
+        <ProgressBar x:Name="Progress" Grid.Row="1" IsIndeterminate="True" />
 
         <ListView x:Name="List" Grid.Row="2" SelectionMode="None" ContainerContentChanging="OnRowShown" SizeChanged="OnListResized" Loaded="OnListLoaded">
             <ListView.ItemContainerTransitions>

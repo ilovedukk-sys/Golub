@@ -178,7 +178,7 @@ namespace Golub.Client
             return Read(account => account.Peers.Title(id));
         }
 
-        /// <summary>Официальная реклама Telegram в канале или боте. Показывать её обязывают условия API.</summary>
+        /// <summary>Официальная реклама Telegram в канале. Показывать её обязывают условия API.</summary>
         /// <returns>null, если здесь её не бывает или сейчас нет.</returns>
         public Task<ChatAd> GetAdAsync(PeerId chat, CancellationToken cancellation = default(CancellationToken))
         {

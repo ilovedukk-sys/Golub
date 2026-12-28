@@ -8,7 +8,7 @@ using Golub.TL.Api.Methods;
 
 namespace Golub.Client
 {
-    /// <summary>Официальная реклама Telegram в канале или в чате с ботом.</summary>
+    /// <summary>Официальная реклама Telegram в канале. Показывать её там обязывает пункт 3.3 условий API, о чатах с ботами в нём не сказано.</summary>
     public sealed class ChatAd
     {
         internal ChatAd(PeerId chat, SponsoredMessage source)
@@ -62,7 +62,7 @@ namespace Golub.Client
             Entry entry;
             lock (_sync)
             {
-                var hasAds = chat.IsUser ? _peers.User(chat.Id)?.Bot == true : (_peers.Group(chat) as Channel)?.Broadcast == true;
+                var hasAds = (_peers.Group(chat) as Channel)?.Broadcast == true;
                 var peer = hasAds ? _peers.InputPeer(chat) : null;
                 if (peer == null)
                     return null;

@@ -140,7 +140,7 @@ namespace Golub.Screens
             private set { Set(ref _title, value); }
         }
 
-        /// <summary>Реклама в канале или боте; null — её нет.</summary>
+        /// <summary>Реклама в канале; null — её нет.</summary>
         public AdRow Ad
         {
             get { return _ad; }

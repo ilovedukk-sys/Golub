@@ -12,7 +12,7 @@ using Windows.UI.Xaml.Media;
 
 namespace Golub.App
 {
-    /// <summary>Официальная реклама Telegram в канале или боте.</summary>
+    /// <summary>Официальная реклама Telegram в канале.</summary>
     public sealed partial class AdView : UserControl
     {
         private AdRow _ad;
