@@ -65,10 +65,10 @@ namespace Golub.App
             }
             PeerId chat;
             bool isPhoto;
-            var file = PhoneFiles.Picked(answer, out chat, out isPhoto);
+            var files = PhoneFiles.Picked(answer, out chat, out isPhoto);
             OpenChat(chat);
-            if (file != null)
-                await ((ChatPage)Frame.Content).SendAsync(file, isPhoto);
+            if (files.Count > 0)
+                await ((ChatPage)Frame.Content).SendAsync(files, isPhoto);
         }
 
         private static void ShowIncoming(TelegramCall call)

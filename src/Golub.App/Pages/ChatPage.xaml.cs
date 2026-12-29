@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.IO;
@@ -77,6 +78,7 @@ namespace Golub.App
             FileButton.Label = Texts.File;
             SearchButton.Label = Texts.Search;
             InfoButton.Label = Texts.Info;
+            RoundButton.Label = Texts.RecordRound;
             ChannelAd.Opened += OnAdOpened;
             ChannelAd.Hidden += () => _screen?.HideAd();
         }
@@ -293,6 +295,7 @@ namespace Golub.App
             JoinButton.Content = _screen.JoinTitle;
             JoinButton.Visibility = VisibleIf(_screen.JoinTitle != null);
             JoinButton.IsEnabled = !_screen.IsJoining;
+            RoundButton.Visibility = VisibleIf(_screen.CanWrite && !_screen.IsEditing);
             LeaveButton.Label = _screen.LeaveTitle ?? "";
             LeaveButton.Visibility = VisibleIf(_screen.LeaveTitle != null);
             StickerButton.IsEnabled = PhotoButton.IsEnabled = FileButton.IsEnabled = _screen.CanWrite && !_screen.IsEditing;
@@ -465,28 +468,66 @@ namespace Golub.App
             PhoneFiles.Pick(_screen.Chat, false);
         }
 
-        /// <summary>Пользователь выбрал файл. То, что написано в поле ввода, станет подписью.</summary>
-        internal async Task SendAsync(StorageFile file, bool isPhoto)
+        /// <summary>Пользователь выбрал фото или файл. То, что написано в поле ввода, станет подписью.</summary>
+        internal async Task SendAsync(IReadOnlyList<StorageFile> files, bool isPhoto)
         {
             var caption = Input.Text;
             Input.Text = "";
             var screen = _screen;
-            if (!await SendAsync(screen, file, isPhoto, caption) && screen == _screen)
+            _isAtEnd = true;
+            var photos = new List<Stream>();
+            var others = new List<StorageFile>();
+            if (isPhoto)
+            {
+                SetPreparing(Texts.PreparingPhotos);
+                foreach (var file in files)
+                {
+                    var photo = await PhoneFiles.ShrinkAsync(file);
+                    if (photo != null)
+                        photos.Add(photo);
+                    else
+                        others.Add(file); // картинку, которую телефон не понял, отправляем как есть
+                }
+                SetPreparing(null);
+            }
+            else
+            {
+                others.AddRange(files);
+            }
+
+            var isSent = true;
+            if (photos.Count == 1)
+                using (photos[0])
+                    isSent = await screen.SendFileAsync(photos[0], "photo.jpg", "image/jpeg", true, caption);
+            else if (photos.Count > 1)
+                isSent = await screen.SendPhotosAsync(photos.Select(photo => (Func<Task<Stream>>)(() => Task.FromResult(photo))).ToArray(), caption);
+            foreach (var file in others)
+                using (var content = await file.OpenStreamForReadAsync())
+                    isSent &= await screen.SendFileAsync(content, file.Name, FileNames.MimeTypeOf(file.Name), false, photos.Count == 0 && file == others[0] ? caption : "");
+            if (!isSent && screen == _screen && Input.Text == "")
                 Input.Text = caption;
         }
 
-        private static async Task<bool> SendAsync(ChatScreen screen, StorageFile file, bool isPhoto, string caption)
+        /// <param name="text">Чем занято приложение; null — уже ничем.</param>
+        private void SetPreparing(string text)
         {
-            if (isPhoto)
+            _isPreparing = text != null;
+            if (_screen == null)
+                return;
+            RecordingText.Text = text ?? "";
+            Refresh();
+        }
+
+        private void OnRecordRound(object sender, RoutedEventArgs e)
+        {
+            _player.Stop();
+            _rounds.Stop();
+            var screen = _screen;
+            Frame.Navigate(typeof(RoundPage), new RoundRequest(async video =>
             {
-                var photo = await PhoneFiles.ShrinkAsync(file);
-                if (photo != null)
-                    using (photo)
-                        return await screen.SendFileAsync(photo, "photo.jpg", "image/jpeg", true, caption);
-            }
-            // Картинку, которую телефон не понял, отправляем как есть.
-            using (var content = await file.OpenStreamForReadAsync())
-                return await screen.SendFileAsync(content, file.Name, FileNames.MimeTypeOf(file.Name), false, caption);
+                _isAtEnd = true;
+                await screen.SendRoundAsync(video);
+            }));
         }
 
         private void OnTargetClosed(object sender, RoutedEventArgs e)

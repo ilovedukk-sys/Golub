@@ -111,6 +111,9 @@
       <DependentUpon>StickerView.xaml</DependentUpon>
     </Compile>
     <Compile Include="Controls\VoiceBars.cs" />
+    <Compile Include="Pages\RoundPage.xaml.cs">
+      <DependentUpon>RoundPage.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Pages\StickersPage.xaml.cs">
       <DependentUpon>StickersPage.xaml</DependentUpon>
     </Compile>
@@ -137,6 +140,7 @@
     <Compile Include="Platform\ProtectedStorage.cs" />
     <Compile Include="Platform\SettingsHost.cs" />
     <Compile Include="Platform\RoundPlayer.cs" />
+    <Compile Include="Platform\RoundRecorder.cs" />
     <Compile Include="Platform\VoicePlayer.cs" />
     <Compile Include="Platform\VoiceRecorder.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
@@ -207,6 +211,10 @@
       <SubType>Designer</SubType>
     </Page>
     <Page Include="Controls\StickerView.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Pages\RoundPage.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>

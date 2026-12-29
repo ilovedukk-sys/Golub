@@ -59,6 +59,33 @@ public class SquareVideoTests
         }
     }
 
+    [Theory]
+    [InlineData(0, "null")]
+    [InlineData(90, "transpose=clock")]
+    [InlineData(180, "hflip,vflip")]
+    [InlineData(270, "transpose=cclock")]
+    public void Player_turns_the_picture(int rotation, string filter)
+    {
+        var folder = Directory.CreateTempSubdirectory("golub");
+        try
+        {
+            string source = Path.Combine(folder.FullName, "a.mp4"), result = Path.Combine(folder.FullName, "b.mp4"), twice = Path.Combine(folder.FullName, "c.mp4");
+            File.WriteAllBytes(source, Sample("usual"));
+            var video = SquareVideo.Create(Sample("usual"), rotation).Content;
+            File.WriteAllBytes(result, video);
+            File.WriteAllBytes(twice, SquareVideo.Create(video, 90).Content);
+            var expected = Decode($"-i {source} -vf crop=480:480:80:0:exact=1,{filter} -map 0:v");
+            Assert.SkipWhen(expected == null, "Нужен ffmpeg");
+            Assert.Equal(expected, Decode($"-flags unaligned -i {result} -map 0:v"));
+            // Уже повёрнутое видео поворачивается дальше, а не заново.
+            Assert.Equal(Decode($"-i {source} -vf crop=480:480:80:0:exact=1,{filter},transpose=clock -map 0:v"), Decode($"-flags unaligned -i {twice} -map 0:v"));
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
     /// <returns>Суммы раскодированных кадров; null — ffmpeg нет.</returns>
     static string[] Decode(string arguments)
     {

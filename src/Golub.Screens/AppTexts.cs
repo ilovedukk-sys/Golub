@@ -83,6 +83,13 @@ namespace Golub.Screens
             return T("Удалить чат «" + name + "»?", "Delete the chat “" + name + "”?");
         }
 
+        public static string RecordRound { get { return T("записать кружок", "record a video message"); } }
+        public static string StartRecording { get { return T("записать", "record"); } }
+        public static string SwitchCamera { get { return T("другая камера", "switch camera"); } }
+        public static string RoundHint { get { return T("Нажмите «записать». Кружок длится не дольше минуты.", "Press “record”. A video message lasts up to a minute."); } }
+        public static string RoundCancelHint { get { return T("Чтобы не отправлять, нажмите на телефоне «назад».", "Press the back button to cancel."); } }
+        public static string NoCamera { get { return T("Камера не включилась. Проверьте, не занята ли она другой программой и разрешена ли «Голубю» в настройках телефона.", "The camera did not start. Check that no other app is using it and that Golub may use it in the phone settings."); } }
+        public static string PreparingPhotos { get { return T("готовлю фото…", "preparing photos…"); } }
         public static string PreviousPhoto { get { return T("назад", "previous"); } }
         public static string NextPhoto { get { return T("дальше", "next"); } }
         internal static string RoundMessage { get { return T("видеосообщение ", "video message "); } }

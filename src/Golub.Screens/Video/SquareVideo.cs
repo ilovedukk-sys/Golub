@@ -19,11 +19,13 @@ namespace Golub.Screens
         private const int EntryWidth = 32;
 
         private readonly byte[] _file;
+        private readonly int _rotation;
         private bool _isDone;
 
-        private SquareVideo(byte[] file)
+        private SquareVideo(byte[] file, int rotation)
         {
             _file = file;
+            _rotation = rotation;
         }
 
         /// <summary>Готовый файл MP4.</summary>
@@ -35,10 +37,16 @@ namespace Golub.Screens
         public double Seconds { get; private set; }
 
         /// <param name="file">Запись камеры: MP4 с видео H.264.</param>
+        /// <param name="rotation">
+        /// На сколько градусов по часовой стрелке повернуть картинку при показе: 0, 90, 180 или 270. Телефон держат вертикально, а камера
+        /// снимает боком.
+        /// </param>
         /// <exception cref="FormatException">Файл устроен иначе или повреждён.</exception>
-        public static SquareVideo Create(byte[] file)
+        public static SquareVideo Create(byte[] file, int rotation = 0)
         {
-            var video = new SquareVideo((byte[])file.Clone());
+            if (rotation != 0 && rotation != 90 && rotation != 180 && rotation != 270)
+                throw new ArgumentOutOfRangeException(nameof(rotation));
+            var video = new SquareVideo((byte[])file.Clone(), rotation);
             try
             {
                 video.Rewrite();
@@ -124,11 +132,19 @@ namespace Golub.Screens
             if (box.Type == "tkhd" && isVideo)
             {
                 // Последние восемь байт — ширина и высота на экране, числа с фиксированной точкой.
-                var side = Side == 0 ? 0 : Side;
-                Write16(bytes, bytes.Length - 8, side);
-                Write16(bytes, bytes.Length - 6, 0);
-                Write16(bytes, bytes.Length - 4, side);
-                Write16(bytes, bytes.Length - 2, 0);
+                Write32(bytes, bytes.Length - 8, Side << 16);
+                Write32(bytes, bytes.Length - 4, Side << 16);
+                // Перед ними — матрица поворота: a, b, u, c, d, v, x, y, w. Сдвиг возвращает повёрнутый квадрат на место.
+                var matrix = bytes.Length - 44;
+                var turn = (TurnOf(matrix + box.Start) + _rotation) % 360;
+                var cos = turn == 0 ? 1 : turn == 180 ? -1 : 0;
+                var sin = turn == 90 ? 1 : turn == 270 ? -1 : 0;
+                Write32(bytes, matrix, cos << 16);
+                Write32(bytes, matrix + 4, sin << 16);
+                Write32(bytes, matrix + 12, -sin << 16);
+                Write32(bytes, matrix + 16, cos << 16);
+                Write32(bytes, matrix + 24, turn == 90 || turn == 180 ? Side << 16 : 0);
+                Write32(bytes, matrix + 28, turn == 180 || turn == 270 ? Side << 16 : 0);
             }
             else if (box.Type == "stco" || box.Type == "co64")
             {
@@ -147,6 +163,14 @@ namespace Golub.Screens
                 }
             }
             return bytes;
+        }
+
+        /// <summary>Как повёрнуто само видео, в градусах по часовой стрелке.</summary>
+        private int TurnOf(int matrix)
+        {
+            var cos = ReadInt32(matrix);
+            var sin = ReadInt32(matrix + 4);
+            return sin > 0 ? 90 : sin < 0 ? 270 : cos < 0 ? 180 : 0;
         }
 
         private bool IsVideo(Box track)

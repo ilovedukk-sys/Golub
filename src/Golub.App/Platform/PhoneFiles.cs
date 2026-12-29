@@ -1,6 +1,6 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Threading.Tasks;
 using Golub.Client;
 using Golub.Screens;
@@ -41,7 +41,10 @@ namespace Golub.App
                 picker.FileTypeFilter.Add(type);
             picker.ContinuationData[ChatKey] = chat.Value;
             picker.ContinuationData[PhotoKey] = isPhoto;
-            picker.PickSingleFileAndContinue();
+            if (isPhoto)
+                picker.PickMultipleFilesAndContinue();
+            else
+                picker.PickSingleFileAndContinue();
         }
 
         /// <summary>То же для фото профиля.</summary>
@@ -61,12 +64,12 @@ namespace Golub.App
         }
 
         /// <summary>Разбирает ответ выбора файла.</summary>
-        /// <returns>null, если пользователь ничего не выбрал.</returns>
-        public static StorageFile Picked(FileOpenPickerContinuationEventArgs e, out PeerId chat, out bool isPhoto)
+        /// <returns>Пусто, если пользователь ничего не выбрал.</returns>
+        public static IReadOnlyList<StorageFile> Picked(FileOpenPickerContinuationEventArgs e, out PeerId chat, out bool isPhoto)
         {
             chat = new PeerId((long)e.ContinuationData[ChatKey]);
             isPhoto = (bool)e.ContinuationData[PhotoKey];
-            return e.Files.FirstOrDefault();
+            return e.Files;
         }
 
         /// <summary>Уменьшает фото и поворачивает его так, как держали телефон.</summary>
