@@ -72,7 +72,7 @@ namespace Golub.Screens
                 return "GIF";
             var video = document.Attributes.OfType<DocumentAttributeVideo>().FirstOrDefault();
             if (video != null)
-                return (video.RoundMessage ? T("видеосообщение ", "video message ") : T("видео ", "video ")) + Length(video.Duration);
+                return (video.RoundMessage ? RoundMessage : T("видео ", "video ")) + Length(video.Duration);
             var audio = document.Attributes.OfType<DocumentAttributeAudio>().FirstOrDefault();
             if (audio != null && audio.Voice)
                 return VoiceMessage + Length(audio.Duration);

@@ -557,6 +557,25 @@ namespace Golub.Screens
             return TryAsync(() => _client.SendFileAsync(Chat, content, name, mimeType, isPhoto, caption.Trim(), target?.Id));
         }
 
+        /// <summary>Отправляет несколько фото одним сообщением.</summary>
+        /// <param name="photos">Открывают фото JPEG; вызываются по очереди.</param>
+        public Task<bool> SendPhotosAsync(IReadOnlyList<Func<Task<Stream>>> photos, string caption)
+        {
+            var target = IsEditing ? null : Target;
+            StopTargeting();
+            OnSending();
+            return TryAsync(() => _client.SendPhotosAsync(Chat, photos, caption.Trim(), target?.Id));
+        }
+
+        /// <summary>Отправляет видеосообщение-кружок.</summary>
+        public Task<bool> SendRoundAsync(SquareVideo video)
+        {
+            var target = IsEditing ? null : Target;
+            StopTargeting();
+            OnSending();
+            return TryAsync(() => _client.SendRoundAsync(Chat, new MemoryStream(video.Content), new RoundInfo(video.Seconds, video.Side), target?.Id));
+        }
+
         /// <summary>Экран закрывается: недописанное не пропадёт.</summary>
         public void SaveDraft(string text)
         {

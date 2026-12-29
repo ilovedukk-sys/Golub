@@ -85,6 +85,7 @@ namespace Golub.Screens
 
         public static string PreviousPhoto { get { return T("назад", "previous"); } }
         public static string NextPhoto { get { return T("дальше", "next"); } }
+        internal static string RoundMessage { get { return T("видеосообщение ", "video message "); } }
         public static string Vote { get { return T("голосовать", "vote"); } }
         public static string RetractVote { get { return T("отозвать голос", "retract vote"); } }
         internal static string NoVotes { get { return T("голосов пока нет", "no votes yet"); } }

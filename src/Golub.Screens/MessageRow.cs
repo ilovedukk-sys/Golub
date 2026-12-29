@@ -460,7 +460,8 @@ namespace Golub.Screens
             var file = outgoing.File;
             if (file == null)
                 return;
-            FileName = file.IsPhoto ? Texts.Describe(new MessageMediaPhoto()) : file.Voice != null ? Texts.VoiceMessage + Texts.Length(file.Voice.Seconds) : file.Name;
+            FileName = file.IsPhoto ? Texts.Describe(new MessageMediaPhoto()) : file.Voice != null ? Texts.VoiceMessage + Texts.Length(file.Voice.Seconds)
+                : file.Round != null ? Texts.RoundMessage + Texts.Length(file.Round.Seconds) : file.Name;
             Progress = file.IsUploaded || outgoing.Error != null ? 0 : Math.Max(0.01, (double)file.Uploaded / file.Size);
             FileInfo = (Progress == 0 ? "" : Texts.FileSize(file.Uploaded) + " / ") + Texts.FileSize(file.Size);
         }

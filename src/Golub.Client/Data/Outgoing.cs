@@ -20,6 +20,19 @@ namespace Golub.Client
         public byte[] Waveform { get; }
     }
 
+    /// <summary>Видеосообщение-кружок: длина и сторона квадрата в точках.</summary>
+    public sealed class RoundInfo
+    {
+        public RoundInfo(double seconds, int side)
+        {
+            Seconds = seconds;
+            Side = side;
+        }
+
+        public double Seconds { get; }
+        public int Side { get; }
+    }
+
     /// <summary>
     /// Вложение неотправленного сообщения. Его копия лежит в папке файлов, пока сообщение не доставлено: оригинал
     /// могли удалить, а приложение — закрыть.
@@ -34,10 +47,12 @@ namespace Golub.Client
 
         private const int PhotoKind = 1;
         private const int VoiceKind = 2;
+        private const int RoundKind = 3;
 
-        internal OutgoingFile(string name, string mimeType, long size, bool isPhoto, VoiceInfo voice = null)
+        internal OutgoingFile(string name, string mimeType, long size, bool isPhoto, VoiceInfo voice = null, RoundInfo round = null)
         {
             Voice = voice;
+            Round = round;
             Name = name;
             MimeType = mimeType;
             Size = size;
@@ -56,6 +71,9 @@ namespace Golub.Client
 
         /// <summary>Это запись голоса; null — обычный файл.</summary>
         public VoiceInfo Voice { get; }
+
+        /// <summary>Это кружок; null — обычный файл.</summary>
+        public RoundInfo Round { get; }
 
         /// <summary>Сколько байт уже на сервере.</summary>
         public long Uploaded
@@ -106,7 +124,8 @@ namespace Golub.Client
             var size = r.ReadInt64();
             var kind = r.ReadInt32();
             var voice = kind == VoiceKind ? new VoiceInfo(r.ReadInt32(), r.ReadBytes()) : null;
-            return new OutgoingFile(name, mimeType, size, kind == PhotoKind, voice)
+            var round = kind == RoundKind ? new RoundInfo(r.ReadInt32() / 1000.0, r.ReadInt32()) : null;
+            return new OutgoingFile(name, mimeType, size, kind == PhotoKind, voice, round)
             {
                 FileId = r.ReadInt64(),
                 UploadedParts = r.ReadInt32(),
@@ -118,11 +137,16 @@ namespace Golub.Client
             w.WriteString(Name, "name");
             w.WriteString(MimeType, "mimeType");
             w.WriteInt64(Size);
-            w.WriteInt32(IsPhoto ? PhotoKind : Voice != null ? VoiceKind : 0);
+            w.WriteInt32(IsPhoto ? PhotoKind : Voice != null ? VoiceKind : Round != null ? RoundKind : 0);
             if (Voice != null)
             {
                 w.WriteInt32(Voice.Seconds);
                 w.WriteBytes(Voice.Waveform, "waveform");
+            }
+            if (Round != null)
+            {
+                w.WriteInt32((int)Math.Round(Round.Seconds * 1000));
+                w.WriteInt32(Round.Side);
             }
             w.WriteInt64(FileId);
             w.WriteInt32(UploadedParts);
@@ -139,10 +163,12 @@ namespace Golub.Client
     {
         private const int VersionWithoutFiles = 1;
         private const int VersionWithoutStickers = 2;
-        private const int Version = 3;
+        private const int VersionWithoutAlbums = 3;
+        private const int Version = 4;
 
-        internal OutgoingMessage(long randomId, int number, PeerId chat, string text, OutgoingFile file, Sticker sticker, int? replyTo, int date)
+        internal OutgoingMessage(long randomId, int number, PeerId chat, string text, OutgoingFile file, Sticker sticker, int? replyTo, int date, long albumId = 0)
         {
+            AlbumId = albumId;
             RandomId = randomId;
             Number = number;
             Chat = chat;
@@ -178,6 +204,12 @@ namespace Golub.Client
 
         /// <summary>Почему не отправлено, например CHAT_WRITE_FORBIDDEN; null — отправляется.</summary>
         public string Error { get; internal set; }
+
+        /// <summary>Одинаков у фото, которые отправлены вместе; 0 — сообщение само по себе.</summary>
+        public long AlbumId { get; }
+
+        /// <summary>Фото альбома, уже сохранённое сервером: осталось отправить их все одним запросом. null — ещё нет.</summary>
+        internal InputMediaBase Prepared { get; set; }
 
         /// <summary>Порядок отправки.</summary>
         internal int Number { get; }
@@ -216,7 +248,8 @@ namespace Golub.Client
             var text = r.ReadString();
             var file = version > VersionWithoutFiles && r.ReadInt32() != 0 ? OutgoingFile.Read(r) : null;
             var sticker = version > VersionWithoutStickers && r.ReadInt32() != 0 ? Sticker.Read(r) : null;
-            return new OutgoingMessage(randomId, number, chat, text, file, sticker, replyTo == 0 ? (int?)null : replyTo, date)
+            var albumId = version > VersionWithoutAlbums ? r.ReadInt64() : 0;
+            return new OutgoingMessage(randomId, number, chat, text, file, sticker, replyTo == 0 ? (int?)null : replyTo, date, albumId)
             {
                 SentId = sentId,
                 Error = error == "" ? null : error,
@@ -238,6 +271,7 @@ namespace Golub.Client
             File?.Write(w);
             w.WriteInt32(Sticker == null ? 0 : 1);
             Sticker?.Write(w);
+            w.WriteInt64(AlbumId);
             return w.ToArray();
         }
     }
@@ -261,10 +295,10 @@ namespace Golub.Client
         /// <summary>Сообщение убрано из очереди; второй аргумент — доставленное сообщение или null.</summary>
         public event Action<OutgoingMessage, MessageBase> Removed;
 
-        public OutgoingMessage Add(long randomId, PeerId chat, string text, OutgoingFile file, Sticker sticker, int? replyTo, int date)
+        public OutgoingMessage Add(long randomId, PeerId chat, string text, OutgoingFile file, Sticker sticker, int? replyTo, int date, long albumId = 0)
         {
             var number = _messages.Count == 0 ? 1 : _messages.Values.Max(m => m.Number) + 1;
-            var message = new OutgoingMessage(randomId, number, chat, text, file, sticker, replyTo, date);
+            var message = new OutgoingMessage(randomId, number, chat, text, file, sticker, replyTo, date, albumId);
             _messages.Add(randomId, message);
             Save(message);
             return message;
@@ -303,11 +337,17 @@ namespace Golub.Client
             var isFileAhead = false;
             foreach (var message in Of(chat).Where(m => m.IsWaiting))
             {
-                if (message.File == null || message.File.IsUploaded && !isFileAhead)
+                if (message.File == null || !isFileAhead && AlbumOf(message).TrueForAll(m => m.File.IsUploaded))
                     return message;
                 isFileAhead = true;
             }
             return null;
+        }
+
+        /// <summary>Ещё не отправленные фото того же альбома по порядку, а без альбома — само сообщение.</summary>
+        public List<OutgoingMessage> AlbumOf(OutgoingMessage message)
+        {
+            return message.AlbumId == 0 ? new List<OutgoingMessage> { message } : Of(message.Chat).Where(m => m.IsWaiting && m.AlbumId == message.AlbumId).ToList();
         }
 
         public List<OutgoingMessage> WithFiles()

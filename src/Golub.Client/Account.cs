@@ -23,6 +23,9 @@ namespace Golub.Client
         private const int MaxDialogsInRequest = 100;
         private const int MaxDialogAttempts = 5;
         private const int MaxSendFailures = 5;
+
+        // Больше в одном альбоме сервер не разрешает.
+        private const int MaxAlbum = 10;
         private const int MaxFileRestarts = 3;
 
         private readonly object _sync;
@@ -89,7 +92,11 @@ namespace Golub.Client
             _sequencer.Restarted += OnRestarted;
             _sequencer.Filled += StartLoadingDialogs;
             Files.Uploads.Uploaded += message => StartSending(message.Chat);
-            Files.Uploads.Failed += Fail;
+            Files.Uploads.Failed += (message, error) =>
+            {
+                Fail(message, error);
+                StartSending(message.Chat); // остальные фото альбома могли ждать только его
+            };
         }
 
         public AccountFiles Files { get; }
@@ -799,8 +806,53 @@ namespace Golub.Client
             return message;
         }
 
+        /// <summary>Отправляет несколько фото одним сообщением. Одному альбому сервер разрешает десять, остальные уйдут следующим.</summary>
+        /// <param name="photos">Открывают фото по очереди: сразу все в память могли бы не поместиться.</param>
+        public async Task<IReadOnlyList<OutgoingMessage>> SendPhotosAsync(PeerId chat, IReadOnlyList<Func<Task<Stream>>> photos, string caption, int? replyTo, CancellationToken cancellation)
+        {
+            lock (_sync)
+                InputPeer(chat);
+            var ids = photos.Select(_ => _crypto.RandomInt64()).ToArray();
+            var files = new List<OutgoingFile>();
+            var uses = new List<IDisposable>();
+            try
+            {
+                foreach (var id in ids)
+                {
+                    var copy = OutgoingMessage.FileNameOf(id);
+                    uses.Add(_files.Use(copy));
+                    using (var content = await photos[files.Count]().ConfigureAwait(false))
+                        files.Add(new OutgoingFile("photo.jpg", "image/jpeg", await Files.CopyAsync(content, copy, cancellation).ConfigureAwait(false), true));
+                    if (files.Last().Size == 0 || files.Last().IsBig)
+                        throw new ArgumentException("Фото должно быть не пустым и не больше 10 МБ", nameof(photos));
+                }
+                // В очередь все попадают разом: если приложение закроют посреди копирования, половина альбома не уйдёт.
+                lock (_sync)
+                {
+                    _api.Closed.ThrowIfCancellationRequested();
+                    var messages = new List<OutgoingMessage>();
+                    for (var i = 0; i < files.Count; i++)
+                    {
+                        var isAlone = i / MaxAlbum == (files.Count - 1) / MaxAlbum && files.Count % MaxAlbum == 1;
+                        messages.Add(_outgoing.Add(ids[i], chat, i == 0 ? caption : "", files[i], null, i == 0 ? replyTo : null, Now(), isAlone ? 0 : ids[i / MaxAlbum * MaxAlbum]));
+                    }
+                    foreach (var message in messages)
+                    {
+                        _events.RaiseOutgoing(message);
+                        Files.Uploads.Start(message);
+                    }
+                    return messages;
+                }
+            }
+            finally
+            {
+                foreach (var use in uses)
+                    use.Dispose();
+            }
+        }
+
         public async Task<OutgoingMessage> SendFileAsync(PeerId chat, Stream content, string name, string mimeType, bool isPhoto,
-            VoiceInfo voice, string caption, int? replyTo, CancellationToken cancellation)
+            VoiceInfo voice, RoundInfo round, string caption, int? replyTo, CancellationToken cancellation)
         {
             lock (_sync)
                 InputPeer(chat);
@@ -811,7 +863,7 @@ namespace Golub.Client
                 var size = await Files.CopyAsync(content, copy, cancellation).ConfigureAwait(false);
                 if (size == 0)
                     throw new ArgumentException("Пустой файл отправить нельзя", nameof(content));
-                var file = new OutgoingFile(name, mimeType, size, isPhoto, voice);
+                var file = new OutgoingFile(name, mimeType, size, isPhoto, voice, round);
                 if (isPhoto && file.IsBig)
                     throw new ArgumentException("Фото больше 10 МБ можно отправить только как файл", nameof(content));
                 lock (_sync)
@@ -1176,6 +1228,9 @@ namespace Golub.Client
             if (message.Error == null || _outgoing.Find(message.RandomId) != message)
                 return;
             message.Error = null;
+            // Альбом не отправился целиком — целиком и пробует снова, иначе фото ушли бы по одному.
+            foreach (var other in _outgoing.Of(message.Chat).Where(m => m.AlbumId != 0 && m.AlbumId == message.AlbumId && m.Error != null))
+                Resend(other);
             if (message.File != null)
                 message.File.Restarts = 0;
             _outgoing.Save(message);
@@ -1193,6 +1248,7 @@ namespace Golub.Client
                 return;
             _outgoing.Remove(message);
             _events.RaiseOutgoingRemoved(message, null);
+            StartSending(message.Chat); // его могли ждать остальные фото альбома
         }
 
         // Сообщения одного чата уходят строго по очереди: иначе сервер мог бы поменять их местами.
@@ -1208,7 +1264,9 @@ namespace Golub.Client
             while (true)
             {
                 OutgoingMessage next;
-                TLMethod<UpdatesBase> request;
+                List<OutgoingMessage> album;
+                TLMethod<UpdatesBase> request = null;
+                MessagesUploadMedia preparing = null;
                 lock (_sync)
                 {
                     next = _outgoing.Next(chat);
@@ -1223,16 +1281,36 @@ namespace Golub.Client
                         Fail(next, "PEER_ID_INVALID");
                         continue;
                     }
-                    request = SendRequest(next, peer);
+                    album = _outgoing.AlbumOf(next);
+                    var raw = album.Count > 1 ? album.Find(m => m.Prepared == null) : null;
+                    if (raw != null)
+                    {
+                        // Сначала сервер сохраняет каждое фото, и только потом их можно отправить вместе.
+                        next = raw;
+                        preparing = new MessagesUploadMedia { Peer = peer, Media = MediaOf(raw.File) };
+                    }
+                    else
+                    {
+                        request = album.Count > 1 ? AlbumRequest(album, peer) : SendRequest(next, peer);
+                    }
                 }
                 TimeSpan delay;
                 try
                 {
+                    if (preparing != null)
+                    {
+                        var saved = await _api.CallAsync(preparing).ConfigureAwait(false);
+                        lock (_sync)
+                            if ((next.Prepared = AddressOf(saved)) == null)
+                                Fail(next, "MEDIA_INVALID");
+                        failures = 0;
+                        continue;
+                    }
                     var answer = await _api.CallAsync(request).ConfigureAwait(false);
                     lock (_sync)
                     {
                         _api.Closed.ThrowIfCancellationRequested();
-                        OnSent(next, answer);
+                        OnSent(album, answer);
                     }
                     failures = 0;
                     continue;
@@ -1253,6 +1331,13 @@ namespace Golub.Client
                     {
                         delay = await TryRefreshAsync(next).ConfigureAwait(false) ? TimeSpan.Zero : _timings.Seconds(1);
                     }
+                    else if (preparing == null && album.Count > 1 && e.Type.StartsWith("FILE_REFERENCE_", StringComparison.Ordinal) && ++failures < MaxSendFailures)
+                    {
+                        lock (_sync)
+                            foreach (var message in album)
+                                message.Prepared = null; // фото пролежали на сервере слишком долго
+                        continue;
+                    }
                     else if ((IsTemporary(e) || e.Type == "RANDOM_ID_DUPLICATE") && ++failures < MaxSendFailures) // сервер ещё занят прошлой попыткой
                     {
                         delay = _timings.Seconds(failures);
@@ -1260,7 +1345,8 @@ namespace Golub.Client
                     else
                     {
                         lock (_sync)
-                            Fail(next, e.Error);
+                            foreach (var message in preparing == null ? album : new List<OutgoingMessage> { next })
+                                Fail(message, e.Error);
                         failures = 0;
                         continue;
                     }
@@ -1294,23 +1380,43 @@ namespace Golub.Client
             if (file == null)
                 return new MessagesSendMessage { Peer = peer, Message = message.Text, RandomId = message.RandomId, ReplyTo = replyTo, ClearDraft = true };
 
+            return new MessagesSendMedia { Peer = peer, Media = MediaOf(file), Message = message.Text, RandomId = message.RandomId, ReplyTo = replyTo };
+        }
+
+        private static TLMethod<UpdatesBase> AlbumRequest(List<OutgoingMessage> album, InputPeerBase peer)
+        {
+            var replyTo = album.Select(message => message.ReplyTo).FirstOrDefault(id => id != null);
+            return new MessagesSendMultiMedia
+            {
+                Peer = peer, ReplyTo = replyTo == null ? null : new InputReplyToMessage { ReplyToMsgId = replyTo.Value },
+                MultiMedia = album.Select(message => new InputSingleMedia { Media = message.Prepared, RandomId = message.RandomId, Message = message.Text }).ToArray(),
+            };
+        }
+
+        /// <summary>Как обратиться к вложению, которое сервер уже сохранил.</summary>
+        private static InputMediaBase AddressOf(MessageMediaBase media)
+        {
+            var photo = (media as MessageMediaPhoto)?.Photo as Photo;
+            return photo == null ? null : new InputMediaPhoto { Id = new InputPhoto { Id = photo.Id, AccessHash = photo.AccessHash, FileReference = photo.FileReference } };
+        }
+
+        private static InputMediaBase MediaOf(OutgoingFile file)
+        {
             var uploaded = file.IsBig
                 ? (InputFileBase)new InputFileBig { Id = file.FileId, Parts = file.Parts, Name = file.Name }
                 : new InputFile { Id = file.FileId, Parts = file.Parts, Name = file.Name, Md5Checksum = "" }; // целость уже проверил протокол
-            var media = file.IsPhoto
-                ? (InputMediaBase)new InputMediaUploadedPhoto { File = uploaded }
-                : new InputMediaUploadedDocument
-                {
-                    File = uploaded,
-                    MimeType = file.MimeType,
-                    ForceFile = file.Voice == null, // иначе картинку, отправленную файлом, сервер превратил бы в фото
-                    Attributes = new[]
-                    {
-                        file.Voice == null ? (DocumentAttributeBase)new DocumentAttributeFilename { FileName = file.Name }
-                            : new DocumentAttributeAudio { Voice = true, Duration = file.Voice.Seconds, Waveform = file.Voice.Waveform },
-                    },
-                };
-            return new MessagesSendMedia { Peer = peer, Media = media, Message = message.Text, RandomId = message.RandomId, ReplyTo = replyTo };
+            if (file.IsPhoto)
+                return new InputMediaUploadedPhoto { File = uploaded };
+            var attribute = file.Voice != null ? new DocumentAttributeAudio { Voice = true, Duration = file.Voice.Seconds, Waveform = file.Voice.Waveform }
+                : file.Round != null ? new DocumentAttributeVideo { RoundMessage = true, SupportsStreaming = true, Duration = file.Round.Seconds, W = file.Round.Side, H = file.Round.Side }
+                : (DocumentAttributeBase)new DocumentAttributeFilename { FileName = file.Name };
+            return new InputMediaUploadedDocument
+            {
+                File = uploaded,
+                MimeType = file.MimeType,
+                ForceFile = file.Voice == null && file.Round == null, // иначе картинку, отправленную файлом, сервер превратил бы в фото
+                Attributes = new[] { attribute },
+            };
         }
 
         // FILE_PART_5_MISSING: сервер хранит загруженные части недолго.
@@ -1320,8 +1426,16 @@ namespace Golub.Client
                    e.Error.StartsWith("FILE_PART_", StringComparison.Ordinal) && e.Error.EndsWith("_MISSING", StringComparison.Ordinal);
         }
 
-        private void OnSent(OutgoingMessage sent, UpdatesBase answer)
+        private void OnSent(List<OutgoingMessage> album, UpdatesBase answer)
         {
+            if (album.Count > 1)
+            {
+                _sequencer.Process(answer);
+                foreach (var message in album.Where(message => message.SentId == 0))
+                    Cancel(message);
+                return;
+            }
+            var sent = album[0];
             if (sent.Sticker != null)
                 Stickers.ForgetRecent();
             var shortAnswer = answer as UpdateShortSentMessage;

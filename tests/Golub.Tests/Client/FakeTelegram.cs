@@ -590,6 +590,10 @@ sealed partial class FakeTelegram
                 return Send(plain.Peer, plain.Message, plain.RandomId, plain.ReplyTo, null);
             case MessagesSendMedia.TLId:
                 return SendMedia(MessagesSendMedia.ReadBody(call.Body));
+            case MessagesUploadMedia.TLId:
+                return UploadMedia(MessagesUploadMedia.ReadBody(call.Body));
+            case MessagesSendMultiMedia.TLId:
+                return SendAlbum(MessagesSendMultiMedia.ReadBody(call.Body));
             case MessagesGetMessages.TLId:
                 return FindMessages(null, MessagesGetMessages.ReadBody(call.Body).Id);
             case ChannelsGetMessages.TLId:
@@ -751,13 +755,13 @@ sealed partial class FakeTelegram
         return new MessagesMessagesSlice { Count = chat.Messages.Count, Messages = page, Topics = [], Users = [.. Users.Values], Chats = [.. Groups.Values] };
     }
 
-    TLObject Send(InputPeerBase peer, string text, long randomId, InputReplyToBase replyTo, MessageMediaBase media)
+    TLObject Send(InputPeerBase peer, string text, long randomId, InputReplyToBase replyTo, MessageMediaBase media, long? group = null)
     {
         var chat = ChatOf(peer);
         if (!_sentByRandomId.TryGetValue(randomId, out var message))
         {
             var added = NewMessage(chat, text, SelfId);
-            added.Media = media;
+            (added.Media, added.GroupedId) = (media, group);
             if (replyTo is InputReplyToMessage reply)
                 added.ReplyTo = new MessageReplyHeader { ReplyToMsgId = reply.ReplyToMsgId };
             message = added;

@@ -310,21 +310,38 @@ sealed partial class FakeTelegram
         if (request.Media is InputMediaContact card)
             return Send(request.Peer, request.Message, request.RandomId, request.ReplyTo,
                 new MessageMediaContact { PhoneNumber = card.PhoneNumber, FirstName = card.FirstName, LastName = card.LastName, Vcard = card.Vcard, UserId = SelfId });
-        var document = request.Media as InputMediaUploadedDocument;
-        var input = document?.File ?? ((InputMediaUploadedPhoto)request.Media).File;
+        return Accept(request.Media, out var error) is { } media ? Send(request.Peer, request.Message, request.RandomId, request.ReplyTo, media) : error;
+    }
+
+    /// <summary>Собирает загруженные части в файл.</summary>
+    /// <returns>null, если с ними что-то не так.</returns>
+    MessageMediaBase Accept(InputMediaBase uploaded, out TLObject error)
+    {
+        error = null;
+        var document = uploaded as InputMediaUploadedDocument;
+        var input = document?.File ?? ((InputMediaUploadedPhoto)uploaded).File;
         var (id, count, name) = input is InputFileBig big ? (big.Id, big.Parts, big.Name) : (((InputFile)input).Id, ((InputFile)input).Parts, ((InputFile)input).Name);
         var parts = _uploads.GetValueOrDefault(id) ?? [];
         for (var i = 0; i < count; i++)
             if (!parts.ContainsKey(i))
-                return Error(400, $"FILE_PART_{i}_MISSING");
+            {
+                error = Error(400, $"FILE_PART_{i}_MISSING");
+                return null;
+            }
         var size = parts[0].Length;
         if (parts.Count != count || size % 1024 != 0 && count > 1 || MaxPart % size != 0 && count > 1 || parts.Any(p => p.Key < count - 1 && p.Value.Length != size)
             || parts[count - 1].Length > size)
-            return Error(400, "FILE_PART_LENGTH_INVALID");
+        {
+            error = Error(400, "FILE_PART_LENGTH_INVALID");
+            return null;
+        }
         byte[] content = [.. parts.Values.SelectMany(p => p)];
         if (input is InputFileBig != content.Length > SmallFile || input is InputFileBig != _bigUploads.ContainsKey(id)
             || document == null && content.Length > SmallFile)
-            return Error(400, "FILE_PARTS_INVALID");
+        {
+            error = Error(400, "FILE_PARTS_INVALID");
+            return null;
+        }
         _uploads.Remove(id);
         var stored = Store(HomeDc, document != null ? new() { [""] = content } : new() { ["m"] = content[..(content.Length / 10 + 1)], ["y"] = content });
         if (document?.Attributes is [DocumentAttributeAudio { Voice: true } voice])
@@ -335,12 +352,47 @@ sealed partial class FakeTelegram
             (recorded.MimeType, recorded.Attributes) = (document.MimeType, [voice]);
             if (document.ForceFile)
                 _server.Violations.Add("Голосовое отправлено как файл");
-            return Send(request.Peer, request.Message, request.RandomId, request.ReplyTo, media);
+            return media;
+        }
+        if (document?.Attributes is [DocumentAttributeVideo { RoundMessage: true } round])
+        {
+            if (document.ForceFile || document.MimeType != "video/mp4" || round.W != round.H || round.Duration is <= 0 or > 60)
+                _server.Violations.Add("Кружок отправлен неправильно");
+            var video = (MessageMediaDocument)Media(stored, name);
+            (video.Round, video.Video) = (true, true);
+            var clip = (Document)video.Document;
+            (clip.MimeType, clip.Attributes) = (document.MimeType, [round]);
+            return video;
         }
         if (document != null && (!document.ForceFile || document.Attributes is not [DocumentAttributeFilename { FileName: var given }] || given != name))
             _server.Violations.Add("Документ отправлен без имени или force_file");
-        return Send(request.Peer, request.Message, request.RandomId, request.ReplyTo, Media(stored, name));
+        return Media(stored, name);
     }
+
+    /// <summary>Сервер сохраняет вложение, а сообщение с ним придёт потом.</summary>
+    TLObject UploadMedia(MessagesUploadMedia request)
+    {
+        ChatOf(request.Peer);
+        return Accept(request.Media, out var error) is { } media ? media : error;
+    }
+
+    TLObject SendAlbum(MessagesSendMultiMedia request)
+    {
+        if (request.MultiMedia.Length is < 2 or > 10)
+            return Error(400, "MULTI_MEDIA_TOO_LONG");
+        var group = 80000L + request.MultiMedia[0].RandomId % 1000;
+        List<UpdateBase> updates = [];
+        foreach (var item in request.MultiMedia)
+        {
+            var id = (InputPhoto)((InputMediaPhoto)item.Media).Id;
+            if (!_files[id.Id].ReferenceBytes.SequenceEqual(id.FileReference))
+                return Error(400, "FILE_REFERENCE_0_EXPIRED");
+            var sent = (Updates)Send(request.Peer, item.Message, item.RandomId, request.ReplyTo, Media(_files[id.Id], null), group);
+            updates.AddRange(sent.UpdatesValue);
+        }
+        return Container([.. updates]);
+    }
+
 
     MessagesMessages FindMessages(FakeChat chat, InputMessageBase[] ids)
     {

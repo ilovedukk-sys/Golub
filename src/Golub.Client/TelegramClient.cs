@@ -525,7 +525,7 @@ namespace Golub.Client
         public async Task<OutgoingMessage> SendFileAsync(PeerId chat, Stream content, string name, string mimeType, bool isPhoto,
             string caption = "", int? replyTo = null, CancellationToken cancellation = default(CancellationToken))
         {
-            var message = await Current().SendFileAsync(chat, content, name, mimeType, isPhoto, null, caption, replyTo, cancellation).ConfigureAwait(false);
+            var message = await Current().SendFileAsync(chat, content, name, mimeType, isPhoto, null, null, caption, replyTo, cancellation).ConfigureAwait(false);
             Flush();
             return message;
         }
@@ -535,9 +535,28 @@ namespace Golub.Client
         public async Task<OutgoingMessage> SendVoiceAsync(PeerId chat, Stream content, VoiceInfo voice, int? replyTo = null,
             CancellationToken cancellation = default(CancellationToken))
         {
-            var message = await Current().SendFileAsync(chat, content, "voice.ogg", "audio/ogg", false, voice, "", replyTo, cancellation).ConfigureAwait(false);
+            var message = await Current().SendFileAsync(chat, content, "voice.ogg", "audio/ogg", false, voice, null, "", replyTo, cancellation).ConfigureAwait(false);
             Flush();
             return message;
+        }
+
+        /// <summary>Отправляет видеосообщение-кружок.</summary>
+        /// <param name="content">Квадратное видео MP4 не длиннее минуты.</param>
+        public async Task<OutgoingMessage> SendRoundAsync(PeerId chat, Stream content, RoundInfo round, int? replyTo = null, CancellationToken cancellation = default(CancellationToken))
+        {
+            var message = await Current().SendFileAsync(chat, content, "video.mp4", "video/mp4", false, null, round, "", replyTo, cancellation).ConfigureAwait(false);
+            Flush();
+            return message;
+        }
+
+        /// <summary>Отправляет несколько фото одним сообщением.</summary>
+        /// <param name="photos">Открывают фото; вызываются по очереди.</param>
+        public async Task<IReadOnlyList<OutgoingMessage>> SendPhotosAsync(PeerId chat, IReadOnlyList<Func<Task<Stream>>> photos, string caption = "", int? replyTo = null,
+            CancellationToken cancellation = default(CancellationToken))
+        {
+            var messages = await Current().SendPhotosAsync(chat, photos, caption, replyTo, cancellation).ConfigureAwait(false);
+            Flush();
+            return messages;
         }
 
         /// <summary>Сообщения чата, которые ещё не доставлены, по порядку.</summary>
