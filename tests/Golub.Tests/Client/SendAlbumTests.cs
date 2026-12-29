@@ -32,7 +32,7 @@ public class SendAlbumTests : TelegramFixture
     {
         await Until(() => client.GetOutgoing(_anna).Count == 0);
         await Synced(client);
-        Assert.DoesNotContain(Files.Names, name => name.StartsWith('o')); // копии доставленных удалены
+        await Until(() => !Files.Names.Any(name => name.StartsWith('o'))); // копии доставленных удаляются следом
     }
 
     public override void Dispose()
