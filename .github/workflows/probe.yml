@@ -1,0 +1,15 @@
+name: Проба API телефона
+on:
+  push:
+    branches: ['claude/**']
+    paths: [tools/phone/probe-api.ps1]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/wp81-tools
+      - run: tools/phone/probe-api.ps1
+        shell: pwsh
